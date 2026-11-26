@@ -1087,6 +1087,56 @@
         ]
       }
     },
+    "/api/billing/cancel": {
+      "post": {
+        "operationId": "Billing cancel",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseBillingMeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "NOT_RENEWING"
+          }
+        },
+        "summary": "Cancel renewing paid Pro: it runs to the end of the paid period, then nothing renews",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
+    "/api/billing/resume": {
+      "post": {
+        "operationId": "Billing resume",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseBillingMeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "NOT_CANCELLED"
+          }
+        },
+        "summary": "Resume cancelled paid Pro while it still runs, so it renews again",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
     "/api/bike-events/create": {
       "post": {
         "operationId": "BikeEvent create",

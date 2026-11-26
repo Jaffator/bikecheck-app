@@ -26,6 +26,7 @@ import { HeaderCountBadge } from "./HeaderCountBadge";
 import { TRANSPARENT_HEADER_CONTROL } from "./headerControl";
 import { BAR_WIDTH, CONTENT_MAX_WIDTH, SIDEBAR_WIDTH, WIDE_CONTENT_MAX_WIDTH, isWideRoute } from "./contentWidth";
 import { useIsDesktop } from "./breakpoints";
+import { PRO_MANAGE_PATH } from "@/features/billing/proManage";
 import { NAV_ITEMS, TAB_STROKE, TAB_STROKE_ACTIVE, isActivePath } from "./navItems";
 
 // The mark Home wears instead of a title. Its width follows from the artwork's ratio, and it
@@ -56,6 +57,7 @@ const PAGE_TITLE_KEYS: Record<string, string> = {
   "/follows": "page.follows",
   "/rides": "page.rides",
   "/chat": "page.chat",
+  [PRO_MANAGE_PATH]: "billing.proName",
   "/settings": "page.settings",
   "/notifications": "page.notifications",
 };

@@ -1,5 +1,5 @@
 import { pro_entitlements } from '@prisma/client';
-import { addCalendarMonths, graceEnd, hasEnded, hasPro } from './pro-entitlement';
+import { addCalendarMonths, graceEnd, hasEnded, hasPro, mayChange } from './pro-entitlement';
 
 const NOW = new Date('2026-11-26T10:00:00.000Z');
 const BEFORE = new Date('2026-11-26T09:59:59.999Z');
@@ -76,5 +76,32 @@ describe('addCalendarMonths', () => {
 
   it('knows a leap February', () => {
     expect(addCalendarMonths(new Date('2027-11-30T12:00:00.000Z'), 3)).toEqual(new Date('2028-02-29T12:00:00.000Z'));
+  });
+});
+
+describe('mayChange', () => {
+  it('cancels renewing paid Pro from either store', () => {
+    expect(mayChange(entitlement({ period_end: AFTER }), 'cancel', NOW)).toBe(true);
+    expect(mayChange(entitlement({ source: 'google_play', period_end: AFTER }), 'cancel', NOW)).toBe(true);
+  });
+
+  it('resumes cancelled paid Pro while it still runs', () => {
+    expect(mayChange(entitlement({ state: 'cancelled', period_end: AFTER }), 'resume', NOW)).toBe(true);
+    expect(mayChange(entitlement({ state: 'cancelled', period_end: NOW }), 'resume', NOW)).toBe(false);
+  });
+
+  it.each([
+    ['cancelled', 'cancel'],
+    ['payment_failed', 'cancel'],
+    ['renewing', 'resume'],
+    ['payment_failed', 'resume'],
+  ] as const)('leaves %s alone on %s', (state, change) => {
+    expect(mayChange(entitlement({ state, period_end: AFTER, grace_end: AFTER }), change, NOW)).toBe(false);
+  });
+
+  it('changes nothing that ended, came from a Key or does not exist', () => {
+    expect(mayChange(entitlement({ period_end: BEFORE }), 'cancel', NOW)).toBe(false);
+    expect(mayChange(entitlement({ source: 'key', state: 'key', period_end: AFTER }), 'cancel', NOW)).toBe(false);
+    expect(mayChange(null, 'resume', NOW)).toBe(false);
   });
 });

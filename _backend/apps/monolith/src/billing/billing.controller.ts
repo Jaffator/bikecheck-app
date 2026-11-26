@@ -31,4 +31,24 @@ export class BillingController {
   async redeemKey(@CurrentUser('userId') userId: string, @Body() body: RedeemKeyDto): Promise<ResponseBillingMeDto> {
     return await this.billingService.redeemKey(Number(userId), body.code);
   }
+
+  // ---------- POST cancel paid Pro ----------
+  @ApiOperation({ summary: 'Cancel renewing paid Pro: it runs to the end of the paid period, then nothing renews' })
+  @ApiResponse({ status: 200, type: ResponseBillingMeDto })
+  @ApiResponse({ status: 409, description: 'NOT_RENEWING' })
+  @HttpCode(HttpStatus.OK)
+  @Post('cancel')
+  async cancel(@CurrentUser('userId') userId: string): Promise<ResponseBillingMeDto> {
+    return await this.billingService.changePaid(Number(userId), 'cancel');
+  }
+
+  // ---------- POST resume paid Pro ----------
+  @ApiOperation({ summary: 'Resume cancelled paid Pro while it still runs, so it renews again' })
+  @ApiResponse({ status: 200, type: ResponseBillingMeDto })
+  @ApiResponse({ status: 409, description: 'NOT_CANCELLED' })
+  @HttpCode(HttpStatus.OK)
+  @Post('resume')
+  async resume(@CurrentUser('userId') userId: string): Promise<ResponseBillingMeDto> {
+    return await this.billingService.changePaid(Number(userId), 'resume');
+  }
 }

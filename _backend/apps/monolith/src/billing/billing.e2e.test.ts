@@ -8,6 +8,8 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { ResponseBillingMeDto, ResponseEntitlementDto } from './dto/response-billing-me.dto';
 import { addCalendarMonths } from './pro-entitlement';
 import { StorageService } from '../storage/storage.service';
+import { GooglePlayStoreAdapter } from './store/google-play-store.adapter';
+import { StripeStoreAdapter } from './store/stripe-store.adapter';
 import request from 'supertest';
 import setCookie from 'set-cookie-parser';
 
@@ -43,6 +45,9 @@ describe('Billing (e2e)', () => {
   let signedUp = 0;
   // R2 is the one thing not reached; it also shows whether a refused photo was stored.
   const storage = { uploadImageR2CloudFare: jest.fn().mockResolvedValue('https://storage.test/bike.webp') };
+  // The stores stand outside; what they are told is all that is checked.
+  const stripe = { cancel: jest.fn().mockResolvedValue(undefined), resume: jest.fn().mockResolvedValue(undefined) };
+  const googlePlay = { cancel: jest.fn().mockResolvedValue(undefined), resume: jest.fn().mockResolvedValue(undefined) };
 
   const stamp = Date.now();
 
@@ -115,6 +120,22 @@ describe('Billing (e2e)', () => {
     return response.body;
   };
 
+  // Paid Pro as a store would leave it, its period around now.
+  const setPaid = async (fields: Partial<Prisma.pro_entitlementsUncheckedCreateInput>): Promise<void> => {
+    const data = {
+      source: 'stripe' as const,
+      state: 'renewing' as const,
+      started_at: new Date(Date.now() - 20 * DAY_MS),
+      period_end: new Date(Date.now() + 10 * DAY_MS),
+      ...fields,
+    };
+    await prisma.pro_entitlements.upsert({
+      where: { user_id: rider.id },
+      create: { user_id: rider.id, ...data },
+      update: data,
+    });
+  };
+
   const garage = async (): Promise<number[]> => {
     const response = await request(app.getHttpServer())
       .get('/api/bike')
@@ -128,6 +149,10 @@ describe('Billing (e2e)', () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(StorageService)
       .useValue(storage)
+      .overrideProvider(StripeStoreAdapter)
+      .useValue(stripe)
+      .overrideProvider(GooglePlayStoreAdapter)
+      .useValue(googlePlay)
       .compile();
 
     prisma = moduleFixture.get<PrismaService>(PrismaService);
@@ -268,22 +293,6 @@ describe('Billing (e2e)', () => {
     const expectNotValid = async (attempt: request.Test): Promise<void> => {
       const response = await attempt.expect(404);
       expect(response.body.message).toBe('KEY_NOT_VALID');
-    };
-
-    // Paid Pro as a store would leave it, its period around now.
-    const setPaid = async (fields: Partial<Prisma.pro_entitlementsUncheckedCreateInput>): Promise<void> => {
-      const data = {
-        source: 'stripe' as const,
-        state: 'renewing' as const,
-        started_at: new Date(Date.now() - 20 * DAY_MS),
-        period_end: new Date(Date.now() + 10 * DAY_MS),
-        ...fields,
-      };
-      await prisma.pro_entitlements.upsert({
-        where: { user_id: rider.id },
-        create: { user_id: rider.id, ...data },
-        update: data,
-      });
     };
 
     const keyPro: BillingMe = {
@@ -520,6 +529,103 @@ describe('Billing (e2e)', () => {
       await redeem(code).expect(429);
 
       await redeem(code, await signUp()).expect(200);
+    });
+  });
+
+  describe('cancelling and resuming paid Pro', () => {
+    const post = (path: 'cancel' | 'resume'): request.Test =>
+      request(app.getHttpServer()).post(`/api/billing/${path}`).set('Authorization', `Bearer ${rider.accessToken}`);
+
+    const expectRefused = async (attempt: request.Test, message: string): Promise<void> => {
+      const response = await attempt.expect(409);
+      expect(response.body.message).toBe(message);
+    };
+
+    const stateNow = async (): Promise<string | undefined> =>
+      (await prisma.pro_entitlements.findUnique({ where: { user_id: rider.id } }))?.state;
+
+    beforeEach(async () => {
+      rider = await signUp();
+      jest.clearAllMocks();
+    });
+
+    it('cancels renewing Pro, which runs on to its period end', async () => {
+      await setPaid({});
+
+      const response = await post('cancel').expect(200);
+
+      const me: BillingMe = response.body;
+      expect(me.plan).toBe('pro');
+      expect(me.entitlement?.state).toBe('cancelled');
+      expect(me).toEqual(await readLimit());
+      expect(stripe.cancel).toHaveBeenCalledWith(expect.objectContaining({ user_id: rider.id, state: 'renewing' }));
+      expect(googlePlay.cancel).not.toHaveBeenCalled();
+    });
+
+    it('resumes cancelled Pro while it runs', async () => {
+      await setPaid({ state: 'cancelled' });
+
+      const response = await post('resume').expect(200);
+
+      expect(response.body.entitlement.state).toBe('renewing');
+      expect(stripe.resume).toHaveBeenCalledTimes(1);
+    });
+
+    it('tells the store the Pro came from', async () => {
+      await setPaid({ source: 'google_play' });
+
+      await post('cancel').expect(200);
+      await post('resume').expect(200);
+
+      expect(googlePlay.cancel).toHaveBeenCalledTimes(1);
+      expect(googlePlay.resume).toHaveBeenCalledTimes(1);
+      expect(stripe.cancel).not.toHaveBeenCalled();
+    });
+
+    it('keeps the state when the store refuses', async () => {
+      await setPaid({});
+      stripe.cancel.mockRejectedValueOnce(new Error('store down'));
+
+      await post('cancel').expect(500);
+
+      expect(await stateNow()).toBe('renewing');
+    });
+
+    it.each([
+      ['already cancelled', { state: 'cancelled' as const }],
+      ['unpaid', { state: 'payment_failed' as const, grace_end: new Date(Date.now() + 3 * DAY_MS) }],
+      ['ended', { period_end: new Date(Date.now() - DAY_MS) }],
+      ['from a Key', { source: 'key' as const, state: 'key' as const }],
+    ])('refuses to cancel Pro %s', async (_name, fields) => {
+      await setPaid(fields);
+      const before = await stateNow();
+
+      await expectRefused(post('cancel'), 'NOT_RENEWING');
+
+      expect(await stateNow()).toBe(before);
+      expect(stripe.cancel).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['renewing', {}],
+      ['unpaid', { state: 'payment_failed' as const, grace_end: new Date(Date.now() + 3 * DAY_MS) }],
+      ['cancelled and ended', { state: 'cancelled' as const, period_end: new Date(Date.now() - DAY_MS) }],
+    ])('refuses to resume Pro %s', async (_name, fields) => {
+      await setPaid(fields);
+
+      await expectRefused(post('resume'), 'NOT_CANCELLED');
+
+      expect(stripe.resume).not.toHaveBeenCalled();
+    });
+
+    it('refuses a Free account', async () => {
+      await expectRefused(post('cancel'), 'NOT_RENEWING');
+      await expectRefused(post('resume'), 'NOT_CANCELLED');
+    });
+
+    it('is closed without a session', async () => {
+      await request(app.getHttpServer()).post('/api/billing/cancel').expect(401);
+      await request(app.getHttpServer()).post('/api/billing/resume').expect(401);
     });
   });
 });

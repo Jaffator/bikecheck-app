@@ -2,9 +2,14 @@ import { ConflictException, ForbiddenException, Injectable, NotFoundException } 
 import { Prisma, bike_keys, pro_entitlements } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ResponseBillingMeDto, ResponseEntitlementDto } from './dto/response-billing-me.dto';
-import { addCalendarMonths, hasPro } from './pro-entitlement';
+import { CHANGE_TO, PaidChange, addCalendarMonths, hasPro, mayChange } from './pro-entitlement';
+import { GooglePlayStoreAdapter } from './store/google-play-store.adapter';
+import { PaidSource, StoreAdapter } from './store/store-adapter';
+import { StripeStoreAdapter } from './store/stripe-store.adapter';
 
 const FREE_AI_QUESTIONS = 100;
+
+const CHANGE_REFUSED: Record<PaidChange, string> = { cancel: 'NOT_RENEWING', resume: 'NOT_CANCELLED' };
 
 interface Account {
   bike_limit: number;
@@ -14,7 +19,15 @@ interface Account {
 
 @Injectable()
 export class BillingService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly stores: Record<PaidSource, StoreAdapter>;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    stripe: StripeStoreAdapter,
+    googlePlay: GooglePlayStoreAdapter,
+  ) {
+    this.stores = { stripe, google_play: googlePlay };
+  }
 
   // Archived bikes count too: only deleting a bike frees its place.
   async me(userId: number): Promise<ResponseBillingMeDto> {
@@ -64,6 +77,19 @@ export class BillingService {
 
       await db.users.update({ where: { id: userId }, data: { bike_key_id: key.id } });
       await writeKeyEntitlement(db, userId, keyEntitlement(key, now));
+    });
+
+    return await this.me(userId);
+  }
+
+  // The store hears first, so its refusal leaves the state as it was.
+  async changePaid(userId: number, change: PaidChange): Promise<ResponseBillingMeDto> {
+    await this.prisma.$transaction(async (db) => {
+      const { entitlement } = await lockAccount(db, userId);
+      if (!mayChange(entitlement, change, new Date())) throw new ConflictException(CHANGE_REFUSED[change]);
+
+      await this.stores[entitlement.source][change](entitlement);
+      await db.pro_entitlements.update({ where: { user_id: userId }, data: { state: CHANGE_TO[change] } });
     });
 
     return await this.me(userId);

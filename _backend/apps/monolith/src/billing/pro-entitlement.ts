@@ -1,6 +1,8 @@
-import { pro_entitlements } from '@prisma/client';
+import { pro_entitlements, pro_state } from '@prisma/client';
+import { PaidSource } from './store/store-adapter';
 
 type EntitlementDates = Pick<pro_entitlements, 'period_end' | 'grace_end'>;
+type ChangeableEntitlement = Pick<pro_entitlements, 'source' | 'state' | 'period_end' | 'grace_end'>;
 
 // After a failed payment, for both stores.
 const PAYMENT_GRACE_DAYS = 7;
@@ -30,4 +32,19 @@ export function addCalendarMonths(from: Date, months: number): Date {
   const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
   target.setUTCDate(Math.min(from.getUTCDate(), lastDay));
   return target;
+}
+
+export type PaidChange = 'cancel' | 'resume';
+
+const CHANGE_FROM: Record<PaidChange, pro_state> = { cancel: 'renewing', resume: 'cancelled' };
+export const CHANGE_TO: Record<PaidChange, pro_state> = { cancel: 'cancelled', resume: 'renewing' };
+
+// Only running paid Pro changes; an ended one is bought again, a failed payment fixed by a card.
+export function mayChange<T extends ChangeableEntitlement>(
+  entitlement: T | null,
+  change: PaidChange,
+  now: Date,
+): entitlement is T & { source: PaidSource } {
+  if (entitlement === null || entitlement.source === 'key' || !hasPro(entitlement, now)) return false;
+  return entitlement.state === CHANGE_FROM[change];
 }

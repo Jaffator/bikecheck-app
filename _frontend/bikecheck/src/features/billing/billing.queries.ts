@@ -7,8 +7,8 @@ import {
   type UseMutationResult,
   type UseQueryResult,
 } from "@tanstack/react-query";
-import { getBillingMe, redeemKey, setDevProState } from "./billing.api";
-import type { BillingMe, DevProSwitch } from "./billing.types";
+import { changePaidPro, getBillingMe, redeemKey, setDevProState } from "./billing.api";
+import type { BillingMe, DevProSwitch, PaidProChange } from "./billing.types";
 
 export const BILLING_ME_QUERY_KEY = ["billingMe"] as const;
 
@@ -28,6 +28,18 @@ export function useRedeemKey(): UseMutationResult<BillingMe, Error, string> {
     mutationFn: redeemKey,
     onSuccess: async (me) => {
       // A read already under way would come back without Pro.
+      await queryClient.cancelQueries({ queryKey: BILLING_ME_QUERY_KEY });
+      queryClient.setQueryData(BILLING_ME_QUERY_KEY, me);
+    },
+  });
+}
+
+// Cancelling locks nothing yet, so only the plan is replaced.
+export function useChangePaidPro(): UseMutationResult<BillingMe, Error, PaidProChange> {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: changePaidPro,
+    onSuccess: async (me) => {
       await queryClient.cancelQueries({ queryKey: BILLING_ME_QUERY_KEY });
       queryClient.setQueryData(BILLING_ME_QUERY_KEY, me);
     },

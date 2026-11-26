@@ -1,6 +1,7 @@
 /* The Pro sheet. Only the card's metal (--pro-metal, global.css) and the foil of its mark are colours of their own. */
 .pro-sheet,
-.pro-tarif {
+.pro-tarif,
+.pro-manage {
   --pro-metal-edge:
     inset 0 1px 0 0 rgba(255, 255, 255, 0.42), inset 1px 0 0 0 rgba(255, 255, 255, 0.1),
     inset 0 -1px 0 0 rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(255, 255, 255, 0.05), 0 0 0 1px rgba(0, 0, 0, 0.4),
@@ -132,20 +133,26 @@
 }
 
 /* Settings' Tarif: the sheet's card, smaller and still, with what it says beside it. */
-.pro-tarif {
+/* The card standing still, in Settings and on the Manage page. */
+.pro-tarif,
+.pro-manage {
   --pro-card-height: 168px;
+}
 
+.pro-tarif {
   display: grid;
   gap: 8px;
 }
 
-.pro-tarif .pro-card__mark {
+.pro-tarif .pro-card__mark,
+.pro-manage .pro-card__mark {
   top: 47px;
   width: 118px;
 }
 
 /* Unpaid, the note takes the foot, so the mark moves up out of its way. */
-.pro-tarif .pro-card--unpaid .pro-card__mark {
+.pro-tarif .pro-card--unpaid .pro-card__mark,
+.pro-manage .pro-card--unpaid .pro-card__mark {
   top: 20px;
 }
 

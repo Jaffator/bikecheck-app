@@ -2,11 +2,13 @@ import { Module } from '@nestjs/common';
 import { PrismaModule } from '../../prisma/prisma.module';
 import { BillingController } from './billing.controller';
 import { BillingService } from './billing.service';
+import { GooglePlayStoreAdapter } from './store/google-play-store.adapter';
+import { StripeStoreAdapter } from './store/stripe-store.adapter';
 
 @Module({
   imports: [PrismaModule],
   controllers: [BillingController],
-  providers: [BillingService],
+  providers: [BillingService, StripeStoreAdapter, GooglePlayStoreAdapter],
   exports: [BillingService],
 })
 export class BillingModule {}
