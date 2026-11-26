@@ -9,6 +9,7 @@ import { useMyProfile } from "@/features/profile/profile.queries";
 import { PRO_SALES } from "@/features/billing/proSales";
 import { DevProStateBlock } from "@/features/billing/ui/DevProStateBlock";
 import { ProAvatar } from "@/features/billing/ui/ProAvatar";
+import { TarifSection } from "@/features/billing/ui/TarifSection";
 import { SettingsShareRow } from "@/features/profile/ui/SettingsShareRow";
 import { VisibilityBadge } from "@/features/profile/ui/VisibilityBadge";
 import { PoweredByStrava } from "@/features/strava/ui/PoweredByStrava";
@@ -121,7 +122,8 @@ export function Settings(): ReactElement | null {
         </Text>
       </Stack>
 
-      {/* Where the Tarif section goes; development builds only. */}
+      <TarifSection />
+      {/* Development builds only. */}
       {PRO_SALES && <DevProStateBlock />}
 
       <Text className="tabular-nums" fz={11} fw={400} tt="uppercase" lts="var(--tracking-label)" c="var(--color-text-dim)" px="md">

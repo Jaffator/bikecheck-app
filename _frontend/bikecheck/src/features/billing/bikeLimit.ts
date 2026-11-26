@@ -18,6 +18,15 @@ export function keyProEnd(state: BillingMe): string | null {
   return hasPro(state) && state.entitlement?.source === "key" ? state.entitlement.period_end : null;
 }
 
+// Paid Pro is offered only in a Key's last days, so it can start when the Key ends.
+const KEY_CONTINUE_DAYS = 7;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function keyEndsSoon(state: BillingMe): boolean {
+  const end = keyProEnd(state);
+  return end !== null && new Date(end).getTime() - Date.now() <= KEY_CONTINUE_DAYS * DAY_MS;
+}
+
 // Pro has no bike limit.
 export function hasRoom(state: BillingMe): boolean {
   return hasPro(state) || state.bike_count < state.bike_limit;

@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
-import { hasPro } from "./bikeLimit";
+import { hasPro, keyEndsSoon } from "./bikeLimit";
 import { useBillingMe, useRedeemKey } from "./billing.queries";
+import { PRO_SALES } from "./proSales";
 import { redeemFailureText } from "./redeemFailure";
 import { useProPurchase, type ProPurchase, type PurchaseStep } from "./useProPurchase";
 
@@ -40,7 +41,8 @@ export function useProSheet(): ProSheetState {
   function currentStep(): ProStep {
     // A payment brings Pro too, and its own outcome stays up.
     if (purchase.step === "paid") return "paid";
-    if (me !== undefined && hasPro(me)) return "keyDone";
+    // A Key in its last days is opened to buy Pro, not to read that it is unlocked.
+    if (me !== undefined && hasPro(me) && !(PRO_SALES && keyEndsSoon(me))) return "keyDone";
     if (redeem.isPending) return "keyChecking";
     if (redeem.isError) return "keyFailed";
     return purchase.step ?? opened;

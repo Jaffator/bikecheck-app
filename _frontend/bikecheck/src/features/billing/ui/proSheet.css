@@ -1,5 +1,6 @@
 /* The Pro sheet. Only the card's metal (--pro-metal, global.css) and the foil of its mark are colours of their own. */
-.pro-sheet {
+.pro-sheet,
+.pro-tarif {
   --pro-metal-edge:
     inset 0 1px 0 0 rgba(255, 255, 255, 0.42), inset 1px 0 0 0 rgba(255, 255, 255, 0.1),
     inset 0 -1px 0 0 rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(255, 255, 255, 0.05), 0 0 0 1px rgba(0, 0, 0, 0.4),
@@ -14,7 +15,9 @@
   --pro-mark-unpaid: #3a3833;
   --pro-card-height: 212px;
   --pro-card-pad: 20px;
+}
 
+.pro-sheet {
   display: flex;
   flex-direction: column;
   gap: 24px;
@@ -117,13 +120,40 @@
   animation: pro-shake 420ms cubic-bezier(0.3, 0, 0.2, 1) 250ms;
 }
 
-.pro-card[data-step="paymentFailed"] .pro-card__face--front {
+.pro-card[data-step="paymentFailed"] .pro-card__face--front,
+.pro-card--unpaid .pro-card__face--front {
   background: var(--pro-metal-unpaid);
   color: var(--color-muted);
 }
 
-.pro-card[data-step="paymentFailed"] .pro-card__mark::before {
+.pro-card[data-step="paymentFailed"] .pro-card__mark::before,
+.pro-card--unpaid .pro-card__mark::before {
   background: var(--pro-mark-unpaid);
+}
+
+/* Settings' Tarif: the sheet's card, smaller and still, with what it says beside it. */
+.pro-tarif {
+  --pro-card-height: 168px;
+
+  display: grid;
+  gap: 8px;
+}
+
+.pro-tarif .pro-card__mark {
+  top: 47px;
+  width: 118px;
+}
+
+/* Unpaid, the note takes the foot, so the mark moves up out of its way. */
+.pro-tarif .pro-card--unpaid .pro-card__mark {
+  top: 20px;
+}
+
+@media (min-width: 60em) {
+  .pro-tarif {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
 }
 
 .pro-price {
