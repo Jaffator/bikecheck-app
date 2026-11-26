@@ -1688,6 +1688,11 @@
     "paidTitle": "Paid",
     "rowReceipt": "Receipt",
     "rowReceiptValue": "In your email",
+    "freeSlot": {
+      "title": "Room for another bike",
+      "body": "With Pro, add as many bikes as you want.",
+      "bodyWithPrice": "With Pro, add as many bikes as you want. For {{price}} a month."
+    },
     "tarif": {
       "section": "Plan",
       "free": "Free",

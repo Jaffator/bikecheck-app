@@ -1785,6 +1785,11 @@
     "paidTitle": "Zaplaceno",
     "rowReceipt": "Doklad",
     "rowReceiptValue": "V e-mailu",
+    "freeSlot": {
+      "title": "Místo pro další kolo",
+      "body": "S Pro přidáš kol, kolik chceš.",
+      "bodyWithPrice": "S Pro přidáš kol, kolik chceš. Za {{price}} měsíčně."
+    },
     "tarif": {
       "section": "Tarif",
       "free": "Zdarma",

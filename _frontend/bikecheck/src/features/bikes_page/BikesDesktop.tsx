@@ -5,7 +5,10 @@ import { Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { dropdownProps, inputStyles } from "@/features/add_bike_page/formStyles";
+import { FreeBikeSlot } from "@/features/billing/ui/FreeBikeSlot";
+import { ProTag } from "@/features/billing/ui/ProTag";
 import { useAddBikeGate } from "@/features/billing/useAddBikeGate";
+import { useOutOfRoom } from "@/features/billing/useOutOfRoom";
 import { BIKE_SORTS, parseBikeSort, sortBikes, type BikeSort } from "@/features/bikes/bikeSort";
 import { useArchivedBikes, useBikes } from "@/features/bikes/bikes.queries";
 import { ArchivedBikesTable } from "@/features/bikes/ui/ArchivedBikesTable";
@@ -35,6 +38,7 @@ function parseBikesTab(raw: string | null): BikesTab {
 export function BikesDesktop(): ReactElement {
   const { t } = useTranslation();
   const enterAddBike = useAddBikeGate();
+  const outOfRoom = useOutOfRoom();
   const setActionSlot = useHeaderStore((state) => state.setActionSlot);
   const [searchParams, setSearchParams] = useSearchParams();
   const { data: bikes } = useBikes();
@@ -72,6 +76,7 @@ export function BikesDesktop(): ReactElement {
           c="textDark.6"
           radius="md"
           leftSection={<Plus size={16} />}
+          rightSection={outOfRoom ? <ProTag onPrimary /> : undefined}
           onClick={() => void enterAddBike()}
         >
           {t(ADD_BIKE.labelKey)}
@@ -79,7 +84,7 @@ export function BikesDesktop(): ReactElement {
       </Group>,
     );
     return () => setActionSlot(null);
-  }, [setActionSlot, t, enterAddBike]);
+  }, [setActionSlot, t, enterAddBike, outOfRoom]);
 
   const activeCount = bikes?.length ?? 0;
   const archivedCount = archived?.length ?? 0;
@@ -167,6 +172,7 @@ function ActiveBikes({ sort, archivedCount }: { sort: BikeSort; archivedCount: n
       {sortBikes(bikes, sort, actions ?? []).map((bike) => (
         <BikeCard key={bike.id} bike={bike} onOpen={() => navigate(`/bikes/${String(bike.id)}`)} />
       ))}
+      <FreeBikeSlot />
     </SimpleGrid>
   );
 }

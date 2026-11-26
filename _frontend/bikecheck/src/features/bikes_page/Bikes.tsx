@@ -4,6 +4,7 @@ import { Group, SimpleGrid, Skeleton, Stack, Text, UnstyledButton } from "@manti
 import { ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
+import { FreeBikeSlot } from "@/features/billing/ui/FreeBikeSlot";
 import { useArchivedBikes, useBikes } from "@/features/bikes/bikes.queries";
 import { BikeCard } from "@/features/bikes/ui/BikeCard";
 import { BikeArchiveDrawer } from "@/features/bikes/ui/BikeArchiveDrawer";
@@ -66,6 +67,7 @@ export function Bikes(): ReactElement {
         {bikes.map((bike) => (
           <BikeCard key={bike.id} bike={bike} onOpen={() => navigate(`/bikes/${bike.id}`)} />
         ))}
+        <FreeBikeSlot />
       </SimpleGrid>
 
       {/* The way into the archive, under the bikes in use - and only while there is
