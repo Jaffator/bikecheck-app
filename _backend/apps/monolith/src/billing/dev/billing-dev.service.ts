@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { BillingNoticesService } from '../billing-notices.service';
 import { BillingService } from '../billing.service';
 import { aiMonthStart } from '../ai-month';
 import { ResponseBillingMeDto } from '../dto/response-billing-me.dto';
@@ -12,6 +13,7 @@ export class BillingDevService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly billingService: BillingService,
+    private readonly notices: BillingNoticesService,
   ) {}
 
   async setEntitlement(userId: number, body: SetDevEntitlementDto): Promise<ResponseBillingMeDto> {
@@ -21,7 +23,15 @@ export class BillingDevService {
       if (body.ai_questions_used !== undefined) await writeAiQuestions(db, userId, body.ai_questions_used);
     });
     await this.billingService.announceUnlock(userId, before);
+    await this.announcePaymentFailed(userId, body.state);
     return await this.billingService.me(userId);
+  }
+
+  // The dev block stands in for the store webhook, which is where a failed payment is written.
+  private async announcePaymentFailed(userId: number, state: DevProState | undefined): Promise<void> {
+    if (state !== 'payment_failed') return;
+    const entitlement = await this.prisma.pro_entitlements.findUnique({ where: { user_id: userId } });
+    if (entitlement !== null) await this.notices.announcePaymentFailed(entitlement);
   }
 }
 

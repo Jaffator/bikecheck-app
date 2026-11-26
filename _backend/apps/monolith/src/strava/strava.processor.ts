@@ -2,7 +2,8 @@ import { InjectQueue, OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullm
 import { OnModuleInit } from '@nestjs/common';
 import { Job, Queue } from 'bullmq';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
-import { BIKES_UNLOCKED_JOB } from '../billing/bikes-unlocked';
+import { BIKES_UNLOCKED_JOB, BikesUnlockedJob } from '../billing/bikes-unlocked';
+import { BillingNoticesService } from '../billing/billing-notices.service';
 import { StravaEventsService } from './strava.service';
 
 const PURGE_JOB = 'strava-purge-stale';
@@ -13,6 +14,7 @@ export class StravaEventsProcessor extends WorkerHost implements OnModuleInit {
     @InjectPinoLogger(StravaEventsProcessor.name) private readonly logger: PinoLogger,
     @InjectQueue('strava-monolith-queue') private readonly queue: Queue,
     private readonly stravaService: StravaEventsService,
+    private readonly billingNotices: BillingNoticesService,
   ) {
     super();
   }
@@ -29,7 +31,9 @@ export class StravaEventsProcessor extends WorkerHost implements OnModuleInit {
         return { message: `${purged} pending payloads purged` };
       }
       case BIKES_UNLOCKED_JOB: {
-        const assigned = await this.stravaService.resolvePendingActivity_with_GearId(job.data.userId);
+        const { userId, lockedSince } = job.data as BikesUnlockedJob;
+        const assigned = await this.stravaService.resolvePendingActivity_with_GearId(userId);
+        if (lockedSince) await this.billingNotices.announceUnlocked(userId, assigned, lockedSince);
         return { message: `${assigned} waiting rides assigned` };
       }
       case 'strava-authorization':

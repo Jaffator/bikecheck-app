@@ -1,5 +1,5 @@
 import { pro_entitlements } from '@prisma/client';
-import { addCalendarMonths, graceEnd, hasEnded, hasPro, lockedBikeIds, mayChange } from './pro-entitlement';
+import { addCalendarMonths, graceEnd, hasEnded, hasPro, lockedBikeIds, mayChange, proEnd } from './pro-entitlement';
 
 const NOW = new Date('2026-11-26T10:00:00.000Z');
 const BEFORE = new Date('2026-11-26T09:59:59.999Z');
@@ -129,5 +129,20 @@ describe('lockedBikeIds', () => {
   it('locks nothing with a single bike or none', () => {
     expect(lockedBikeIds(ended, [3], NOW)).toEqual([]);
     expect(lockedBikeIds(ended, [], NOW)).toEqual([]);
+  });
+});
+
+// What the billing notices key their dedup on.
+describe('proEnd', () => {
+  const periodEnd = new Date('2026-11-01T00:00:00.000Z');
+
+  it('is the grace end after a failed payment, the period end otherwise', () => {
+    const grace = new Date('2026-11-08T00:00:00.000Z');
+    expect(proEnd({ period_end: periodEnd, grace_end: grace })).toEqual(grace);
+    expect(proEnd({ period_end: periodEnd, grace_end: null })).toEqual(periodEnd);
+  });
+
+  it('is null for a Key without end', () => {
+    expect(proEnd({ period_end: null, grace_end: null })).toBeNull();
   });
 });

@@ -14,6 +14,11 @@ const ROUTES: Partial<Record<NotificationType, string>> = {
   follow_request: "/follows?tab=followers",
   // The garage that opened, at the handle the owner had when they accepted.
   follow_accepted: "/users/:handle",
+  // Billing: the plan in Settings, the Manage page to fix a card, the garage for its bikes.
+  pro_key_ending: "/settings",
+  pro_payment_failed: "/settings/pro",
+  pro_bikes_locked: "/bikes",
+  pro_bikes_unlocked: "/bikes",
 };
 
 // Return a route only when all placeholders are present.

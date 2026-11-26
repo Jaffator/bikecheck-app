@@ -1,5 +1,6 @@
 import { NotificationType } from './notification-types.config';
 import { CATALOGUE_NAMES } from './catalogue-names.generated';
+import { DEFAULT_TIME_ZONE } from '../service-tracking/plan-reminder';
 
 // The languages the app ships translations for. Anything else — including a
 // user who never picked one — falls back to English.
@@ -50,6 +51,10 @@ export interface NotificationTextPayload {
   // The other party of a follow, as the app names people. Absent when they have none.
   handle?: string;
   personName?: string;
+  // Billing: when Pro ends (ISO instant), how many bikes locked, how many waiting rides an unlock assigned.
+  endsAt?: string;
+  bikeCount?: number;
+  rideCount?: number;
 }
 
 // One Tracked Action that just crossed: the part and the job, each as a catalogue key with
@@ -190,7 +195,86 @@ const TEXTS: Record<NotificationType, NotificationTexts> = {
       body: () => 'Your Strava data was deleted. Distance and part wear stay.',
     },
   },
+  pro_key_ending: {
+    cs: {
+      title: () => 'Pro z klíče brzy končí',
+      // The Czech date ends on its own full stop, so it closes the sentence.
+      body: (payload) => `Pro z klíče končí ${dayLabel(payload, 'cs')} Pak se další kola zamknou.`,
+    },
+    en: {
+      title: () => 'Pro from your key ends soon',
+      body: (payload) => `Pro from your key ends on ${dayLabel(payload, 'en')}. Then your other bikes lock.`,
+    },
+  },
+  pro_payment_failed: {
+    cs: {
+      title: () => 'Platba se nezdařila',
+      body: (payload) => `Aktualizuj kartu. Pro poběží do ${dayLabel(payload, 'cs')}`,
+    },
+    en: {
+      title: () => 'Payment failed',
+      body: (payload) => `Update your card. Pro keeps running until ${dayLabel(payload, 'en')}.`,
+    },
+  },
+  pro_bikes_locked: {
+    cs: {
+      title: () => 'Pro skončilo',
+      body: (payload) => `${czechCount(payload.bikeCount ?? 0, LOCKED_BIKES_CS)}. Nic se nesmazalo.`,
+    },
+    en: {
+      title: () => 'Pro ended',
+      body: (payload) => {
+        const count = payload.bikeCount ?? 0;
+        return `${count} ${count === 1 ? 'bike is' : 'bikes are'} locked. Nothing was deleted.`;
+      },
+    },
+  },
+  pro_bikes_unlocked: {
+    cs: {
+      title: () => 'Kola odemčena',
+      body: (payload) =>
+        withRides('Kola zase jedou s tebou.', payload, (count) => czechCount(count, ASSIGNED_RIDES_CS)),
+    },
+    en: {
+      title: () => 'Bikes unlocked',
+      body: (payload) =>
+        withRides('Your bikes are back.', payload, (count) =>
+          count === 1 ? '1 waiting ride was assigned' : `${count} waiting rides were assigned`,
+        ),
+    },
+  },
 };
+
+type CzechForms = [one: string, few: string, many: string];
+
+const LOCKED_BIKES_CS: CzechForms = ['{n} kolo je zamčené', '{n} kola jsou zamčená', '{n} kol je zamčeno'];
+const ASSIGNED_RIDES_CS: CzechForms = [
+  'Přiřazena {n} čekající jízda',
+  'Přiřazeny {n} čekající jízdy',
+  'Přiřazeno {n} čekajících jízd',
+];
+
+// 1, 2-4, 5 and up: the three Czech forms a whole count takes.
+function czechCount(count: number, forms: CzechForms): string {
+  const form = count === 1 ? forms[0] : count >= 2 && count <= 4 ? forms[1] : forms[2];
+  return form.replace('{n}', String(count));
+}
+
+// No rides waited: the line ends with the unlock alone rather than a zero.
+function withRides(lead: string, payload: NotificationTextPayload, ridesLabel: (count: number) => string): string {
+  const count = payload.rideCount ?? 0;
+  return count === 0 ? lead : `${lead} ${ridesLabel(count)}.`;
+}
+
+// The day Pro ends as the rider's calendar shows it; the account has no zone, so Prague, as the AI month.
+function dayLabel(payload: NotificationTextPayload, language: NotificationLanguage): string {
+  if (payload.endsAt === undefined) return '';
+  const format =
+    language === 'cs'
+      ? new Intl.DateTimeFormat('cs-CZ', { day: 'numeric', month: 'numeric', timeZone: DEFAULT_TIME_ZONE })
+      : new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: DEFAULT_TIME_ZONE });
+  return format.format(new Date(payload.endsAt));
+}
 
 // "Jarda Novák (@jaffa)", or whichever half is known: a follower without a profile has no
 // handle, an account without a name reads as its handle alone.

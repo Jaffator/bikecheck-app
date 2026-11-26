@@ -16,7 +16,11 @@ export type NotificationType =
   | 'new_follower'
   | 'follow_request'
   | 'follow_accepted'
-  | 'strava_disconnected';
+  | 'strava_disconnected'
+  | 'pro_key_ending'
+  | 'pro_payment_failed'
+  | 'pro_bikes_locked'
+  | 'pro_bikes_unlocked';
 
 export interface NotificationTypeConfig {
   channels: NotificationChannel[];
@@ -104,6 +108,27 @@ export const NOTIFICATION_CONFIG: Record<NotificationType, NotificationTypeConfi
   // Receipt for the Strava Data deleted when the link ends (policy §2.5). In-app only: nothing to act on.
   strava_disconnected: {
     channels: ['inApp'],
+  },
+  // Billing (#414): each keyed on the entitlement's date, so the daily cron repeats none.
+  pro_key_ending: {
+    channels: ['push', 'inApp'],
+    route: '/settings',
+    pushEmoji: '⏳',
+  },
+  pro_payment_failed: {
+    channels: ['push', 'inApp'],
+    route: '/settings/pro',
+    pushEmoji: '💳',
+  },
+  pro_bikes_locked: {
+    channels: ['push', 'inApp'],
+    route: '/bikes',
+    pushEmoji: '🔒',
+  },
+  pro_bikes_unlocked: {
+    channels: ['push', 'inApp'],
+    route: '/bikes',
+    pushEmoji: '🔓',
   },
 };
 

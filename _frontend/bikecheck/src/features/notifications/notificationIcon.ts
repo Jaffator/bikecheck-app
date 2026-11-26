@@ -1,5 +1,17 @@
 // What a notification row wears before a word of it is read.
-import { CalendarCheck, CircleQuestionMark, TriangleAlert, Unplug, UserCheck, UserPlus, Users } from "lucide-react";
+import {
+  CalendarCheck,
+  CircleQuestionMark,
+  CreditCard,
+  Hourglass,
+  Lock,
+  LockOpen,
+  TriangleAlert,
+  Unplug,
+  UserCheck,
+  UserPlus,
+  Users,
+} from "lucide-react";
 import { PiPath } from "react-icons/pi";
 import type { IconType } from "react-icons";
 import { attentionColor } from "@/features/service_tracking/attentionLevel";
@@ -16,6 +28,10 @@ export const NOTIFICATION_ICONS: Partial<Record<NotificationType, IconType>> = {
   follow_request: UserPlus,
   follow_accepted: UserCheck,
   strava_disconnected: Unplug,
+  pro_key_ending: Hourglass,
+  pro_payment_failed: CreditCard,
+  pro_bikes_locked: Lock,
+  pro_bikes_unlocked: LockOpen,
 };
 
 // Where each level begins, so the reminder wears the same colour the row on the card does.

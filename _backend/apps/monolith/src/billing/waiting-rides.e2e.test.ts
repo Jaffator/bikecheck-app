@@ -118,6 +118,20 @@ describe('Rides waiting for a Locked Bike (e2e)', () => {
     }
   };
 
+  // Written once the processor has assigned the rides, so it may land a moment after them.
+  const waitForUnlockNotice = async (): Promise<{ payload: unknown }[]> => {
+    const until = Date.now() + UNLOCK_WAIT_MS;
+    const notices = (): Promise<{ payload: unknown }[]> =>
+      prisma.notifications.findMany({
+        where: { user_id: riderId, type: 'pro_bikes_unlocked' },
+        select: { payload: true },
+      });
+    while ((await notices()).length === 0 && Date.now() < until) {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+    return await notices();
+  };
+
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(StorageService)
@@ -176,5 +190,6 @@ describe('Rides waiting for a Locked Bike (e2e)', () => {
     expect((await prisma.bikes.findUnique({ where: { id: locked } }))?.total_elevation_m).toBe(1000);
     expect((await get('/strava/pending-activities').expect(200)).body).toEqual([]);
     expect(await ridesOn(first)).toEqual([]);
+    expect(await waitForUnlockNotice()).toEqual([{ payload: { rideCount: 2 } }]);
   });
 });

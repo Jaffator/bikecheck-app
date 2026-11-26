@@ -16,6 +16,7 @@ import {
   hasPro,
   lockedBikeIds,
   mayChange,
+  proEnd,
 } from './pro-entitlement';
 import { GooglePlayStoreAdapter } from './store/google-play-store.adapter';
 import { PaidSource, StoreAdapter } from './store/store-adapter';
@@ -110,7 +111,17 @@ export class BillingService {
     const now = new Date();
     if (!hasEnded(before, now)) return;
     const after = await this.prisma.pro_entitlements.findUnique({ where: { user_id: userId } });
-    if (hasPro(after, now)) await this.unlocks.add(BIKES_UNLOCKED_JOB, { userId });
+    if (!hasPro(after, now)) return;
+
+    const bikes = await this.prisma.bikes.findMany({ where: { user_id: userId }, select: { id: true } });
+    const wereLocked =
+      lockedBikeIds(
+        before,
+        bikes.map((bike) => bike.id),
+        now,
+      ).length > 0;
+    const lockedSince = wereLocked ? (proEnd(before)?.toISOString() ?? null) : null;
+    await this.unlocks.add(BIKES_UNLOCKED_JOB, { userId, lockedSince });
   }
 
   async refuseLockedBike(bikeId: number, userId: number): Promise<void> {

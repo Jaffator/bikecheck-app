@@ -16,8 +16,15 @@ export function hasPro(entitlement: EntitlementDates | null, now: Date): boolean
 }
 
 // Computed, never stored: an account that never had Pro has not ended it.
-export function hasEnded(entitlement: EntitlementDates | null, now: Date): boolean {
+export function hasEnded<T extends EntitlementDates>(entitlement: T | null, now: Date): entitlement is T {
   return entitlement !== null && !hasPro(entitlement, now);
+}
+
+// The last moment of Pro, grace included; null for a Key without end.
+export function proEnd(entitlement: EntitlementDates): Date | null {
+  const { period_end, grace_end } = entitlement;
+  if (period_end === null) return null;
+  return grace_end !== null && grace_end > period_end ? grace_end : period_end;
 }
 
 export function graceEnd(periodEnd: Date): Date {
