@@ -145,6 +145,10 @@ export class ResponseCheckInRideDto extends ResponseRideDto {
 export class ResponseCheckInPendingDto extends ResponsePendingStravaDto {
   @ApiProperty({ type: [Response_BikeWoreOffDto] })
   wore_off_by_bike!: Response_BikeWoreOffDto[];
+
+  // The Locked Bike whose gear it came on: it lands there on unlock and cannot be assigned meanwhile.
+  @ApiProperty({ example: 12, nullable: true })
+  waiting_for_bike_id!: number | null;
 }
 
 // What the check-in drawer walks: rides without a check-in and rides still waiting for a bike.

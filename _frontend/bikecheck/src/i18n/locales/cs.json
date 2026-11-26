@@ -1794,7 +1794,12 @@
       "cardNote": "Bez Pro se nepočítá",
       "detailNote": "Zamčené, bez Pro se nepočítá",
       "detailBody": "Historie, díly a servisy zůstávají ke čtení. S Pro se kolo zase počítá a dá se upravovat.",
-      "unlock": "Odemknout"
+      "unlock": "Odemknout",
+      "waitingRides_one": "{{count}} jízda čeká na odemčení",
+      "waitingRides_few": "{{count}} jízdy čekají na odemčení",
+      "waitingRides_many": "{{count}} jízdy čeká na odemčení",
+      "waitingRides_other": "{{count}} jízd čeká na odemčení",
+      "waitingForBike": "Čeká na odemčení kola {{bike}}"
     },
     "freeSlot": {
       "title": "Místo pro další kolo",

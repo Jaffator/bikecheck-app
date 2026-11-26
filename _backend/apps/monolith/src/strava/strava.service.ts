@@ -5,6 +5,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationService } from '../notification/notification.service';
 import { ServiceTrackingService } from '../service-tracking/service-tracking.service';
 import { RideService } from '../ride/ride.service';
+import { BillingService } from '../billing/billing.service';
 import {
   BRAKE_PAD_PART,
   carried,
@@ -26,6 +27,7 @@ import {
   routeOfAnalysis,
   toCheckInPendingDto,
   toPendingDto,
+  waitingBikeOf,
 } from './pending-activity';
 import { unlinkStravaAthlete } from './unlink-strava-athlete';
 import { ResponseStravaAuthorizeUrlDto } from './dto/response-strava-authorize-url.dto';
@@ -99,6 +101,7 @@ export class StravaEventsService {
     private readonly notificationService: NotificationService,
     private readonly serviceTracking: ServiceTrackingService,
     private readonly rides: RideService,
+    private readonly billing: BillingService,
   ) {}
 
   /**
@@ -433,28 +436,15 @@ export class StravaEventsService {
           })
         : null;
 
-    const bikeId = bike ? Number(bike.id) : null;
+    // A new ride on a Locked Bike's gear waits, gear kept, until the bike unlocks.
+    const waitsForUnlock = !saved && bike !== null && (await this.billing.lockedBikeIds(user.id)).includes(bike.id);
+    const bikeId = bike && !waitsForUnlock ? Number(bike.id) : null;
     console.log('Resolved bikeId:', bikeId, 'for gearId:', data.gearid); // --- IGNORE ---
     // Bike not linked in BikeCheck — save activity to pending table
     if (bikeId === null) {
-      // Strava can send both "create" and "update" events for the same activity
-      // (or redeliver a webhook), so upsert instead of create to avoid a unique
-      // constraint violation on activity_id.
-      await this.prisma.strava_pending_activities.upsert({
-        where: { activity_id: data.activity_id },
-        create: {
-          activity_id: data.activity_id,
-          user_id: user.id,
-          gear_id: data.gearid,
-          analyzed_data: data.analyzedData,
-          analyzed_at: new Date(),
-        },
-        update: {
-          gear_id: data.gearid,
-          analyzed_data: data.analyzedData,
-          analyzed_at: new Date(),
-        },
-      });
+      await this.parkPending(user.id, data);
+      // Nothing to pick: the bike is known, only locked.
+      if (waitsForUnlock) return { message: 'Locked bike, activity waits for its unlock' };
 
       // Whether Strava sent no gear at all or gear that matches no bike here, the
       // user is left with the same job: say which bike it was. One notification
@@ -506,6 +496,25 @@ export class StravaEventsService {
     }
   }
 
+  // Strava can send both "create" and "update" for one activity, or redeliver a webhook, so this upserts.
+  private async parkPending(userId: number, data: StravaActivityData): Promise<void> {
+    await this.prisma.strava_pending_activities.upsert({
+      where: { activity_id: data.activity_id },
+      create: {
+        activity_id: data.activity_id,
+        user_id: userId,
+        gear_id: data.gearid,
+        analyzed_data: data.analyzedData,
+        analyzed_at: new Date(),
+      },
+      update: {
+        gear_id: data.gearid,
+        analyzed_data: data.analyzedData,
+        analyzed_at: new Date(),
+      },
+    });
+  }
+
   // Dismissed = resolved in Pending without ever becoming a ride.
   private async isDismissed(activityId: number): Promise<boolean> {
     const pending = await this.prisma.strava_pending_activities.findUnique({
@@ -534,8 +543,11 @@ export class StravaEventsService {
     // The list polls, so an empty one skips the garage read.
     if (pending.length === 0) return [];
     const available = await this.withAnalyses(pending);
-    const preview = await this.serviceTracking.getWearPreview(userId);
-    return available.map((row) => toCheckInPendingDto(row, preview));
+    const [preview, lockedGear] = await Promise.all([
+      this.serviceTracking.getWearPreview(userId),
+      this.billing.lockedGear(userId),
+    ]);
+    return available.map((row) => toCheckInPendingDto(row, preview, waitingBikeOf(row, lockedGear)));
   }
 
   /**
@@ -701,6 +713,7 @@ export class StravaEventsService {
   async resolvePendingActivities_noGear(params: PendingActivities & { activityId: bigint }): Promise<number>;
   async resolvePendingActivities_noGear(params: PendingActivities): Promise<number | null>;
   async resolvePendingActivities_noGear(params: PendingActivities): Promise<number | null> {
+    await this.billing.refuseLockedBike(params.bikeId, params.userId);
     let rideId: number | null = null;
     if (params.activityId) {
       // Resolve only one selected activity
@@ -739,20 +752,22 @@ export class StravaEventsService {
     return rideId;
   }
   /**
-   * Called when user links a Strava gear to a BikeCheck bike in settings.
-   * Matches all unresolved pending activities by gearId and saves them.
+   * Called when user links a Strava gear to a BikeCheck bike in settings, and when bikes unlock.
+   * Matches all unresolved pending activities by gearId and saves them, in ride order; returns how many.
    */
-  async resolvePendingActivity_with_GearId(userId: number): Promise<void> {
+  async resolvePendingActivity_with_GearId(userId: number): Promise<number> {
     const unresolved = await this.prisma.strava_pending_activities.findMany({
       where: { user_id: userId, resolved_at: null },
     });
 
     // Nothing to resolve -> skip the extra query and loops.
-    if (unresolved.length === 0) return;
-    const pending = await this.withAnalyses(unresolved);
+    if (unresolved.length === 0) return 0;
+    const pending = byRideOrder(await this.withAnalyses(unresolved));
 
+    // A Locked Bike's rides keep waiting.
+    const locked = await this.billing.lockedBikeIds(userId);
     const bikes = await this.prisma.bikes.findMany({
-      where: { user_id: userId, is_deleted: { not: true } },
+      where: { user_id: userId, is_deleted: { not: true }, id: { notIn: locked } },
       select: { strava_gear_id: true, id: true },
     });
 
@@ -779,6 +794,7 @@ export class StravaEventsService {
     // Linking gear can backfill a season onto several bikes at once. Each is evaluated
     // once, at the end, so each says where it stands rather than how it got there.
     await this.serviceTracking.evaluateBikes(touched, userId);
+    return touched.length;
   }
 
   private async saveFromPending(bikeId: number, pending: strava_pending_activities): Promise<number> {
@@ -943,4 +959,10 @@ export class StravaEventsService {
     });
     this.logger.info({ custom: true, userId: data.user_id, athleteId: data.athlete_id }, 'Strava account linked');
   }
+}
+
+// Oldest ride first, so wear piles up the way it was ridden.
+function byRideOrder(rows: strava_pending_activities[]): strava_pending_activities[] {
+  const startOf = (row: strava_pending_activities): number => new Date(analysisOf(row).started_at).getTime();
+  return [...rows].sort((one, other) => startOf(one) - startOf(other));
 }

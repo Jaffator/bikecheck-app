@@ -69,8 +69,11 @@ describe('RideService check-in', () => {
     strava_pending_activities: { findMany: jest.fn() },
   };
 
+  const mockBilling = unlockedBilling();
+
   beforeEach(async () => {
     jest.clearAllMocks();
+    mockBilling.lockedGear.mockResolvedValue(new Map());
     mockServiceTracking.getWoreOff.mockResolvedValue(new Map());
     preview.mockReturnValue([]);
     mockServiceTracking.getWearPreview.mockResolvedValue(preview);
@@ -81,7 +84,7 @@ describe('RideService check-in', () => {
         { provide: PrismaService, useValue: mockPrisma },
         {
           provide: BillingService,
-          useValue: unlockedBilling(),
+          useValue: mockBilling,
         },
         { provide: ServiceTrackingService, useValue: mockServiceTracking },
       ],
@@ -241,6 +244,21 @@ describe('RideService check-in', () => {
       ]);
 
       await expect(service.findCheckInPrompt(1, NOW)).resolves.toEqual({ rides: [], pending: [] });
+    });
+
+    // Its bike is known, only locked: nothing to pick until the unlock lands it there.
+    it("leaves out a ride waiting for a Locked Bike's unlock", async () => {
+      mockPrisma.users.findUnique.mockResolvedValue({ check_in_prompted_at: null });
+      mockPrisma.rides.findMany.mockResolvedValue([]);
+      mockPrisma.strava_pending_activities.findMany.mockResolvedValue([
+        { ...pending(900, 1, 1), gear_id: 'b1' },
+        pending(901, 1, 1),
+      ]);
+      mockBilling.lockedGear.mockResolvedValue(new Map([['b1', 16]]));
+
+      const prompt = await service.findCheckInPrompt(1, NOW);
+
+      expect(prompt.pending.map((one) => one.activity_id)).toEqual(['901']);
     });
 
     // A 60-day backfill lands now, but only rides started in the window are asked about.

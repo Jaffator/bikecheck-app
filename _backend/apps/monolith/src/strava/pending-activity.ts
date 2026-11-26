@@ -43,8 +43,17 @@ export function toPendingDto(activity: strava_pending_activities): ResponsePendi
 }
 
 // With its wear on every bike, so the drawer previews the picked one before the ride is saved.
-export function toCheckInPendingDto(row: strava_pending_activities, preview: WearPreview): ResponseCheckInPendingDto {
-  return { ...toPendingDto(row), wore_off_by_bike: preview(pendingWear(row)) };
+export function toCheckInPendingDto(
+  row: strava_pending_activities,
+  preview: WearPreview,
+  waitingForBikeId: number | null = null,
+): ResponseCheckInPendingDto {
+  return { ...toPendingDto(row), wore_off_by_bike: preview(pendingWear(row)), waiting_for_bike_id: waitingForBikeId };
+}
+
+// The Locked Bike a ride waits for: the one paired with the gear it came on.
+export function waitingBikeOf(row: strava_pending_activities, lockedGear: Map<string, number>): number | null {
+  return row.gear_id === null ? null : (lockedGear.get(row.gear_id) ?? null);
 }
 
 // Older stored analyses may lack the figure; null reads as unknown, not zero.

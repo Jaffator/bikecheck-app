@@ -1,7 +1,7 @@
 import { pro_entitlements, pro_state } from '@prisma/client';
 import { PaidSource } from './store/store-adapter';
 
-type EntitlementDates = Pick<pro_entitlements, 'period_end' | 'grace_end'>;
+export type EntitlementDates = Pick<pro_entitlements, 'period_end' | 'grace_end'>;
 type ChangeableEntitlement = Pick<pro_entitlements, 'source' | 'state' | 'period_end' | 'grace_end'>;
 
 // After a failed payment, for both stores.

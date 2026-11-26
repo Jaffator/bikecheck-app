@@ -15,7 +15,7 @@ import {
 } from '../service-tracking/ride-wear';
 import type { Response_WoreOffLineDto } from '../service-tracking/dto/response-wore-off-line';
 import type { Response_BikeWoreOffDto } from '../service-tracking/dto/response-bike-wore-off';
-import { analysisOf, toCheckInPendingDto } from '../strava/pending-activity';
+import { analysisOf, toCheckInPendingDto, waitingBikeOf } from '../strava/pending-activity';
 import {
   ResponseCheckInPromptDto,
   ResponseCheckInRideDto,
@@ -87,8 +87,12 @@ export class RideService {
       orderBy: { created_at: 'desc' },
     });
     const promptedAt = user?.check_in_prompted_at ?? null;
+    // A ride on a Locked Bike's gear has no bike to pick; it waits for the unlock.
+    const lockedGear = await this.billing.lockedGear(userId);
     // A skipped ride never comes back; the Unassigned tab still holds it.
-    const waiting = waitingForBike(pendingRows, since).filter((row) => arrivedAfterPrompt(row.created_at, promptedAt));
+    const waiting = waitingForBike(pendingRows, since).filter(
+      (row) => arrivedAfterPrompt(row.created_at, promptedAt) && waitingBikeOf(row, lockedGear) === null,
+    );
 
     const recent = rows.filter((row) => row.started_at !== null && row.started_at >= since);
     const arrivals = [...recent.map((row) => arrivedAt(row, pendingRows)), ...waiting.map((row) => row.created_at)];

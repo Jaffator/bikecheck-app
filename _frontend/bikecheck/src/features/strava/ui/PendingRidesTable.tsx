@@ -20,6 +20,7 @@ import { RideDetailSheet } from "@/features/rides/ui/RideDetailSheet";
 import { useDismissPendingRide, usePendingRides, useResolvePendingRide } from "@/features/strava/strava.queries";
 import type { PendingRide } from "@/features/strava/strava.types";
 import { formatNumber } from "@/utils/number";
+import { WaitingForUnlockNote } from "@/features/billing/ui/WaitingForUnlockNote";
 import { GearLinkingSheet } from "./GearLinkingSheet";
 
 const PENDING_COLUMNS = "48px minmax(0, 1fr) 88px 80px 88px 128px";
@@ -95,7 +96,10 @@ export function PendingRidesTable({ openActivityId, onOpenedActivityHandled }: P
                 assigning={assigningId === ride.activity_id}
                 onAssign={(bikeId) => resolve.mutate({ activityId: ride.activity_id, bikeId })}
                 onDismiss={() => setDismissing(ride)}
-                onOpen={() => setOpened(ride)}
+                // A waiting ride has no bike to pick, so the drawer that assigns stays shut.
+                onOpen={() => {
+                  if (ride.waiting_for_bike_id === null) setOpened(ride);
+                }}
               />
             ))}
             <PendingFooter onPair={() => setPairing(true)} />
@@ -212,34 +216,48 @@ function PendingRow({
       <Text className="tabular-nums" fz={13} c="text.7" ta="right">
         {`↑ ${t("pendingRides.elevation", { count: ride.elevation_up_m })}`}
       </Text>
-      {/* The portalled menu still bubbles through React, so its clicks stop here rather than open the ride. */}
-      <Group justify="flex-end" onClick={(event) => event.stopPropagation()}>
-        <Menu position="bottom-end" radius="md" shadow="md">
-          <Menu.Target>
-            <Button variant="outline" radius="md" size="xs" loading={assigning} rightSection={<ChevronDown size={14} />}>
-              {t("pendingRides.assignMenu")}
-            </Button>
-          </Menu.Target>
-          <Menu.Dropdown>
-            {bikes.map((bike) => (
-              <Menu.Item
-                key={bike.id}
-                color="text"
-                fw={600}
-                leftSection={<BikeColorIcon colorIndex={bike.color_index} />}
-                onClick={() => onAssign(bike.id)}
-              >
-                {bikeTitle(bike)}
-              </Menu.Item>
-            ))}
-            <Menu.Divider style={{ borderTopColor: "var(--mantine-color-cards-5)" }} />
-            <Menu.Item leftSection={<Ban size={14} />} c="var(--color-text-dim)" onClick={onDismiss}>
-              {t("pendingRides.dismiss")}
-            </Menu.Item>
-          </Menu.Dropdown>
-        </Menu>
-      </Group>
+      {ride.waiting_for_bike_id !== null ? (
+        <WaitingForUnlockNote bikeId={ride.waiting_for_bike_id} />
+      ) : (
+        <AssignMenu bikes={bikes} assigning={assigning} onAssign={onAssign} onDismiss={onDismiss} />
+      )}
     </Box>
+  );
+}
+
+type AssignMenuProps = Pick<PendingRowProps, "bikes" | "assigning" | "onAssign" | "onDismiss">;
+
+function AssignMenu({ bikes, assigning, onAssign, onDismiss }: AssignMenuProps): ReactElement {
+  const { t } = useTranslation();
+
+  return (
+    /* The portalled menu still bubbles through React, so its clicks stop here rather than open the ride. */
+    <Group justify="flex-end" onClick={(event) => event.stopPropagation()}>
+      <Menu position="bottom-end" radius="md" shadow="md">
+        <Menu.Target>
+          <Button variant="outline" radius="md" size="xs" loading={assigning} rightSection={<ChevronDown size={14} />}>
+            {t("pendingRides.assignMenu")}
+          </Button>
+        </Menu.Target>
+        <Menu.Dropdown>
+          {bikes.map((bike) => (
+            <Menu.Item
+              key={bike.id}
+              color="text"
+              fw={600}
+              leftSection={<BikeColorIcon colorIndex={bike.color_index} />}
+              onClick={() => onAssign(bike.id)}
+            >
+              {bikeTitle(bike)}
+            </Menu.Item>
+          ))}
+          <Menu.Divider style={{ borderTopColor: "var(--mantine-color-cards-5)" }} />
+          <Menu.Item leftSection={<Ban size={14} />} c="var(--color-text-dim)" onClick={onDismiss}>
+            {t("pendingRides.dismiss")}
+          </Menu.Item>
+        </Menu.Dropdown>
+      </Menu>
+    </Group>
   );
 }
 

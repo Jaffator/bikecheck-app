@@ -18,6 +18,7 @@ import { formatDuration } from "@/features/rides/rideDuration";
 import { useReleasedRideLink } from "@/features/rides/useReleasedRideLink";
 import { PrivateMark } from "@/features/rides/ui/PrivateMark";
 import { RideDetailSheet } from "@/features/rides/ui/RideDetailSheet";
+import { WaitingForUnlockNote } from "@/features/billing/ui/WaitingForUnlockNote";
 
 // How far a point may stray before the thumbnail drops it, in viewBox units. Matches the
 // completed list: the same route drawn at the same fifty pixels.
@@ -40,6 +41,7 @@ function PendingRideRow({ ride, onOpen }: { ride: PendingRide; onOpen: () => voi
         </>
       }
       subtitle={dayjs(ride.started_at).format("D. M. YYYY H:mm")}
+      meta={ride.waiting_for_bike_id !== null && <WaitingForUnlockNote bikeId={ride.waiting_for_bike_id} />}
       metrics={
         <>
           <HistoryMetric icon={Route}>{t("pendingRides.distance", { count: ride.distance_km })}</HistoryMetric>
@@ -120,7 +122,8 @@ export function PendingRides({ openActivityId, onOpenedActivityHandled, onRefres
               key={ride.activity_id}
               ride={ride}
               onOpen={() => {
-                setOpenedRide(ride);
+                // A waiting ride has no bike to pick, so the drawer that assigns stays shut.
+                if (ride.waiting_for_bike_id === null) setOpenedRide(ride);
               }}
             />
           ))}

@@ -15,10 +15,12 @@ export class BillingDevService {
   ) {}
 
   async setEntitlement(userId: number, body: SetDevEntitlementDto): Promise<ResponseBillingMeDto> {
+    const before = await this.prisma.pro_entitlements.findUnique({ where: { user_id: userId } });
     await this.prisma.$transaction(async (db) => {
       if (body.state !== undefined) await writeEntitlement(db, userId, body.state);
       if (body.ai_questions_used !== undefined) await writeAiQuestions(db, userId, body.ai_questions_used);
     });
+    await this.billingService.announceUnlock(userId, before);
     return await this.billingService.me(userId);
   }
 }

@@ -6,5 +6,6 @@ export function unlockedBilling(): Record<string, jest.Mock> {
     lockedBikeIds: jest.fn().mockResolvedValue([]),
     countedBikesWhere: jest.fn((userId: number) => Promise.resolve(ownedBikesWhere(userId))),
     refuseLockedBike: jest.fn(),
+    lockedGear: jest.fn().mockResolvedValue(new Map()),
   };
 }

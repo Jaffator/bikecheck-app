@@ -1,9 +1,21 @@
+import { InjectQueue } from '@nestjs/bullmq';
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, bike_keys, pro_entitlements } from '@prisma/client';
+import { Queue } from 'bullmq';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ownedBikesWhere } from '../bike/owned-bike.where';
+import { BIKES_UNLOCKED_JOB, BIKES_UNLOCKED_QUEUE, BikesUnlockedJob } from './bikes-unlocked';
 import { ResponseBillingMeDto, ResponseEntitlementDto } from './dto/response-billing-me.dto';
-import { CHANGE_TO, PaidChange, addCalendarMonths, hasPro, lockedBikeIds, mayChange } from './pro-entitlement';
+import {
+  CHANGE_TO,
+  EntitlementDates,
+  PaidChange,
+  addCalendarMonths,
+  hasEnded,
+  hasPro,
+  lockedBikeIds,
+  mayChange,
+} from './pro-entitlement';
 import { GooglePlayStoreAdapter } from './store/google-play-store.adapter';
 import { PaidSource, StoreAdapter } from './store/store-adapter';
 import { StripeStoreAdapter } from './store/stripe-store.adapter';
@@ -26,6 +38,7 @@ export class BillingService {
     private readonly prisma: PrismaService,
     stripe: StripeStoreAdapter,
     googlePlay: GooglePlayStoreAdapter,
+    @InjectQueue(BIKES_UNLOCKED_QUEUE) private readonly unlocks: Queue<BikesUnlockedJob>,
   ) {
     this.stores = { stripe, google_play: googlePlay };
   }
@@ -69,6 +82,25 @@ export class BillingService {
     return ownedBikesWhere(userId, { exceptBikeIds: await this.lockedBikeIds(userId) });
   }
 
+  // Strava gear id to the Locked Bike paired with it: rides on that gear wait for its unlock.
+  async lockedGear(userId: number): Promise<Map<string, number>> {
+    const locked = await this.lockedBikeIds(userId);
+    if (locked.length === 0) return new Map();
+    const bikes = await this.prisma.bikes.findMany({
+      where: { id: { in: locked }, strava_gear_id: { not: null } },
+      select: { id: true, strava_gear_id: true },
+    });
+    return new Map(bikes.map((bike) => [bike.strava_gear_id as string, bike.id]));
+  }
+
+  // Whoever writes Pro calls this with what was there before; Pro after an end unlocks the bikes.
+  async announceUnlock(userId: number, before: EntitlementDates | null): Promise<void> {
+    const now = new Date();
+    if (!hasEnded(before, now)) return;
+    const after = await this.prisma.pro_entitlements.findUnique({ where: { user_id: userId } });
+    if (hasPro(after, now)) await this.unlocks.add(BIKES_UNLOCKED_JOB, { userId });
+  }
+
   async refuseLockedBike(bikeId: number, userId: number): Promise<void> {
     const locked = await this.lockedBikeIds(userId);
     if (locked.includes(bikeId)) throw new ForbiddenException('BIKE_LOCKED');
@@ -89,7 +121,7 @@ export class BillingService {
 
   // One Key ever; it replaces any paid Pro except one that still renews (ADR 0049).
   async redeemKey(userId: number, code: string): Promise<ResponseBillingMeDto> {
-    await this.prisma.$transaction(async (db) => {
+    const before = await this.prisma.$transaction(async (db) => {
       const account = await lockAccount(db, userId);
       const now = new Date();
       if (isRenewingPaid(account.entitlement, now)) throw new ConflictException('ALREADY_PRO');
@@ -101,8 +133,10 @@ export class BillingService {
 
       await db.users.update({ where: { id: userId }, data: { bike_key_id: key.id } });
       await writeKeyEntitlement(db, userId, keyEntitlement(key, now));
+      return account.entitlement;
     });
 
+    await this.announceUnlock(userId, before);
     return await this.me(userId);
   }
 

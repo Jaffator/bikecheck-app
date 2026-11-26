@@ -2,6 +2,7 @@ import { InjectQueue, OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullm
 import { OnModuleInit } from '@nestjs/common';
 import { Job, Queue } from 'bullmq';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
+import { BIKES_UNLOCKED_JOB } from '../billing/bikes-unlocked';
 import { StravaEventsService } from './strava.service';
 
 const PURGE_JOB = 'strava-purge-stale';
@@ -26,6 +27,10 @@ export class StravaEventsProcessor extends WorkerHost implements OnModuleInit {
       case PURGE_JOB: {
         const purged = await this.stravaService.purgeStaleAnalyses();
         return { message: `${purged} pending payloads purged` };
+      }
+      case BIKES_UNLOCKED_JOB: {
+        const assigned = await this.stravaService.resolvePendingActivity_with_GearId(job.data.userId);
+        return { message: `${assigned} waiting rides assigned` };
       }
       case 'strava-authorization':
         await this.stravaService.accountLinked(job.data);

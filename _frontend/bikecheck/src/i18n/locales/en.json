@@ -1695,7 +1695,10 @@
       "cardNote": "Doesn't count without Pro",
       "detailNote": "Locked, doesn't count without Pro",
       "detailBody": "Its history, parts and services stay readable. With Pro it counts again and can be edited.",
-      "unlock": "Unlock"
+      "unlock": "Unlock",
+      "waitingRides_one": "{{count}} ride waits for the unlock",
+      "waitingRides_other": "{{count}} rides wait for the unlock",
+      "waitingForBike": "Waiting for {{bike}} to unlock"
     },
     "freeSlot": {
       "title": "Room for another bike",

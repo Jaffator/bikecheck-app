@@ -8,6 +8,8 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationService } from '../notification/notification.service';
 import { ServiceTrackingService } from '../service-tracking/service-tracking.service';
 import { RideService } from '../ride/ride.service';
+import { BillingService } from '../billing/billing.service';
+import { unlockedBilling } from '../billing/unlocked-billing.mock';
 
 jest.mock('axios');
 
@@ -42,6 +44,7 @@ describe('StravaEventsService', () => {
   const mockNotifications = { create: jest.fn(), resolveActivityAsk: jest.fn() };
   const mockServiceTracking = { evaluateBike: jest.fn(), evaluateBikes: jest.fn(), getWearPreview: jest.fn() };
   const mockRides = { removeStravaRide: jest.fn() };
+  const mockBilling = unlockedBilling();
   const mockLogger = { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() };
 
   // What strava-service hands the monolith once a ride has been analysed.
@@ -63,6 +66,7 @@ describe('StravaEventsService', () => {
         { provide: NotificationService, useValue: mockNotifications },
         { provide: ServiceTrackingService, useValue: mockServiceTracking },
         { provide: RideService, useValue: mockRides },
+        { provide: BillingService, useValue: mockBilling },
         { provide: getLoggerToken(StravaEventsService.name), useValue: mockLogger },
       ],
     }).compile();
@@ -78,6 +82,96 @@ describe('StravaEventsService', () => {
     // No ride saved yet unless a case says so, so the gear decides the bike.
     mockPrisma.rides.findUnique.mockResolvedValue(null);
     mockPrisma.components_mounted.findMany.mockResolvedValue([]);
+    mockBilling.lockedBikeIds.mockResolvedValue([]);
+    mockBilling.lockedGear.mockResolvedValue(new Map());
+  });
+
+  describe('rides on a Locked Bike', () => {
+    const LOCKED_ID = 16;
+    const pendingRow = (id: number, gearId: string | null, startedAt: string): Record<string, unknown> => ({
+      id,
+      activity_id: BigInt(id),
+      user_id: OWNER_ID,
+      gear_id: gearId,
+      analyzed_data: { distance_km: 10, started_at: startedAt },
+      created_at: new Date(startedAt),
+    });
+
+    it('parks a new ride on its gear as Unassigned, gear kept, with no ask', async () => {
+      mockPrisma.bikes.findFirst.mockResolvedValue({ id: LOCKED_ID });
+      mockBilling.lockedBikeIds.mockResolvedValue([LOCKED_ID]);
+      const saveRide = jest.spyOn(service, 'saveRide');
+
+      await service.saveAnalyzedData(activity());
+
+      expect(saveRide).not.toHaveBeenCalled();
+      expect(mockPrisma.strava_pending_activities.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({ create: expect.objectContaining({ gear_id: GEAR_ID, user_id: OWNER_ID }) }),
+      );
+      expect(mockNotifications.create).not.toHaveBeenCalled();
+    });
+
+    // An update webhook for a ride saved before the lock moves nothing off its bike.
+    it('keeps updating a ride saved before the lock', async () => {
+      mockPrisma.rides.findUnique.mockResolvedValue({ bike_id: LOCKED_ID });
+      mockBilling.lockedBikeIds.mockResolvedValue([LOCKED_ID]);
+      const saveRide = jest.spyOn(service, 'saveRide').mockResolvedValue({ message: 'saved', isNew: false });
+
+      await service.saveAnalyzedData(activity());
+
+      expect(saveRide).toHaveBeenCalledWith(LOCKED_ID, OWNER_ID, 98765, expect.anything());
+    });
+
+    it('marks the waiting rides in the Unassigned list', async () => {
+      mockServiceTracking.getWearPreview.mockResolvedValue(jest.fn().mockReturnValue([]));
+      mockBilling.lockedGear.mockResolvedValue(new Map([[GEAR_ID, LOCKED_ID]]));
+      mockPrisma.strava_pending_activities.findMany.mockResolvedValue([
+        pendingRow(1, GEAR_ID, '2026-09-20T08:00:00.000Z'),
+        pendingRow(2, null, '2026-09-21T08:00:00.000Z'),
+      ]);
+
+      const listed = await service.listPendingActivities(OWNER_ID);
+
+      expect(listed.map((ride) => ride.waiting_for_bike_id)).toEqual([LOCKED_ID, null]);
+    });
+
+    it('assigns nothing to a bike still locked when gear is paired', async () => {
+      mockBilling.lockedBikeIds.mockResolvedValue([LOCKED_ID]);
+      mockPrisma.strava_pending_activities.findMany.mockResolvedValue([
+        pendingRow(1, GEAR_ID, '2026-09-20T08:00:00.000Z'),
+      ]);
+
+      await service.resolvePendingActivity_with_GearId(OWNER_ID);
+
+      expect(mockPrisma.bikes.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: expect.objectContaining({ id: { notIn: [LOCKED_ID] } }) }),
+      );
+    });
+
+    it('assigns the waiting rides oldest first once unlocked, and counts them', async () => {
+      const saveRide = jest.spyOn(service, 'saveRide').mockResolvedValue({ message: 'saved', isNew: true, rideId: 1 });
+      mockPrisma.bikes.findMany.mockResolvedValue([{ id: LOCKED_ID, strava_gear_id: GEAR_ID }]);
+      mockPrisma.strava_pending_activities.findMany.mockResolvedValue([
+        pendingRow(2, GEAR_ID, '2026-09-22T08:00:00.000Z'),
+        pendingRow(1, GEAR_ID, '2026-09-20T08:00:00.000Z'),
+      ]);
+      mockPrisma.strava_pending_activities.update.mockResolvedValue({});
+
+      const assigned = await service.resolvePendingActivity_with_GearId(OWNER_ID);
+
+      expect(assigned).toBe(2);
+      expect(saveRide.mock.calls.map((call) => call[2])).toEqual([1, 2]);
+      expect(mockServiceTracking.evaluateBikes).toHaveBeenCalledWith([LOCKED_ID, LOCKED_ID], OWNER_ID);
+    });
+
+    it('refuses to assign an Unassigned Ride to a Locked Bike', async () => {
+      mockBilling.refuseLockedBike.mockRejectedValue(new Error('BIKE_LOCKED'));
+
+      await expect(
+        service.resolvePendingActivities_noGear({ bikeId: LOCKED_ID, userId: OWNER_ID, gearId: null }),
+      ).rejects.toThrow('BIKE_LOCKED');
+      mockBilling.refuseLockedBike.mockReset();
+    });
   });
 
   describe('gear resolution', () => {

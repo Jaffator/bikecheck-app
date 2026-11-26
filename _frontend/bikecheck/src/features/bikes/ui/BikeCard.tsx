@@ -17,6 +17,7 @@ import { HealthBadge } from "@/features/service_tracking/ui/HealthBadge";
 import { StravaBikeBadge } from "@/features/strava/ui/StravaBikeBadge";
 import { formatNumber } from "@/utils/number";
 import { UnlockButton } from "@/features/billing/ui/UnlockButton";
+import { useWaitingRideCount } from "@/features/billing/useLockedBikes";
 
 interface BikeCardProps {
   bike: ListedBike;
@@ -124,20 +125,28 @@ export function BikeCard({ bike, onOpen, locked = false }: BikeCardProps): React
         )}
       </BikePhoto>
 
-      {locked ? <LockedFoot /> : <CardBody bike={bike} actions={actions} />}
+      {locked ? <LockedFoot bikeId={bike.id} /> : <CardBody bike={bike} actions={actions} />}
     </Paper>
   );
 }
 
 // A Locked Bike counts for nothing, so its card says that instead of its figures.
-function LockedFoot(): ReactElement {
+function LockedFoot({ bikeId }: { bikeId: number }): ReactElement {
   const { t } = useTranslation();
+  const waiting = useWaitingRideCount(bikeId);
 
   return (
     <Group justify="space-between" wrap="nowrap" gap="sm" px="md" py="sm" style={{ position: "relative", zIndex: 2 }}>
-      <Text fz={14} c="text.8">
-        {t("billing.locked.cardNote")}
-      </Text>
+      <Stack gap={2}>
+        <Text fz={14} c="text.8">
+          {t("billing.locked.cardNote")}
+        </Text>
+        {waiting > 0 && (
+          <Text className="tabular-nums" fz={13} c="var(--color-text-dim)">
+            {t("billing.locked.waitingRides", { count: waiting })}
+          </Text>
+        )}
+      </Stack>
       <UnlockButton />
     </Group>
   );
