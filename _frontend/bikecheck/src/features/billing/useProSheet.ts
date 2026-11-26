@@ -38,6 +38,8 @@ export function useProSheet(): ProSheetState {
   const canSubmit = trimmed !== "" && (step === "key" || step === "keyFailed");
 
   function currentStep(): ProStep {
+    // A payment brings Pro too, and its own outcome stays up.
+    if (purchase.step === "paid") return "paid";
     if (me !== undefined && hasPro(me)) return "keyDone";
     if (redeem.isPending) return "keyChecking";
     if (redeem.isError) return "keyFailed";

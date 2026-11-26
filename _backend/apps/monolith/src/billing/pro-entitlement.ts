@@ -4,7 +4,7 @@ type EntitlementDates = Pick<pro_entitlements, 'period_end' | 'grace_end'>;
 
 // After a failed payment, for both stores.
 const PAYMENT_GRACE_DAYS = 7;
-const DAY_MS = 24 * 60 * 60 * 1000;
+export const DAY_MS = 24 * 60 * 60 * 1000;
 
 // No end, before the period's end, or before the grace's end (ADR 0049).
 export function hasPro(entitlement: EntitlementDates | null, now: Date): boolean {

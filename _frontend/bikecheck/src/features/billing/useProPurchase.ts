@@ -1,4 +1,6 @@
 import { useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { refreshAfterPlanChange } from "./billing.queries";
 import { proPayment } from "./proPayment";
 import { NEEDS_CONSENT, PRO_SALES } from "./proSales";
 
@@ -19,6 +21,7 @@ export interface ProPurchase {
 
 // The purchase steps of the Pro sheet.
 export function useProPurchase(): ProPurchase {
+  const queryClient = useQueryClient();
   const [step, setStep] = useState<PurchaseStep | null>(null);
   const [consented, setConsented] = useState(false);
   const [paidAt, setPaidAt] = useState<string | null>(null);
@@ -32,8 +35,13 @@ export function useProPurchase(): ProPurchase {
     setStep("confirming");
     const result = await proPayment.pay();
     isPaying.current = false;
-    if (result.status === "paid") setPaidAt(result.paidAt);
-    setStep(result.status === "paid" ? "paid" : "paymentFailed");
+    if (result.status !== "paid") {
+      setStep("paymentFailed");
+      return;
+    }
+    setPaidAt(result.paidAt);
+    setStep("paid");
+    await refreshAfterPlanChange(queryClient);
   }
 
   return {

@@ -579,6 +579,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/billing/dev/entitlement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Development only: put the account into a Pro state and set the month's AI questions */
+        put: operations["BillingDev setEntitlement"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/bike-events/create": {
         parameters: {
             query?: never;
@@ -2659,6 +2676,20 @@ export interface components {
              * @example ABCD-1234
              */
             code: string;
+        };
+        SetDevEntitlementDto: {
+            /**
+             * @description Dated from today
+             * @example renewing
+             * @enum {string}
+             */
+            state?: "free" | "renewing" | "cancelled" | "payment_failed" | "ended" | "key" | "key_ending";
+            /**
+             * @description The month's AI questions asked
+             * @example 99
+             * @enum {number}
+             */
+            ai_questions_used?: 0 | 99 | 100;
         };
         Attachment_BikeEventDto: {
             /** @example faktura.pdf */
@@ -5683,6 +5714,29 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    "BillingDev setEntitlement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetDevEntitlementDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseBillingMeDto"];
+                };
             };
         };
     };

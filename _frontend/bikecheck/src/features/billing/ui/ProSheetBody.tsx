@@ -71,7 +71,9 @@ export function ProSheetBody({ overWizard, isTyping, onGoOn, onClose }: ProSheet
             headingRef={heading}
             step={pro.step}
             purchase={pro.purchase}
+            overWizard={overWizard}
             onBack={pro.showOffer}
+            onGoOn={onGoOn}
             onClose={onClose}
           />
         )}

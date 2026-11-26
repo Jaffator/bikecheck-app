@@ -4349,6 +4349,38 @@
           "Health"
         ]
       }
+    },
+    "/api/billing/dev/entitlement": {
+      "put": {
+        "operationId": "BillingDev setEntitlement",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetDevEntitlementDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseBillingMeDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Development only: put the account into a Pro state and set the month's AI questions",
+        "tags": [
+          "BillingDev"
+        ]
+      }
     }
   },
   "info": {
@@ -10716,6 +10748,35 @@
         "required": [
           "items"
         ]
+      },
+      "SetDevEntitlementDto": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "free",
+              "renewing",
+              "cancelled",
+              "payment_failed",
+              "ended",
+              "key",
+              "key_ending"
+            ],
+            "example": "renewing",
+            "description": "Dated from today"
+          },
+          "ai_questions_used": {
+            "type": "number",
+            "enum": [
+              0,
+              99,
+              100
+            ],
+            "example": 99,
+            "description": "The month's AI questions asked"
+          }
+        }
       }
     }
   }

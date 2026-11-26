@@ -1783,7 +1783,21 @@
     "notNow": "Teď ne",
     "paidTitle": "Zaplaceno",
     "rowReceipt": "Doklad",
-    "rowReceiptValue": "V e-mailu"
+    "rowReceiptValue": "V e-mailu",
+    "dev": {
+      "title": "Dev · stav Pro",
+      "state": "Stav Pro",
+      "aiQuestions": "AI dotazy tento měsíc",
+      "states": {
+        "free": "Zdarma",
+        "renewing": "Obnovuje se",
+        "cancelled": "Zrušeno",
+        "payment_failed": "Platba se nezdařila",
+        "ended": "Skončilo",
+        "key": "Z klíče",
+        "key_ending": "Klíč končí za 5 dní"
+      }
+    }
   },
   "onboarding": {
     "welcome": {

@@ -1,4 +1,5 @@
 import {
+  type QueryClient,
   queryOptions,
   useMutation,
   useQuery,
@@ -6,8 +7,8 @@ import {
   type UseMutationResult,
   type UseQueryResult,
 } from "@tanstack/react-query";
-import { getBillingMe, redeemKey } from "./billing.api";
-import type { BillingMe } from "./billing.types";
+import { getBillingMe, redeemKey, setDevProState } from "./billing.api";
+import type { BillingMe, DevProSwitch } from "./billing.types";
 
 export const BILLING_ME_QUERY_KEY = ["billingMe"] as const;
 
@@ -31,4 +32,18 @@ export function useRedeemKey(): UseMutationResult<BillingMe, Error, string> {
       queryClient.setQueryData(BILLING_ME_QUERY_KEY, me);
     },
   });
+}
+
+// Development only: the garage follows, since its locks hang on the plan.
+export function useSetDevProState(): UseMutationResult<BillingMe, Error, DevProSwitch> {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: setDevProState,
+    onSuccess: async () => await refreshAfterPlanChange(queryClient),
+  });
+}
+
+export async function refreshAfterPlanChange(queryClient: QueryClient): Promise<void> {
+  await queryClient.invalidateQueries({ queryKey: BILLING_ME_QUERY_KEY });
+  await queryClient.invalidateQueries({ queryKey: ["bikes"] });
 }

@@ -1686,7 +1686,21 @@
     "notNow": "Not now",
     "paidTitle": "Paid",
     "rowReceipt": "Receipt",
-    "rowReceiptValue": "In your email"
+    "rowReceiptValue": "In your email",
+    "dev": {
+      "title": "Dev · Pro state",
+      "state": "Pro state",
+      "aiQuestions": "AI questions this month",
+      "states": {
+        "free": "Free",
+        "renewing": "Renewing",
+        "cancelled": "Cancelled",
+        "payment_failed": "Payment failed",
+        "ended": "Ended",
+        "key": "From a key",
+        "key_ending": "Key ends in 5 days"
+      }
+    }
   },
   "onboarding": {
     "welcome": {

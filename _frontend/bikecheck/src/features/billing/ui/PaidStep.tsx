@@ -11,16 +11,17 @@ import { ProStepFrame } from "./ProStepFrame";
 interface PaidStepProps {
   headingRef: RefObject<HTMLHeadingElement | null>;
   paidAt: string;
-  onClose: () => void;
+  // The wizard is open underneath, so the way on is back to it.
+  overWizard: boolean;
+  onGoOn: () => void;
 }
 
-export function PaidStep({ headingRef, paidAt, onClose }: PaidStepProps): ReactElement {
+export function PaidStep({ headingRef, paidAt, overWizard, onGoOn }: PaidStepProps): ReactElement {
   const { t } = useTranslation();
 
   return (
     <ProStepFrame
-      // Closes only: a simulated payment gives no Pro, so the wizard would meet the limit again.
-      actions={<ProPrimaryButton label={t("billing.addBike")} onClick={onClose} />}
+      actions={<ProPrimaryButton label={t(overWizard ? "billing.continue" : "billing.addBike")} onClick={onGoOn} />}
     >
       <ProOutcomeHeading headingRef={headingRef} title={t("billing.paidTitle")} outcome="done" amount={PRO_PRICE} />
       <ProRows
