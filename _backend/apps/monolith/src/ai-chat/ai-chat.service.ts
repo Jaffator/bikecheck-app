@@ -4,7 +4,7 @@ import { openai } from '@ai-sdk/openai';
 import { generateText, stepCountIs, type LanguageModel, type ModelMessage, type ToolCallOptions } from 'ai';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { ownedBikeWhere } from '../bike/owned-bike.where';
+import { BillingService } from '../billing/billing.service';
 import { ServiceTrackingService } from '../service-tracking/service-tracking.service';
 import { AskChatDto } from './dto/ask-chat.dto';
 import { ResponseChatMessageDto } from './dto/response-chat-message.dto';
@@ -126,6 +126,7 @@ export class AiChatService {
     @InjectPinoLogger(AiChatService.name) private readonly logger: PinoLogger,
     private readonly prisma: PrismaService,
     private readonly serviceTracking: ServiceTrackingService,
+    private readonly billing: BillingService,
   ) {}
 
   // The whole thread of the logged-in user, oldest first. There is no thread in the path
@@ -208,7 +209,7 @@ export class AiChatService {
     turn: ChatTurn,
     emit: EmitChatEvent,
   ): Promise<string> {
-    const tools = this.instrumented(userId, turn, emit);
+    const tools = await this.instrumented(userId, turn, emit);
 
     // The question goes in after the history, which is what keeps it from ever being cut: the
     // budget is spent on past turns only.
@@ -278,11 +279,12 @@ export class AiChatService {
 
   // The tool set as the loop uses it: one line of progress per round and one metadata row per
   // call, without the tool having to know that either exists.
-  private instrumented(userId: number, turn: ChatTurn, emit: EmitChatEvent): ChatToolSet {
-    const garage = garageTools(this.prisma, userId);
-    const parts = partsTools(this.prisma, userId);
-    const services = servicesTools(this.prisma, userId);
-    const setup = setupTools(this.prisma, userId);
+  private async instrumented(userId: number, turn: ChatTurn, emit: EmitChatEvent): Promise<ChatToolSet> {
+    const lockedBikeIds = await this.billing.lockedBikeIds(userId);
+    const garage = garageTools(this.prisma, userId, lockedBikeIds);
+    const parts = partsTools(this.prisma, userId, lockedBikeIds);
+    const services = servicesTools(this.prisma, userId, lockedBikeIds);
+    const setup = setupTools(this.prisma, userId, lockedBikeIds);
     const reports = reportsTools(this.prisma, userId);
     const tracked = trackedActionTools(this.serviceTracking, this.prisma, userId);
 
@@ -386,7 +388,7 @@ export class AiChatService {
     if (bikeId === undefined) return null;
 
     return await this.prisma.bikes.findFirst({
-      where: ownedBikeWhere(bikeId, userId),
+      where: { ...(await this.billing.countedBikesWhere(userId)), id: bikeId },
       select: { id: true, bike_brand: true, bike_model: true },
     });
   }

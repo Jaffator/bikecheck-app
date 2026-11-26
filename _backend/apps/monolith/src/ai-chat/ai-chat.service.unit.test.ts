@@ -1,4 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { BillingService } from '../billing/billing.service';
+import { unlockedBilling } from '../billing/unlocked-billing.mock';
 import { getLoggerToken } from 'nestjs-pino';
 import { MockLanguageModelV3 } from 'ai/test';
 import type { LanguageModelV3CallOptions, LanguageModelV3GenerateResult, LanguageModelV3Usage } from '@ai-sdk/provider';
@@ -132,6 +134,10 @@ describe('AiChatService', () => {
       providers: [
         AiChatService,
         { provide: PrismaService, useValue: mockPrisma },
+        {
+          provide: BillingService,
+          useValue: unlockedBilling(),
+        },
         { provide: ServiceTrackingService, useValue: mockServiceTracking },
         { provide: getLoggerToken(AiChatService.name), useValue: mockLogger },
       ],

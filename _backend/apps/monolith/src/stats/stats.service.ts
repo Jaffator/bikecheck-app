@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { ownedBikesWhere } from '../bike/owned-bike.where';
+import { BillingService } from '../billing/billing.service';
 import { colorIndexes } from '../bike/color-index';
 import { serviceDateInPeriod } from '../bike-event/bike-event.service';
 import { isoDay } from '../ai-chat/tools/tool-dates';
@@ -118,6 +118,7 @@ export class StatsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly serviceTracking: ServiceTrackingService,
+    private readonly billing: BillingService,
   ) {}
 
   async getSpend(userId: number, period?: string, days: DayRange = {}): Promise<Response_SpendDto> {
@@ -144,7 +145,7 @@ export class StatsService {
   async getDistance(userId: number, period?: string, days: DayRange = {}): Promise<Response_DistanceDto> {
     const asked = askedPeriod(period, days);
     const [bikes, colors] = await Promise.all([
-      this.prisma.bikes.findMany({ where: ownedBikesWhere(userId), select: garageSelect }),
+      this.prisma.bikes.findMany({ where: await this.billing.countedBikesWhere(userId), select: garageSelect }),
       colorIndexes(this.prisma, userId),
     ]);
     const garage = bikes.map((bike) => ({ ...bike, color_index: colors.get(bike.id) ?? 0 }));
@@ -208,7 +209,7 @@ export class StatsService {
     return this.prisma.rides.findMany({
       where: {
         is_deleted: { not: true },
-        bikes: ownedBikesWhere(userId),
+        bikes: await this.billing.countedBikesWhere(userId),
         started_at: {
           not: null,
           ...(from === undefined ? {} : { gte: from }),
@@ -252,7 +253,7 @@ export class StatsService {
     return this.prisma.events_bikes.findMany({
       where: {
         is_deleted: { not: true },
-        bikes: ownedBikesWhere(userId),
+        bikes: await this.billing.countedBikesWhere(userId),
         ...serviceDateInPeriod(window.from ?? undefined, window.to ?? undefined),
       },
       select: spendSelect,
@@ -291,7 +292,7 @@ export class StatsService {
 
   // Under the rules the spend and distance reads count by, so the first year offered has something in it.
   async getEarliestDay(userId: number): Promise<Response_EarliestDayDto> {
-    const where = { is_deleted: { not: true }, bikes: ownedBikesWhere(userId) };
+    const where = { is_deleted: { not: true }, bikes: await this.billing.countedBikesWhere(userId) };
     const [rides, services] = await Promise.all([
       this.prisma.rides.aggregate({ where, _min: { started_at: true } }),
       this.prisma.events_bikes.aggregate({ where, _min: { service_date: true } }),

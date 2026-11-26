@@ -1785,6 +1785,17 @@
     "paidTitle": "Zaplaceno",
     "rowReceipt": "Doklad",
     "rowReceiptValue": "V e-mailu",
+    "locked": {
+      "line_one": "Pro skončilo, {{count}} kolo je zamčené",
+      "line_few": "Pro skončilo, {{count}} kola jsou zamčená",
+      "line_many": "Pro skončilo, {{count}} kola je zamčeno",
+      "line_other": "Pro skončilo, {{count}} kol je zamčeno",
+      "badge": "Zamčené",
+      "cardNote": "Bez Pro se nepočítá",
+      "detailNote": "Zamčené, bez Pro se nepočítá",
+      "detailBody": "Historie, díly a servisy zůstávají ke čtení. S Pro se kolo zase počítá a dá se upravovat.",
+      "unlock": "Odemknout"
+    },
     "freeSlot": {
       "title": "Místo pro další kolo",
       "body": "S Pro přidáš kol, kolik chceš.",

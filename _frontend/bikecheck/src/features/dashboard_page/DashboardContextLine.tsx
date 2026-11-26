@@ -4,14 +4,14 @@ import { Text } from "@mantine/core";
 import { Trans, useTranslation } from "react-i18next";
 import dayjs from "dayjs";
 import relativeTime from "dayjs/plugin/relativeTime";
-import { useBikes } from "@/features/bikes/bikes.queries";
+import { useCountedBikes } from "@/features/billing/useLockedBikes";
 import { useRides } from "@/features/rides/rides.queries";
 
 dayjs.extend(relativeTime);
 
 export function DashboardContextLine(): ReactElement {
   const { t, i18n } = useTranslation();
-  const { data: bikes } = useBikes();
+  const { data: bikes } = useCountedBikes();
   const { data: rides } = useRides();
   const lastRideAt = rides?.pages[0]?.items[0]?.started_at ?? null;
 

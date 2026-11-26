@@ -48,3 +48,9 @@ export function mayChange<T extends ChangeableEntitlement>(
   if (entitlement === null || entitlement.source === 'key' || !hasPro(entitlement, now)) return false;
   return entitlement.state === CHANGE_FROM[change];
 }
+
+// The first added bike keeps its place, archived or not; never having had Pro locks nothing.
+export function lockedBikeIds(entitlement: EntitlementDates | null, bikeIds: number[], now: Date): number[] {
+  if (!hasEnded(entitlement, now)) return [];
+  return [...bikeIds].sort((one, other) => one - other).slice(1);
+}

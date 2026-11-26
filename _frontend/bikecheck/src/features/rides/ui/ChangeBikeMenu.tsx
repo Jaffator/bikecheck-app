@@ -4,7 +4,7 @@ import { Button, Menu } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { Check, ChevronDown } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { useBikes } from "@/features/bikes/bikes.queries";
+import { useCountedBikes } from "@/features/billing/useLockedBikes";
 import { bikeTitle } from "@/features/bikes/bikeTitle";
 import { BikeColorIcon } from "@/features/bikes/ui/BikeColorIcon";
 import { useChangeRideBike } from "@/features/rides/rides.queries";
@@ -21,7 +21,7 @@ interface ChangeBikeMenuProps {
 
 export function ChangeBikeMenu({ ride, onMoved, inBar = false }: ChangeBikeMenuProps): ReactElement {
   const { t } = useTranslation();
-  const { data: bikes } = useBikes();
+  const { data: bikes } = useCountedBikes();
   const change = useChangeRideBike();
 
   function move(bikeId: number, bikeName: string): void {

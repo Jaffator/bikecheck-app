@@ -6,17 +6,20 @@ export type OwnedBikeOptions = {
   // An Archived Bike is readable but never writable, so the default keeps it out and
   // only the read paths that want it ask for it.
   includeArchived?: boolean;
+  // Locked Bikes (BillingService.lockedBikeIds), for the paths that count.
+  exceptBikeIds?: number[];
 };
 
 // is_deleted is nullable, so `not: true` is what covers both false and the null rows
 // written before the column existed.
 export function ownedBikesWhere(
   userId: number,
-  { includeArchived = false }: OwnedBikeOptions = {},
+  { includeArchived = false, exceptBikeIds = [] }: OwnedBikeOptions = {},
 ): Prisma.bikesWhereInput {
   return {
     user_id: userId,
     ...(includeArchived ? {} : { is_deleted: { not: true } }),
+    ...(exceptBikeIds.length > 0 ? { NOT: { id: { in: exceptBikeIds } } } : {}),
   };
 }
 

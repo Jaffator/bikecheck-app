@@ -6,6 +6,7 @@ import { BikeService } from './bike.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { StorageService } from '../storage/storage.service';
 import { BillingService } from '../billing/billing.service';
+import { unlockedBilling } from '../billing/unlocked-billing.mock';
 import { StatsService } from '../stats/stats.service';
 import { ServiceTrackingService } from '../service-tracking/service-tracking.service';
 
@@ -107,7 +108,10 @@ describe('BikeService', () => {
         BikeService,
         { provide: PrismaService, useValue: mockPrisma },
         { provide: StorageService, useValue: mockStorageService },
-        { provide: BillingService, useValue: {} },
+        {
+          provide: BillingService,
+          useValue: unlockedBilling(),
+        },
         { provide: getLoggerToken(BikeService.name), useValue: mockLogger },
         StatsService,
         { provide: ServiceTrackingService, useValue: {} },

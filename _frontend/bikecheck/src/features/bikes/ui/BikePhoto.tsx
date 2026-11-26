@@ -14,6 +14,8 @@ interface BikePhotoProps {
   titleSize: number;
   // False leaves the photo bare — the caller writes the name itself.
   showCaption?: boolean;
+  // Greys out a Locked Bike, so it reads as kept but out of use.
+  dimmed?: boolean;
   // Sits in the bottom-right corner — health and Strava badges.
   children?: ReactNode;
 }
@@ -21,12 +23,15 @@ interface BikePhotoProps {
 // Reaches near-black at the bottom edge, so the title reads on a white cutout too.
 const PHOTO_GRADIENT = "linear-gradient(to top, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.5) 30%, transparent 60%)";
 
+const DIMMED_FILTER = "grayscale(1) brightness(0.3)";
+
 export function BikePhoto({
   imageUrl,
   title,
   subtitle,
   titleSize,
   showCaption = true,
+  dimmed = false,
   children,
 }: BikePhotoProps): ReactElement {
   return (
@@ -42,7 +47,13 @@ export function BikePhoto({
           // Load card images as they enter the viewport.
           loading="lazy"
           // Absolute, so a rounded-down cover height cannot leave a white strip below it.
-          style={{ backgroundColor: "#FFFFFF", position: "absolute", inset: 0, display: "block" }}
+          style={{
+            backgroundColor: "#FFFFFF",
+            position: "absolute",
+            inset: 0,
+            display: "block",
+            filter: dimmed ? DIMMED_FILTER : undefined,
+          }}
         />
       ) : (
         // A bike with no photo keeps the slot, so the list never changes shape.

@@ -7,7 +7,7 @@ import { ChevronRight } from "lucide-react";
 import { Eyebrow } from "@/components/Eyebrow";
 import { Panel, PanelTableHead } from "@/components/Panel";
 import { PANEL_HAIRLINE, PANEL_ROW_PADDING, PRESS_TRANSITION, onPanelRowKey } from "@/components/panelRows";
-import { useBikes } from "@/features/bikes/bikes.queries";
+import { useCountedBikes } from "@/features/billing/useLockedBikes";
 import { bikeTitle } from "@/features/bikes/bikeTitle";
 import type { Bike } from "@/features/bikes/bikes.types";
 import {
@@ -34,7 +34,7 @@ const BIKE_COLUMN_GAP = 12;
 export function GaragePanel({ period }: { period: HomePeriod }): ReactElement {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
-  const { data: bikes } = useBikes();
+  const { data: bikes } = useCountedBikes();
   const { data: garage } = useGarageTrackedActions(EVERY_READING);
   const { data: distance } = useDistance(period);
   const label = homePeriodLabel(period, i18n.language, t);

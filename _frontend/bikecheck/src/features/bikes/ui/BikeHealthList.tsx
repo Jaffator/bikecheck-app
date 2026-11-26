@@ -5,7 +5,7 @@ import { Box, Group, Image, Paper, Stack, Text } from "@mantine/core";
 import { ChevronRight, Gauge } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { onPanelRowKey } from "@/components/panelRows";
-import { useBikes } from "@/features/bikes/bikes.queries";
+import { useCountedBikes } from "@/features/billing/useLockedBikes";
 import { bikeTitle } from "@/features/bikes/bikeTitle";
 import { worstAction } from "@/features/service_tracking/attentionLevel";
 import { useGarageTrackedActions } from "@/features/service_tracking/tracking.queries";
@@ -92,7 +92,7 @@ function groupByBike(actions: GarageTrackedAction[]): Map<number, GarageTrackedA
 
 export function BikeHealthList(): ReactElement | null {
   const navigate = useNavigate();
-  const { data: bikes } = useBikes();
+  const { data: bikes } = useCountedBikes();
   const { data: garage } = useGarageTrackedActions(EVERY_READING);
 
   if (!bikes || bikes.length === 0) return null;

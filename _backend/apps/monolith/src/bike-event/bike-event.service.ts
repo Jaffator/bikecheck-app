@@ -3,6 +3,7 @@ import { Prisma, service_place } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { StorageService } from '../storage/storage.service';
 import { ServiceTrackingService } from '../service-tracking/service-tracking.service';
+import { BillingService } from '../billing/billing.service';
 import {
   Actions_BikeEventDto,
   Attachment_BikeEventDto,
@@ -129,6 +130,7 @@ export class BikeEventService {
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
     private readonly serviceTracking: ServiceTrackingService,
+    private readonly billing: BillingService,
   ) {}
 
   // A receipt or invoice, stored before the Service exists so the wizard's Save is not a
@@ -503,7 +505,7 @@ export class BikeEventService {
     // out; asked for by id its own history still reads (ADR 0024).
     const where: Prisma.events_bikesWhereInput = {
       is_deleted: { not: true },
-      ...(bikeId !== undefined ? { bike_id: bikeId } : { bikes: { user_id: userId, is_deleted: { not: true } } }),
+      ...(bikeId !== undefined ? { bike_id: bikeId } : { bikes: await this.billing.countedBikesWhere(userId) }),
       // The period the History Totals are counted for narrows the list under them too,
       // so the card can never disagree with what is on screen.
       ...serviceDateInPeriod(from, to),
@@ -569,7 +571,7 @@ export class BikeEventService {
 
     const where = {
       is_deleted: { not: true },
-      ...(bikeId !== undefined ? { bike_id: bikeId } : { bikes: { user_id: userId, is_deleted: { not: true } } }),
+      ...(bikeId !== undefined ? { bike_id: bikeId } : { bikes: await this.billing.countedBikesWhere(userId) }),
       ...serviceDateInPeriod(from, to),
     };
 
@@ -1094,6 +1096,7 @@ export class BikeEventService {
     if (!bike) {
       throw new ForbiddenException(`Bike with ID ${bikeId} does not belong to this user`);
     }
+    if (!options?.includeArchived) await this.billing.refuseLockedBike(bikeId, userId);
     return bike;
   }
 
@@ -1118,6 +1121,7 @@ export class BikeEventService {
     if (!service) {
       throw new ForbiddenException(`Service with ID ${bikeEventId} does not belong to this user`);
     }
+    if (!includeArchived && service.bike_id !== null) await this.billing.refuseLockedBike(service.bike_id, userId);
     return service;
   }
 

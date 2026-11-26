@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { check_in_status, Prisma, type strava_pending_activities } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ownedBikeWhere } from '../bike/owned-bike.where';
+import { BillingService } from '../billing/billing.service';
 import { ServiceTrackingService, type WearPreview } from '../service-tracking/service-tracking.service';
 import {
   BRAKE_PAD_PART,
@@ -64,6 +65,7 @@ export class RideService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly serviceTracking: ServiceTrackingService,
+    private readonly billing: BillingService,
   ) {}
 
   /**
@@ -221,6 +223,8 @@ export class RideService {
 
     const target = await this.prisma.bikes.findFirst({ where: ownedBikeWhere(bikeId, userId), select: { id: true } });
     if (!target) throw new NotFoundException('Bike not found');
+    await this.billing.refuseLockedBike(ride.bike_id, userId);
+    await this.billing.refuseLockedBike(bikeId, userId);
 
     await this.prisma.$transaction(async (tx) => {
       await shiftWear(tx, ride.bike_id, ride, -1);

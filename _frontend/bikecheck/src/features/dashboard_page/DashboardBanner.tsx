@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { CalendarClock, ChevronRight, Link2Off, Unplug, type LucideIcon } from "lucide-react";
 import { bikeTitle } from "@/features/bikes/bikeTitle";
-import { useBikes } from "@/features/bikes/bikes.queries";
+import { useCountedBikes } from "@/features/billing/useLockedBikes";
 import type { ListedBike } from "@/features/bikes/bikes.types";
 import { useConnectStrava, usePendingRides } from "@/features/strava/strava.queries";
 import { GearLinkingSheet } from "@/features/strava/ui/GearLinkingSheet";
@@ -27,7 +27,7 @@ function homeProblems(connected: boolean, unpaired: ListedBike[], pendingCount: 
 
 function useHomeProblems(): Problem[] {
   const { data: user } = useCurrentUser();
-  const { data: bikes } = useBikes();
+  const { data: bikes } = useCountedBikes();
   const { data: pending } = usePendingRides();
 
   // Unknown until the user loads; guessing "not connected" would flash the wrong banner.

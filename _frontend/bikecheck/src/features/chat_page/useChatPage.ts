@@ -1,7 +1,7 @@
 // What the phone and the desktop chat share: the thread, the draft and the bike it is about.
 import { useCallback, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { useBikes } from "@/features/bikes/bikes.queries";
+import { useCountedBikes } from "@/features/billing/useLockedBikes";
 import type { Bike } from "@/features/bikes/bikes.types";
 import { useChatThread } from "@/features/chat/chat.queries";
 import type { ChatMessage } from "@/features/chat/chat.types";
@@ -34,7 +34,7 @@ function parseBikeId(raw: string | null): number | null {
 
 export function useChatPage(): ChatPage {
   const [searchParams, setSearchParams] = useSearchParams();
-  const { data: bikes } = useBikes();
+  const { data: bikes } = useCountedBikes();
   const { data: messages, isLoading, isError } = useChatThread();
   const [draft, setDraft] = useState("");
   // A turn that produced nothing puts its question back where it was typed.

@@ -1,4 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { BillingService } from '../billing/billing.service';
+import { unlockedBilling } from '../billing/unlocked-billing.mock';
 import { BadRequestException, ConflictException, HttpException, NotFoundException } from '@nestjs/common';
 import { follow_status, Prisma, profile_visibility } from '@prisma/client';
 import { ProfileService } from './profile.service';
@@ -541,6 +543,10 @@ describe('ProfileService', () => {
       providers: [
         ProfileService,
         { provide: PrismaService, useValue: mockPrisma },
+        {
+          provide: BillingService,
+          useValue: unlockedBilling(),
+        },
         { provide: FollowService, useValue: mockFollow },
       ],
     }).compile();

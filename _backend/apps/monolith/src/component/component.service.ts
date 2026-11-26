@@ -12,6 +12,7 @@ import { CreateBikeComponentDto, CustomComponentsDto } from './dto/create-compon
 import { DismountComponentDto, UpdateMountedComponentDto } from './dto/update-components';
 import { ownedBikeWhere, OwnedBikeOptions } from '../bike/owned-bike.where';
 import { ServiceTrackingService } from '../service-tracking/service-tracking.service';
+import { BillingService } from '../billing/billing.service';
 
 // What one Mounted Component is read with: the kind of part it is, the category that kind
 // sits in, and every occasion work was recorded against it — which is what dates the part
@@ -63,6 +64,7 @@ export class ComponentService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly serviceTracking: ServiceTrackingService,
+    private readonly billing: BillingService,
   ) {}
 
   // The owner is the caller, never whoever the body names. The type also joins its
@@ -382,6 +384,7 @@ export class ComponentService {
     if (!bike) {
       throw new NotFoundException(`Bike with ID ${bikeId} not found`);
     }
+    if (!options?.includeArchived) await this.billing.refuseLockedBike(bikeId, userId);
   }
 
   // A part is only reachable through the owner of the bike carrying it. An unknown, a
@@ -394,6 +397,8 @@ export class ComponentService {
     if (!component) {
       throw new NotFoundException(`Component with ID ${id} not found`);
     }
+    // Only write paths reach a part by its id.
+    await this.billing.refuseLockedBike(component.bike_id, userId);
     return component;
   }
 }

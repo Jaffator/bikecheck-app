@@ -1,4 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { BillingService } from '../billing/billing.service';
+import { unlockedBilling } from '../billing/unlocked-billing.mock';
 import { BikeEventService } from './bike-event.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { StorageService } from '../storage/storage.service';
@@ -105,6 +107,10 @@ describe('BikeEventService', () => {
       providers: [
         BikeEventService,
         { provide: PrismaService, useValue: mockPrisma },
+        {
+          provide: BillingService,
+          useValue: unlockedBilling(),
+        },
         { provide: StorageService, useValue: mockStorage },
         { provide: ServiceTrackingService, useValue: mockServiceTracking },
       ],

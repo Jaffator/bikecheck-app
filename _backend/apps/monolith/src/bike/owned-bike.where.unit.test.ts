@@ -1,4 +1,4 @@
-import { ownedBikeWhere } from './owned-bike.where';
+import { ownedBikeWhere, ownedBikesWhere } from './owned-bike.where';
 
 const OWNER_ID = 7;
 const BIKE_ID = 15;
@@ -27,5 +27,19 @@ describe('ownedBikeWhere', () => {
       id: BIKE_ID,
       user_id: OWNER_ID,
     });
+  });
+});
+
+describe('ownedBikesWhere', () => {
+  it('leaves out the given Locked Bikes', () => {
+    expect(ownedBikesWhere(OWNER_ID, { exceptBikeIds: [3, 4] })).toEqual({
+      user_id: OWNER_ID,
+      is_deleted: { not: true },
+      NOT: { id: { in: [3, 4] } },
+    });
+  });
+
+  it('adds nothing when no bike is locked', () => {
+    expect(ownedBikesWhere(OWNER_ID, { exceptBikeIds: [] })).toEqual({ user_id: OWNER_ID, is_deleted: { not: true } });
   });
 });

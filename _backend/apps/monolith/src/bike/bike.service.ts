@@ -200,6 +200,7 @@ export class BikeService {
     image?: Express.Multer.File,
   ): Promise<ResponseBikeDto> {
     await this.findOwnedBike(id, userId);
+    await this.billingService.refuseLockedBike(id, userId);
 
     const { bike_type: bikeTypeName, ...bikeFields } = updateBikeDto;
     const data: Prisma.bikesUncheckedUpdateInput = { ...bikeFields };

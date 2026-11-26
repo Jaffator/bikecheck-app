@@ -100,7 +100,8 @@ type ProfileRecord = Prisma.setup_profilesGetPayload<{ select: typeof profileSel
 
 // The setup axis of the catalogue: what the rider dialled in, as opposed to what the part is.
 // Ownership is written here, and `userId` lives in the closure, in no schema the model can fill.
-export function setupTools(prisma: PrismaService, userId: number): SetupToolSet {
+// Locked Bikes stay out of the chat like Archived ones.
+export function setupTools(prisma: PrismaService, userId: number, lockedBikeIds: number[] = []): SetupToolSet {
   return {
     get_setup: {
       description: GET_SETUP_DESCRIPTION,
@@ -109,7 +110,7 @@ export function setupTools(prisma: PrismaService, userId: number): SetupToolSet 
         // A bike this user does not own, or one that is archived, matches nothing: the answer is
         // an empty setup rather than somebody else's.
         const profiles = await prisma.setup_profiles.findMany({
-          where: { bike_id: input.bike_id, bikes: ownedBikesWhere(userId) },
+          where: { bike_id: input.bike_id, bikes: ownedBikesWhere(userId, { exceptBikeIds: lockedBikeIds }) },
           orderBy: { id: 'asc' },
           select: profileSelect,
         });

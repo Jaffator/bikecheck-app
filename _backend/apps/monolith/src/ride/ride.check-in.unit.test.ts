@@ -1,4 +1,6 @@
 import { NotFoundException } from '@nestjs/common';
+import { BillingService } from '../billing/billing.service';
+import { unlockedBilling } from '../billing/unlocked-billing.mock';
 import { Test, TestingModule } from '@nestjs/testing';
 import { RideService } from './ride.service';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -77,6 +79,10 @@ describe('RideService check-in', () => {
       providers: [
         RideService,
         { provide: PrismaService, useValue: mockPrisma },
+        {
+          provide: BillingService,
+          useValue: unlockedBilling(),
+        },
         { provide: ServiceTrackingService, useValue: mockServiceTracking },
       ],
     }).compile();

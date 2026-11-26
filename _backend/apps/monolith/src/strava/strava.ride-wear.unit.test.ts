@@ -1,4 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { BillingService } from '../billing/billing.service';
+import { unlockedBilling } from '../billing/unlocked-billing.mock';
 import { getLoggerToken } from 'nestjs-pino';
 import { StravaEventsService } from './strava.service';
 import { RideService } from '../ride/ride.service';
@@ -179,6 +181,10 @@ describe('StravaEventsService ride wear', () => {
         StravaEventsService,
         RideService,
         { provide: PrismaService, useValue: db },
+        {
+          provide: BillingService,
+          useValue: unlockedBilling(),
+        },
         { provide: NotificationService, useValue: { create: jest.fn(), resolveActivityAsk: jest.fn() } },
         { provide: ServiceTrackingService, useValue: { evaluateBike: jest.fn(), evaluateBikes: jest.fn() } },
         { provide: getLoggerToken(StravaEventsService.name), useValue: { info: jest.fn(), error: jest.fn() } },

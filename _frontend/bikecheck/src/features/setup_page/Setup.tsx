@@ -5,6 +5,7 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useBike } from "@/features/bikes/bikes.queries";
+import { useIsBikeLocked } from "@/features/billing/useLockedBikes";
 import { bikeTitle } from "@/features/bikes/bikeTitle";
 import { lastRideDate } from "@/features/bikes/lastRideDate";
 import { useBikeComponents, useUpdateBikeComponent } from "@/features/components/components.queries";
@@ -67,6 +68,7 @@ export function Setup(): ReactElement {
   const location = useLocation();
   const { t } = useTranslation();
   const { data: bike, isLoading: bikeLoading, isError: bikeError } = useBike(bikeId);
+  const isLocked = useIsBikeLocked(bikeId);
   const { data: profiles, isLoading: profilesLoading, isError: profilesError } = useSetupProfiles(bikeId);
   const { data: user } = useCurrentUser();
   // The build is read only to pick which knobs to draw; if it fails, the generic ones stand in.
@@ -100,7 +102,8 @@ export function Setup(): ReactElement {
     profiles?.[0] ??
     null;
   // An Archived Bike is a frozen record: readable, and written to by nothing.
-  const archived = bike?.is_deleted === true;
+  // A Locked Bike reads the same way until Pro unlocks it.
+  const readOnly = bike?.is_deleted === true || isLocked;
   const fork = mountedSuspension(components, "Fork");
   const shock = mountedSuspension(components, "Shock");
 
@@ -115,7 +118,7 @@ export function Setup(): ReactElement {
 
   const baseline = useMemo(() => toSetupForm(profile, unit), [profile, unit]);
   const values: SetupFormValues = { ...baseline, ...edits };
-  const changes = archived ? 0 : countSetupChanges(values, baseline);
+  const changes = readOnly ? 0 : countSetupChanges(values, baseline);
   const dirty = changes > 0;
 
   // The header names the bike, not the screen: the owner is dialling in this machine.
@@ -254,7 +257,7 @@ export function Setup(): ReactElement {
   }
 
   // Everything done to profiles lives here - beginning one included.
-  const profileMenu = !archived && (
+  const profileMenu = !readOnly && (
     <SetupProfileMenu
       onCreate={() => openCreate(false)}
       hasProfile={profile !== null}
@@ -273,7 +276,7 @@ export function Setup(): ReactElement {
     shock,
     tyreNames: tyreNames(components),
     onDualChange: setDual,
-    readOnly: archived,
+    readOnly,
   };
 
   return (
@@ -300,7 +303,7 @@ export function Setup(): ReactElement {
             profiles={profiles}
             selectedId={profile?.id ?? null}
             onSelect={select}
-            onCreate={archived ? undefined : () => openCreate(false)}
+            onCreate={readOnly ? undefined : () => openCreate(false)}
             meta={profileMeta(user?.weight_kg ?? null, profile, t)}
             menu={profileMenu}
           />
@@ -340,7 +343,7 @@ export function Setup(): ReactElement {
 
       {/* Present only while there is something to save, so the page is clear the rest of the
           time. An Archived Bike takes no new numbers at all. */}
-      {!archived && !isDesktop && (
+      {!readOnly && !isDesktop && (
         <SetupSaveBar visible={dirty} saving={save.isPending} saveFailed={save.isError} onSave={submit} />
       )}
 

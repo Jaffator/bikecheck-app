@@ -1,8 +1,9 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, bike_keys, pro_entitlements } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { ownedBikesWhere } from '../bike/owned-bike.where';
 import { ResponseBillingMeDto, ResponseEntitlementDto } from './dto/response-billing-me.dto';
-import { CHANGE_TO, PaidChange, addCalendarMonths, hasPro, mayChange } from './pro-entitlement';
+import { CHANGE_TO, PaidChange, addCalendarMonths, hasPro, lockedBikeIds, mayChange } from './pro-entitlement';
 import { GooglePlayStoreAdapter } from './store/google-play-store.adapter';
 import { PaidSource, StoreAdapter } from './store/store-adapter';
 import { StripeStoreAdapter } from './store/stripe-store.adapter';
@@ -31,23 +32,46 @@ export class BillingService {
 
   // Archived bikes count too: only deleting a bike frees its place.
   async me(userId: number): Promise<ResponseBillingMeDto> {
-    const [account, bikeCount, archivedCount] = await Promise.all([
+    const [account, bikes] = await Promise.all([
       this.readAccount(userId),
-      this.prisma.bikes.count({ where: { user_id: userId } }),
-      this.prisma.bikes.count({ where: { user_id: userId, is_deleted: true } }),
+      this.prisma.bikes.findMany({ where: { user_id: userId }, select: { id: true, is_deleted: true } }),
     ]);
     const now = new Date();
+    const bikeIds = bikes.map((bike) => bike.id);
     return {
       plan: hasPro(account.entitlement, now) ? 'pro' : 'free',
       entitlement: account.entitlement && entitlementView(account.entitlement),
       bike_limit: account.bike_limit,
-      bike_count: bikeCount,
-      has_archived_bikes: archivedCount > 0,
-      locked_bike_ids: [],
+      bike_count: bikes.length,
+      has_archived_bikes: bikes.some((bike) => bike.is_deleted === true),
+      locked_bike_ids: lockedBikeIds(account.entitlement, bikeIds, now),
       ai_questions_used: 0,
       ai_questions_limit: FREE_AI_QUESTIONS,
       can_redeem_key: mayRedeemKey(account, now),
     };
+  }
+
+  // Every domain leaves these out of what counts and refuses writes on them.
+  async lockedBikeIds(userId: number): Promise<number[]> {
+    const [entitlement, bikes] = await Promise.all([
+      this.prisma.pro_entitlements.findUnique({ where: { user_id: userId } }),
+      this.prisma.bikes.findMany({ where: { user_id: userId }, select: { id: true } }),
+    ]);
+    return lockedBikeIds(
+      entitlement,
+      bikes.map((bike) => bike.id),
+      new Date(),
+    );
+  }
+
+  // The owner's bikes that count, for every read that totals or lists them.
+  async countedBikesWhere(userId: number): Promise<Prisma.bikesWhereInput> {
+    return ownedBikesWhere(userId, { exceptBikeIds: await this.lockedBikeIds(userId) });
+  }
+
+  async refuseLockedBike(bikeId: number, userId: number): Promise<void> {
+    const locked = await this.lockedBikeIds(userId);
+    if (locked.includes(bikeId)) throw new ForbiddenException('BIKE_LOCKED');
   }
 
   // Cheap refusal before any photo is stored; holdBikePlace is what actually keeps the limit.

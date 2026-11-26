@@ -1688,6 +1688,15 @@
     "paidTitle": "Paid",
     "rowReceipt": "Receipt",
     "rowReceiptValue": "In your email",
+    "locked": {
+      "line_one": "Pro ended, {{count}} bike is locked",
+      "line_other": "Pro ended, {{count}} bikes are locked",
+      "badge": "Locked",
+      "cardNote": "Doesn't count without Pro",
+      "detailNote": "Locked, doesn't count without Pro",
+      "detailBody": "Its history, parts and services stay readable. With Pro it counts again and can be edited.",
+      "unlock": "Unlock"
+    },
     "freeSlot": {
       "title": "Room for another bike",
       "body": "With Pro, add as many bikes as you want.",
