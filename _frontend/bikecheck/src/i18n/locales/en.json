@@ -398,7 +398,24 @@
     "suggestionChain": "Which chain is closest to its limit?",
     "suggestionSpend": "How much did I spend on service this year?",
     "suggestionDistance": "How far did I ride this month?",
-    "disclaimer": "Answers come from your BikeCheck data. Check important things before you act on them."
+    "disclaimer": "Answers come from your BikeCheck data. Check important things before you act on them.",
+    "limit": {
+      "title": "{{month}} {{limit}} questions are used up",
+      "body": "You get {{limit}} more on {{date}}. Pro has no monthly limit.",
+      "continueWithPro": "Continue with Pro for {{price}}",
+      "month1": "January's",
+      "month2": "February's",
+      "month3": "March's",
+      "month4": "April's",
+      "month5": "May's",
+      "month6": "June's",
+      "month7": "July's",
+      "month8": "August's",
+      "month9": "September's",
+      "month10": "October's",
+      "month11": "November's",
+      "month12": "December's"
+    }
   },
   "checkIn": {
     "question": "How did the bike ride?",

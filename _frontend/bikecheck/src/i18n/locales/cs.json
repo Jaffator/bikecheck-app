@@ -416,7 +416,24 @@
     "suggestionChain": "Který řetěz je nejblíž limitu?",
     "suggestionSpend": "Kolik jsem letos utratil za servis?",
     "suggestionDistance": "Kolik jsem najel tento měsíc?",
-    "disclaimer": "Odpovědi vychází z tvých dat v BikeChecku. Důležité věci si před akcí ověř."
+    "disclaimer": "Odpovědi vychází z tvých dat v BikeChecku. Důležité věci si před akcí ověř.",
+    "limit": {
+      "title": "{{month}} {{limit}} dotazů je pryč",
+      "body": "Dalších {{limit}} dostaneš {{date}}. S Pro měsíční limit není.",
+      "continueWithPro": "Pokračovat s Pro za {{price}}",
+      "month1": "Lednových",
+      "month2": "Únorových",
+      "month3": "Březnových",
+      "month4": "Dubnových",
+      "month5": "Květnových",
+      "month6": "Červnových",
+      "month7": "Červencových",
+      "month8": "Srpnových",
+      "month9": "Zářijových",
+      "month10": "Říjnových",
+      "month11": "Listopadových",
+      "month12": "Prosincových"
+    }
   },
   "checkIn": {
     "question": "Jak kolo jelo?",

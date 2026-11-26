@@ -1,7 +1,9 @@
 // One question on the wire, and the thread's view of it while it is there.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { BILLING_ME_QUERY_KEY } from "@/features/billing/billing.queries";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
+import { isAiLimitError } from "./aiLimit";
 import { askChat, getChatThread } from "./chat.api";
 import { CHAT_THREAD_KEY } from "./chat.queries";
 import type { ChatErrorReason, ChatMessage, ChatStreamEvent } from "./chat.types";
@@ -91,6 +93,7 @@ export function useChatTurn(onFailed: (question: string) => void): ChatTurn {
 
       let failure: ChatFailure | null = null;
       let answered = false;
+      let overLimit = false;
       let silence: ReturnType<typeof setTimeout> | undefined;
 
       // Anything at all on the line - a step, a keepalive - is proof it is still there.
@@ -118,7 +121,9 @@ export function useChatTurn(onFailed: (question: string) => void): ChatTurn {
 
       void askChat(question, bikeId, onEvent, controller.signal)
         // A read that fails is the connection, not the turn: what the turn did is in `failure`.
-        .catch(() => undefined)
+        .catch((error: unknown) => {
+          overLimit = isAiLimitError(error);
+        })
         .then(async () => {
           clearTimeout(silence);
           // The page is gone; there is nothing left to tell.
@@ -131,6 +136,12 @@ export function useChatTurn(onFailed: (question: string) => void): ChatTurn {
             // The saved pair replaces the local one, and only once it is here: the answer must
             // not blink out between the stream and the thread.
             await queryClient.invalidateQueries({ queryKey: CHAT_THREAD_KEY });
+            // The month's count moved, and the limit card may be due.
+            void queryClient.invalidateQueries({ queryKey: BILLING_ME_QUERY_KEY });
+          } else if (overLimit) {
+            // Refused before anything ran; the limit card takes the composer's place.
+            await queryClient.invalidateQueries({ queryKey: BILLING_ME_QUERY_KEY });
+            onFailed(question);
           } else if (failure !== null) {
             // The server said why. It wrote nothing, so there is nothing to look for.
             setFailed(failure);

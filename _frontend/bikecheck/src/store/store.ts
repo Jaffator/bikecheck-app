@@ -87,14 +87,19 @@ export const useWelcomeStore = create<WelcomeStore>((set) => ({
 
 interface BikeLimitStore {
   opened: boolean;
+  // Which side of the Pro card an opening starts on.
+  side: "offer" | "key";
   show: () => void;
+  showKey: () => void;
   hide: () => void;
 }
 
 // The limit sheet is mounted once; every way into the add-bike wizard opens it from here.
 export const useBikeLimitStore = create<BikeLimitStore>((set) => ({
   opened: false,
-  show: () => set({ opened: true }),
+  side: "offer",
+  show: () => set({ opened: true, side: "offer" }),
+  showKey: () => set({ opened: true, side: "key" }),
   hide: () => set({ opened: false }),
 }));
 

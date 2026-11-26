@@ -149,6 +149,11 @@ export class AiChatService {
     return count;
   }
 
+  // Checked before the line opens, so the refusal is a plain 403.
+  async refuseOverMonthlyLimit(userId: number): Promise<void> {
+    await this.billing.refuseOverAiLimit(userId);
+  }
+
   // One question, answered while the caller holds the line. Progress is handed to `emit` and never
   // awaited, so a dropped connection takes nothing with it - the turn is finished and saved.
   async ask(userId: number, dto: AskChatDto, emit: EmitChatEvent): Promise<void> {

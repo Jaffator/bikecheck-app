@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { useBikeLimitStore } from "@/store/store";
 import { hasPro, keyEndsSoon } from "./bikeLimit";
 import { useBillingMe, useRedeemKey } from "./billing.queries";
 import { PRO_SALES } from "./proSales";
@@ -28,7 +29,8 @@ export function useProSheet(): ProSheetState {
   const { data: me } = useBillingMe();
   const redeem = useRedeemKey();
   const purchase = useProPurchase();
-  const [opened, setOpened] = useState<"offer" | "key">("offer");
+  // The sheet remounts per opening, so the side it was asked for is read once.
+  const [opened, setOpened] = useState<"offer" | "key">(() => useBikeLimitStore.getState().side);
   const [code, setCode] = useState("");
   // A double tap lands before the checking step is drawn.
   const isSending = useRef(false);

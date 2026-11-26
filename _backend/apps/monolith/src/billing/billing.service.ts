@@ -3,6 +3,7 @@ import { ConflictException, ForbiddenException, Injectable, NotFoundException } 
 import { Prisma, bike_keys, pro_entitlements } from '@prisma/client';
 import { Queue } from 'bullmq';
 import { PrismaService } from '../../prisma/prisma.service';
+import { aiMonthStart } from './ai-month';
 import { ownedBikesWhere } from '../bike/owned-bike.where';
 import { BIKES_UNLOCKED_JOB, BIKES_UNLOCKED_QUEUE, BikesUnlockedJob } from './bikes-unlocked';
 import { ResponseBillingMeDto, ResponseEntitlementDto } from './dto/response-billing-me.dto';
@@ -45,11 +46,12 @@ export class BillingService {
 
   // Archived bikes count too: only deleting a bike frees its place.
   async me(userId: number): Promise<ResponseBillingMeDto> {
-    const [account, bikes] = await Promise.all([
+    const now = new Date();
+    const [account, bikes, aiQuestionsUsed] = await Promise.all([
       this.readAccount(userId),
       this.prisma.bikes.findMany({ where: { user_id: userId }, select: { id: true, is_deleted: true } }),
+      this.aiQuestionsUsed(userId, now),
     ]);
-    const now = new Date();
     const bikeIds = bikes.map((bike) => bike.id);
     return {
       plan: hasPro(account.entitlement, now) ? 'pro' : 'free',
@@ -58,10 +60,20 @@ export class BillingService {
       bike_count: bikes.length,
       has_archived_bikes: bikes.some((bike) => bike.is_deleted === true),
       locked_bike_ids: lockedBikeIds(account.entitlement, bikeIds, now),
-      ai_questions_used: 0,
+      ai_questions_used: aiQuestionsUsed,
       ai_questions_limit: FREE_AI_QUESTIONS,
       can_redeem_key: mayRedeemKey(account, now),
     };
+  }
+
+  // Refused before the model is called; questions asked with Pro still count once it ends.
+  async refuseOverAiLimit(userId: number): Promise<void> {
+    const now = new Date();
+    const [entitlement, used] = await Promise.all([
+      this.prisma.pro_entitlements.findUnique({ where: { user_id: userId } }),
+      this.aiQuestionsUsed(userId, now),
+    ]);
+    if (!hasPro(entitlement, now) && used >= FREE_AI_QUESTIONS) throw new ForbiddenException('AI_MONTHLY_LIMIT');
   }
 
   // Every domain leaves these out of what counts and refuses writes on them.
@@ -151,6 +163,13 @@ export class BillingService {
     });
 
     return await this.me(userId);
+  }
+
+  // A turn saves its question only together with the answer, so every stored question got one.
+  private async aiQuestionsUsed(userId: number, now: Date): Promise<number> {
+    return await this.prisma.chat_messages.count({
+      where: { user_id: userId, role: 'user', created_at: { gte: aiMonthStart(now) } },
+    });
   }
 
   private async readAccount(userId: number): Promise<Account> {
