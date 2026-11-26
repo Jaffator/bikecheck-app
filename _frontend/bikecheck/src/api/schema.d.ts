@@ -545,15 +545,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/billing/bike-limit": {
+    "/api/billing/me": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** The signed-in account's bike limit, what counts against it and since when it has Pro */
-        get: operations["Billing bikeLimit"];
+        /** The signed-in account's plan: its Pro, bike limit, locked bikes, AI questions and Key */
+        get: operations["Billing me"];
         put?: never;
         post?: never;
         delete?: never;
@@ -571,7 +571,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Redeem a Key for Pro; an account that has Pro gets its current state back */
+        /** Redeem a Key for Pro over its months; one Key per account ever */
         post: operations["Billing redeemKey"];
         delete?: never;
         options?: never;
@@ -2575,7 +2575,48 @@ export interface components {
              */
             last_ride_at: string | null;
         };
-        ResponseBikeLimitDto: {
+        ResponseEntitlementDto: {
+            /**
+             * @example key
+             * @enum {string}
+             */
+            source: "key" | "stripe" | "google_play";
+            /**
+             * @example key
+             * @enum {string}
+             */
+            state: "renewing" | "cancelled" | "payment_failed" | "key";
+            /**
+             * Format: date-time
+             * @example 2026-11-26T10:00:00.000Z
+             */
+            started_at: string;
+            /**
+             * Format: date-time
+             * @description Null has no end
+             * @example 2027-02-26T10:00:00.000Z
+             */
+            period_end: string | null;
+            /**
+             * Format: date-time
+             * @description Pro runs until then after a failed payment
+             */
+            grace_end: string | null;
+            /**
+             * Format: date-time
+             * @description Last day of the right to withdraw from a web purchase
+             */
+            withdraw_until: string | null;
+        };
+        ResponseBillingMeDto: {
+            /**
+             * @description Pro while the entitlement runs
+             * @example pro
+             * @enum {string}
+             */
+            plan: "free" | "pro";
+            /** @description Null for an account that never had Pro; kept once it ended */
+            entitlement: components["schemas"]["ResponseEntitlementDto"] | null;
             /**
              * @description How many Bikes the account may hold without Pro
              * @example 1
@@ -2592,11 +2633,25 @@ export interface components {
              */
             has_archived_bikes: boolean;
             /**
-             * Format: date-time
-             * @description When Pro started, null without Pro. With Pro the limit does not apply
-             * @example 2026-11-25T10:00:00.000Z
+             * @description Bikes locked after Pro ended
+             * @example []
              */
-            pro_since: string | null;
+            locked_bike_ids: number[];
+            /**
+             * @description The month's AI questions asked
+             * @example 0
+             */
+            ai_questions_used: number;
+            /**
+             * @description AI questions a month without Pro
+             * @example 100
+             */
+            ai_questions_limit: number;
+            /**
+             * @description False once a Key was used, or while paid Pro renews
+             * @example true
+             */
+            can_redeem_key: boolean;
         };
         RedeemKeyDto: {
             /**
@@ -5568,7 +5623,7 @@ export interface operations {
             };
         };
     };
-    "Billing bikeLimit": {
+    "Billing me": {
         parameters: {
             query?: never;
             header?: never;
@@ -5582,7 +5637,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ResponseBikeLimitDto"];
+                    "application/json": components["schemas"]["ResponseBillingMeDto"];
                 };
             };
         };
@@ -5605,7 +5660,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ResponseBikeLimitDto"];
+                    "application/json": components["schemas"]["ResponseBillingMeDto"];
                 };
             };
             /** @description KEY_NOT_VALID */
@@ -5615,7 +5670,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description KEY_USED_UP */
+            /** @description KEY_USED_UP, KEY_ALREADY_USED, or ALREADY_PRO while paid Pro renews */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { hasPro } from "./bikeLimit";
-import { useBikeLimit, useRedeemKey } from "./billing.queries";
+import { useBillingMe, useRedeemKey } from "./billing.queries";
 import { redeemFailureText } from "./redeemFailure";
 import { useProPurchase, type ProPurchase, type PurchaseStep } from "./useProPurchase";
 
@@ -24,7 +24,7 @@ export interface ProSheetState {
 
 // The steps of the Pro sheet. It holds one opening: the sheet is remounted for the next.
 export function useProSheet(): ProSheetState {
-  const { data: limit } = useBikeLimit();
+  const { data: limit } = useBillingMe();
   const redeem = useRedeemKey();
   const purchase = useProPurchase();
   const [opened, setOpened] = useState<"offer" | "key">("offer");

@@ -3,9 +3,10 @@ import { ValidationPipe } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
 import { AppModule } from '../app.module';
-import { bike_keys } from '@prisma/client';
+import { Prisma, bike_keys } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { ResponseBikeLimitDto } from './dto/response-bike-limit.dto';
+import { ResponseBillingMeDto, ResponseEntitlementDto } from './dto/response-billing-me.dto';
+import { addCalendarMonths } from './pro-entitlement';
 import { StorageService } from '../storage/storage.service';
 import request from 'supertest';
 import setCookie from 'set-cookie-parser';
@@ -16,9 +17,25 @@ interface Rider {
 }
 
 // As it arrives over HTTP: a date is a string there.
-type BikeLimitState = Omit<ResponseBikeLimitDto, 'pro_since'> & { pro_since: string | null };
+type Dated<T> = { [K in keyof T]: T[K] extends Date ? string : T[K] extends Date | null ? string | null : T[K] };
+type Entitlement = Dated<ResponseEntitlementDto>;
+type BillingMe = Omit<ResponseBillingMeDto, 'entitlement'> & { entitlement: Entitlement | null };
 
-describe('Bike limit (e2e)', () => {
+const FREE: BillingMe = {
+  plan: 'free',
+  entitlement: null,
+  bike_limit: 1,
+  bike_count: 0,
+  has_archived_bikes: false,
+  locked_bike_ids: [],
+  ai_questions_used: 0,
+  ai_questions_limit: 100,
+  can_redeem_key: true,
+};
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+describe('Billing (e2e)', () => {
   let app: NestExpressApplication;
   let prisma: PrismaService;
   // Who the requests below speak for, unless told otherwise.
@@ -90,9 +107,9 @@ describe('Bike limit (e2e)', () => {
     await prisma.users.update({ where: { id: rider.id }, data: { bike_limit: limit } });
   };
 
-  const readLimit = async (): Promise<BikeLimitState> => {
+  const readLimit = async (): Promise<BillingMe> => {
     const response = await request(app.getHttpServer())
-      .get('/api/billing/bike-limit')
+      .get('/api/billing/me')
       .set('Authorization', `Bearer ${rider.accessToken}`)
       .expect(200);
     return response.body;
@@ -130,11 +147,11 @@ describe('Bike limit (e2e)', () => {
 
   // Runs first, before any test sets a limit, so what it reads is the default.
   it('gives a new account one place and no bike in it', async () => {
-    expect(await readLimit()).toEqual({ bike_limit: 1, bike_count: 0, has_archived_bikes: false, pro_since: null });
+    expect(await readLimit()).toEqual(FREE);
   });
 
   it('keeps the limit behind the session', async () => {
-    await request(app.getHttpServer()).get('/api/billing/bike-limit').expect(401);
+    await request(app.getHttpServer()).get('/api/billing/me').expect(401);
   });
 
   describe('creating a bike', () => {
@@ -150,7 +167,7 @@ describe('Bike limit (e2e)', () => {
       await expectRefused(createBike('Grail'));
 
       expect(await garage()).toEqual([id]);
-      expect(await readLimit()).toEqual({ bike_limit: 1, bike_count: 1, has_archived_bikes: false, pro_since: null });
+      expect(await readLimit()).toEqual({ ...FREE, bike_count: 1 });
     });
 
     it('refuses before the photo is stored', async () => {
@@ -174,7 +191,7 @@ describe('Bike limit (e2e)', () => {
 
       await expectRefused(createBike('Grail'));
 
-      expect(await readLimit()).toEqual({ bike_limit: 1, bike_count: 1, has_archived_bikes: true, pro_since: null });
+      expect(await readLimit()).toEqual({ ...FREE, bike_count: 1, has_archived_bikes: true });
     });
 
     it('takes the place a deleted bike freed', async () => {
@@ -230,9 +247,11 @@ describe('Bike limit (e2e)', () => {
   describe('redeeming a key', () => {
     let keys = 0;
 
-    const addKey = async (maxAccounts = 20): Promise<bike_keys> => {
+    const addKey = async (maxAccounts = 20, proMonths?: number | null): Promise<bike_keys> => {
       keys += 1;
-      return await prisma.bike_keys.create({ data: { code: `Early-${stamp}-${keys}`, max_accounts: maxAccounts } });
+      return await prisma.bike_keys.create({
+        data: { code: `Early-${stamp}-${keys}`, max_accounts: maxAccounts, pro_months: proMonths },
+      });
     };
 
     const redeem = (code: string, as: Rider = rider): request.Test =>
@@ -241,9 +260,9 @@ describe('Bike limit (e2e)', () => {
         .set('Authorization', `Bearer ${as.accessToken}`)
         .send({ code });
 
-    const expectUsedUp = async (attempt: request.Test): Promise<void> => {
+    const expectConflict = async (attempt: request.Test, message: string): Promise<void> => {
       const response = await attempt.expect(409);
-      expect(response.body.message).toBe('KEY_USED_UP');
+      expect(response.body.message).toBe(message);
     };
 
     const expectNotValid = async (attempt: request.Test): Promise<void> => {
@@ -251,30 +270,86 @@ describe('Bike limit (e2e)', () => {
       expect(response.body.message).toBe('KEY_NOT_VALID');
     };
 
-    const fresh = { bike_limit: 1, bike_count: 0, has_archived_bikes: false, pro_since: null };
-    const pro = { ...fresh, pro_since: expect.any(String) };
+    // Paid Pro as a store would leave it, its period around now.
+    const setPaid = async (fields: Partial<Prisma.pro_entitlementsUncheckedCreateInput>): Promise<void> => {
+      const data = {
+        source: 'stripe' as const,
+        state: 'renewing' as const,
+        started_at: new Date(Date.now() - 20 * DAY_MS),
+        period_end: new Date(Date.now() + 10 * DAY_MS),
+        ...fields,
+      };
+      await prisma.pro_entitlements.upsert({
+        where: { user_id: rider.id },
+        create: { user_id: rider.id, ...data },
+        update: data,
+      });
+    };
+
+    const keyPro: BillingMe = {
+      ...FREE,
+      plan: 'pro',
+      can_redeem_key: false,
+      entitlement: {
+        source: 'key',
+        state: 'key',
+        started_at: expect.any(String),
+        period_end: expect.any(String),
+        grace_end: null,
+        withdraw_until: null,
+      },
+    };
 
     beforeEach(async () => {
       rider = await signUp();
     });
 
-    it('gives Pro from this moment, with any number of bikes', async () => {
+    it('gives Pro for three months from this moment, with any number of bikes', async () => {
       const { code } = await addKey();
       await addBike('Spectral');
       await expectRefused(createBike('Grail'));
-      const before = Date.now();
+      const before = new Date();
 
       const response = await redeem(code).expect(200);
 
-      const state: BikeLimitState = response.body;
-      expect(state).toEqual({ ...pro, bike_count: 1 });
-      const since = new Date(state.pro_since ?? 0).getTime();
-      expect(since).toBeGreaterThanOrEqual(before);
-      expect(since).toBeLessThanOrEqual(Date.now());
+      const state: BillingMe = response.body;
+      expect(state).toEqual({ ...keyPro, bike_count: 1 });
+      const started = new Date(state.entitlement?.started_at ?? 0);
+      expect(started.getTime()).toBeGreaterThanOrEqual(before.getTime());
+      expect(started.getTime()).toBeLessThanOrEqual(Date.now());
+      expect(state.entitlement?.period_end).toBe(addCalendarMonths(started, 3).toISOString());
       await addBike('Grail');
       await addBike('Aeroad');
-      await addBike('Neuron');
-      expect(await readLimit()).toEqual({ ...state, bike_count: 4 });
+      expect(await readLimit()).toEqual({ ...state, bike_count: 3 });
+    });
+
+    it('runs for the months of its own key', async () => {
+      const { code } = await addKey(20, 1);
+
+      const { body: state } = await redeem(code).expect(200);
+
+      const started = new Date(state.entitlement.started_at);
+      expect(state.entitlement.period_end).toBe(addCalendarMonths(started, 1).toISOString());
+    });
+
+    it('has no end from a key without months', async () => {
+      const { code } = await addKey(20, null);
+
+      const response = await redeem(code).expect(200);
+
+      expect(response.body).toEqual({ ...keyPro, entitlement: { ...keyPro.entitlement, period_end: null } });
+    });
+
+    it('brings the limit back once its Pro ended, keeping the entitlement', async () => {
+      const { code } = await addKey();
+      await redeem(code).expect(200);
+      await addBike('Spectral');
+      await prisma.pro_entitlements.update({ where: { user_id: rider.id }, data: { period_end: new Date() } });
+
+      await expectRefused(createBike('Grail'));
+
+      const state = await readLimit();
+      expect(state).toEqual({ ...keyPro, plan: 'free', bike_count: 1 });
     });
 
     it('lets a Pro account add a bike with its archived ones over the limit', async () => {
@@ -288,7 +363,7 @@ describe('Bike limit (e2e)', () => {
       const id = await addBike('Aeroad');
 
       expect(await garage()).toEqual([id]);
-      expect(await readLimit()).toEqual({ ...pro, bike_limit: 2, bike_count: 3, has_archived_bikes: true });
+      expect(await readLimit()).toEqual({ ...keyPro, bike_limit: 2, bike_count: 3, has_archived_bikes: true });
     });
 
     it('does not mind letter case and surrounding spaces', async () => {
@@ -296,13 +371,13 @@ describe('Bike limit (e2e)', () => {
 
       const response = await redeem(`  ${code.toUpperCase()} `).expect(200);
 
-      expect(response.body).toEqual(pro);
+      expect(response.body).toEqual(keyPro);
     });
 
     it('refuses a key that does not exist', async () => {
       await expectNotValid(redeem(`nothing-${stamp}`));
 
-      expect(await readLimit()).toEqual(fresh);
+      expect(await readLimit()).toEqual(FREE);
     });
 
     it('refuses an empty key', async () => {
@@ -319,30 +394,56 @@ describe('Bike limit (e2e)', () => {
       const { code } = await addKey(1);
       await redeem(code, await signUp()).expect(200);
 
-      await expectUsedUp(redeem(code));
+      await expectConflict(redeem(code), 'KEY_USED_UP');
 
-      expect(await readLimit()).toEqual(fresh);
+      expect(await readLimit()).toEqual(FREE);
     });
 
     it('is switched off by a maximum of zero', async () => {
       const { code } = await addKey(0);
 
-      await expectUsedUp(redeem(code));
+      await expectConflict(redeem(code), 'KEY_USED_UP');
     });
 
-    it('changes nothing for an account that already has Pro', async () => {
+    it('takes one key per account, ever', async () => {
       const used = await addKey(2);
       const other = await addKey();
       const { body: state } = await redeem(used.code).expect(200);
 
-      const again = await redeem(used.code).expect(200);
-      const another = await redeem(other.code).expect(200);
-      const invalid = await redeem(`nothing-${stamp}`).expect(200);
+      await expectConflict(redeem(used.code), 'KEY_ALREADY_USED');
+      await expectConflict(redeem(other.code), 'KEY_ALREADY_USED');
+      const ended = new Date();
+      await prisma.pro_entitlements.update({ where: { user_id: rider.id }, data: { period_end: ended } });
+      await expectConflict(redeem(other.code), 'KEY_ALREADY_USED');
 
-      expect([again.body, another.body, invalid.body]).toEqual([state, state, state]);
-      // The repeat took no use of either.
+      const after = await readLimit();
+      expect(after).toEqual({ ...state, plan: 'free', entitlement: { ...state.entitlement, period_end: ended.toISOString() } });
       expect(await prisma.users.count({ where: { bike_key_id: used.id } })).toBe(1);
       expect(await prisma.users.count({ where: { bike_key_id: other.id } })).toBe(0);
+    });
+
+    it('refuses a key while paid Pro renews', async () => {
+      await setPaid({});
+      const { code } = await addKey();
+
+      expect((await readLimit()).can_redeem_key).toBe(false);
+      await expectConflict(redeem(code), 'ALREADY_PRO');
+
+      expect((await readLimit()).entitlement?.source).toBe('stripe');
+    });
+
+    it.each([
+      ['cancelled', { state: 'cancelled' as const }],
+      ['unpaid', { state: 'payment_failed' as const, grace_end: new Date(Date.now() + 3 * DAY_MS) }],
+      ['ended', { period_end: new Date(Date.now() - DAY_MS) }],
+    ])('replaces %s paid Pro', async (_name, fields) => {
+      await setPaid(fields);
+      const { code } = await addKey();
+      expect((await readLimit()).can_redeem_key).toBe(true);
+
+      const response = await redeem(code).expect(200);
+
+      expect(response.body).toEqual(keyPro);
     });
 
     it('leaves a limit raised by hand alone', async () => {
@@ -351,14 +452,14 @@ describe('Bike limit (e2e)', () => {
 
       const response = await redeem(code).expect(200);
 
-      expect(response.body).toEqual({ ...pro, bike_limit: 5 });
+      expect(response.body).toEqual({ ...keyPro, bike_limit: 5 });
     });
 
     it('gets its use back from a deleted account', async () => {
       const { code } = await addKey(1);
       const gone = await signUp();
       await redeem(code, gone).expect(200);
-      await expectUsedUp(redeem(code));
+      await expectConflict(redeem(code), 'KEY_USED_UP');
 
       await request(app.getHttpServer())
         .delete('/api/users/me')
@@ -382,9 +483,8 @@ describe('Bike limit (e2e)', () => {
       await prisma.bike_keys.delete({ where: { id } });
       expect(await readLimit()).toEqual(state);
 
-      // The link to the Key is gone, Pro is not: another one is not used up on it.
-      const again = await redeem(other.code).expect(200);
-      expect(again.body).toEqual(state);
+      // The link to the Key is gone, its Pro is not: another one is still refused.
+      await expectConflict(redeem(other.code), 'KEY_ALREADY_USED');
       expect(await prisma.users.count({ where: { bike_key_id: other.id } })).toBe(0);
       await addBike('Spectral');
       await addBike('Grail');
@@ -405,8 +505,7 @@ describe('Bike limit (e2e)', () => {
 
       const responses = await Promise.all([redeem(code), redeem(code)]);
 
-      expect(responses.map(({ status }) => status)).toEqual([200, 200]);
-      expect(responses[0].body).toEqual(responses[1].body);
+      expect(responses.map(({ status }) => status).sort()).toEqual([200, 409]);
       expect(await prisma.users.count({ where: { bike_key_id: id } })).toBe(1);
     });
 

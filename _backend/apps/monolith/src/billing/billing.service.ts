@@ -1,71 +1,129 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma, bike_keys, users } from '@prisma/client';
+import { Prisma, bike_keys, pro_entitlements } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { ResponseBikeLimitDto } from './dto/response-bike-limit.dto';
+import { ResponseBillingMeDto, ResponseEntitlementDto } from './dto/response-billing-me.dto';
+import { addCalendarMonths, hasPro } from './pro-entitlement';
 
-type AccountLimit = Pick<users, 'bike_limit' | 'pro_since'>;
+const FREE_AI_QUESTIONS = 100;
+
+interface Account {
+  bike_limit: number;
+  bike_key_id: number | null;
+  entitlement: pro_entitlements | null;
+}
 
 @Injectable()
 export class BillingService {
   constructor(private readonly prisma: PrismaService) {}
 
   // Archived bikes count too: only deleting a bike frees its place.
-  async bikeLimit(userId: number): Promise<ResponseBikeLimitDto> {
+  async me(userId: number): Promise<ResponseBillingMeDto> {
     const [user, bikeCount, archivedCount] = await Promise.all([
-      this.prisma.users.findUnique({ where: { id: userId }, select: { bike_limit: true, pro_since: true } }),
+      this.prisma.users.findUnique({
+        where: { id: userId },
+        select: { bike_limit: true, bike_key_id: true, pro_entitlement: true },
+      }),
       this.prisma.bikes.count({ where: { user_id: userId } }),
       this.prisma.bikes.count({ where: { user_id: userId, is_deleted: true } }),
     ]);
     if (!user) throw new NotFoundException('User not found');
 
+    const account: Account = { ...user, entitlement: user.pro_entitlement };
+    const now = new Date();
     return {
-      bike_limit: user.bike_limit,
+      plan: hasPro(account.entitlement, now) ? 'pro' : 'free',
+      entitlement: account.entitlement && entitlementView(account.entitlement),
+      bike_limit: account.bike_limit,
       bike_count: bikeCount,
       has_archived_bikes: archivedCount > 0,
-      pro_since: user.pro_since,
+      locked_bike_ids: [],
+      ai_questions_used: 0,
+      ai_questions_limit: FREE_AI_QUESTIONS,
+      can_redeem_key: mayRedeemKey(account, now),
     };
   }
 
   // Cheap refusal before any photo is stored; holdBikePlace is what actually keeps the limit.
   async requireBikePlace(userId: number): Promise<void> {
-    const state = await this.bikeLimit(userId);
-    refuseOverLimit(state, state.bike_count);
+    const state = await this.me(userId);
+    if (state.plan === 'free' && state.bike_count >= state.bike_limit) refuseBikeLimit();
   }
 
   // Locks the account row until the creating transaction ends, so two requests cannot take one place.
   async holdBikePlace(db: Prisma.TransactionClient, userId: number): Promise<void> {
     const account = await lockAccount(db, userId);
-    refuseOverLimit(account, await db.bikes.count({ where: { user_id: userId } }));
+    if (hasPro(account.entitlement, new Date())) return;
+    if ((await db.bikes.count({ where: { user_id: userId } })) >= account.bike_limit) refuseBikeLimit();
   }
 
-  // Pro has no end (ADR 0048): an account that has it, whatever it enters, keeps it as it stands.
-  async redeemKey(userId: number, code: string): Promise<ResponseBikeLimitDto> {
+  // One Key ever; it replaces any paid Pro except one that still renews (ADR 0049).
+  async redeemKey(userId: number, code: string): Promise<ResponseBillingMeDto> {
     await this.prisma.$transaction(async (db) => {
       const account = await lockAccount(db, userId);
-      if (account.pro_since !== null) return;
+      const now = new Date();
+      if (isRenewingPaid(account.entitlement, now)) throw new ConflictException('ALREADY_PRO');
+      if (hasUsedKey(account)) throw new ConflictException('KEY_ALREADY_USED');
 
       const key = await lockKey(db, code);
       const uses = await db.users.count({ where: { bike_key_id: key.id } });
       if (uses >= key.max_accounts) throw new ConflictException('KEY_USED_UP');
 
-      await db.users.update({ where: { id: userId }, data: { bike_key_id: key.id, pro_since: new Date() } });
+      await db.users.update({ where: { id: userId }, data: { bike_key_id: key.id } });
+      await writeKeyEntitlement(db, userId, keyEntitlement(key, now));
     });
 
-    return await this.bikeLimit(userId);
+    return await this.me(userId);
   }
 }
 
-function refuseOverLimit({ pro_since, bike_limit }: AccountLimit, bikeCount: number): void {
-  if (pro_since === null && bikeCount >= bike_limit) throw new ForbiddenException('BIKE_LIMIT_REACHED');
+type KeyEntitlement = Omit<pro_entitlements, 'user_id'>;
+
+function keyEntitlement(key: bike_keys, now: Date): KeyEntitlement {
+  return {
+    source: 'key',
+    state: 'key',
+    started_at: now,
+    period_end: key.pro_months === null ? null : addCalendarMonths(now, key.pro_months),
+    grace_end: null,
+    external_id: null,
+    withdraw_until: null,
+  };
 }
 
-async function lockAccount(db: Prisma.TransactionClient, userId: number): Promise<AccountLimit> {
-  const [account] = await db.$queryRaw<AccountLimit[]>`
-    SELECT bike_limit, pro_since FROM users WHERE id = ${userId} FOR UPDATE
+async function writeKeyEntitlement(db: Prisma.TransactionClient, userId: number, data: KeyEntitlement): Promise<void> {
+  await db.pro_entitlements.upsert({ where: { user_id: userId }, create: { user_id: userId, ...data }, update: data });
+}
+
+function entitlementView(entitlement: pro_entitlements): ResponseEntitlementDto {
+  const { source, state, started_at, period_end, grace_end, withdraw_until } = entitlement;
+  return { source, state, started_at, period_end, grace_end, withdraw_until };
+}
+
+// The link to a deleted Key is cleared, so the entitlement it wrote also counts.
+function hasUsedKey(account: Account): boolean {
+  return account.bike_key_id !== null || account.entitlement?.source === 'key';
+}
+
+function isRenewingPaid(entitlement: pro_entitlements | null, now: Date): boolean {
+  return entitlement?.state === 'renewing' && hasPro(entitlement, now);
+}
+
+function mayRedeemKey(account: Account, now: Date): boolean {
+  return !hasUsedKey(account) && !isRenewingPaid(account.entitlement, now);
+}
+
+function refuseBikeLimit(): never {
+  throw new ForbiddenException('BIKE_LIMIT_REACHED');
+}
+
+async function lockAccount(db: Prisma.TransactionClient, userId: number): Promise<Account> {
+  const [account] = await db.$queryRaw<Omit<Account, 'entitlement'>[]>`
+    SELECT bike_limit, bike_key_id FROM users WHERE id = ${userId} FOR UPDATE
   `;
   if (!account) throw new NotFoundException('User not found');
 
-  return account;
+  const entitlement = await db.pro_entitlements.findUnique({ where: { user_id: userId } });
+  return { ...account, entitlement };
 }
 
 // Locked until the redeeming transaction ends, so simultaneous requests cannot pass the cap.

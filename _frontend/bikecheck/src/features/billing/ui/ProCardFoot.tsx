@@ -10,11 +10,16 @@ interface ProCardFootProps {
   step: ProStep;
   // Null without Pro.
   activeSince: string | null;
+  // Set only for Pro from a Key that ends.
+  activeUntil: string | null;
 }
 
-export function ProCardFoot({ step, activeSince }: ProCardFootProps): ReactElement {
+export function ProCardFoot({ step, activeSince, activeUntil }: ProCardFootProps): ReactElement {
   const { t } = useTranslation();
 
+  if (activeUntil !== null) {
+    return <FootFact label={t("billing.activeUntil")} labelColor="var(--color-text-dim)" value={proDate(activeUntil)} />;
+  }
   if (activeSince !== null) {
     return <FootFact label={t("billing.activeSince")} labelColor="var(--color-text-dim)" value={proDate(activeSince)} />;
   }

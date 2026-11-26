@@ -41,8 +41,15 @@ _Avoid_: Deleted bike, retired bike, bin
 
 **Pro**:
 Any number of Bikes in use and AI chat with no monthly limit. An account has it either paid for or
-from a Key. Belongs to the account, not the device.
+from a Key, as long as its Entitlement runs. Belongs to the account, not the device.
 _Avoid_: Premium, subscription
+
+**Entitlement**:
+The account's one record of Pro: where it came from (a Key, Stripe or Google Play), its state
+(renewing, cancelled, payment failed, key) and its dates. Has Pro while it has no end, its period has
+not ended, or a 7-day grace after a failed payment still runs. Ended is read from the dates, never
+stored; an account that never had an Entitlement has not ended Pro. Kept after it ends (ADR 0049).
+_Avoid_: Subscription, licence
 
 **Free**:
 What an account without Pro is on: one Bike and 100 AI questions a month. Every Bike it has counts,
@@ -51,9 +58,11 @@ is refused: restoring an Archived Bike always works, and an account over the lim
 _Avoid_: Trial, basic plan
 
 **Key**:
-A code the owner sends privately to early users, which gives an account Pro for free, with no end. One
-Key is shared by many accounts, up to its own cap; an account uses one at most, and a deleted account
-gives its use back. Changing, switching off or deleting a Key never takes back what it gave.
+A code the owner sends privately to early users, which gives an account Pro for free for the Key's
+own number of calendar months, three by default, from the day it is entered (ADR 0049). One Key is
+shared by many accounts, up to its own cap; an account uses one ever, and a deleted account gives its
+use back. It replaces paid Pro that is cancelled, unpaid or ended, never paid Pro that still renews.
+Changing, switching off or deleting a Key never takes back what it gave.
 _Avoid_: Promo code, voucher, coupon
 
 **Locked Bike**:
@@ -61,8 +70,8 @@ A Bike beyond the free ones on an account without Pro. It stays in the garage, g
 nothing until unlocked: no wear, no notifications, no place in lists or totals. Rides on it while
 locked wait as Unassigned Rides and land on it once it is unlocked. Unlike an Archived Bike, it is
 not the owner's act. An Archived first Bike keeps its free place; only deleting it frees that place,
-for the oldest remaining Bike. Comes with paid Pro; until Pro is sold no Bike is ever locked, as Pro from a Key
-has no end.
+for the oldest remaining Bike. Only an account whose Pro has Ended has them, paid or from a Key; an
+account that never had Pro locks nothing, even over the limit.
 _Avoid_: Inactive bike, disabled bike
 
 **Deleting a Bike**:

@@ -1498,6 +1498,13 @@
         "max_accounts": {
           "type": "integer"
         },
+        "pro_months": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "default": 3
+        },
         "created_at": {
           "type": "string",
           "format": "date-time"
@@ -1507,6 +1514,62 @@
           "items": {
             "$ref": "#/definitions/users"
           }
+        }
+      }
+    },
+    "pro_entitlements": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string",
+          "enum": [
+            "key",
+            "stripe",
+            "google_play"
+          ]
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "renewing",
+            "cancelled",
+            "payment_failed",
+            "key"
+          ]
+        },
+        "started_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "period_end": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "grace_end": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "external_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "withdraw_until": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "users": {
+          "$ref": "#/definitions/users"
         }
       }
     },
@@ -1673,13 +1736,6 @@
           "type": "integer",
           "default": 1
         },
-        "pro_since": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "format": "date-time"
-        },
         "accounts": {
           "type": "array",
           "items": {
@@ -1748,6 +1804,16 @@
           "anyOf": [
             {
               "$ref": "#/definitions/public_profiles"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pro_entitlement": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/pro_entitlements"
             },
             {
               "type": "null"
@@ -2240,6 +2306,9 @@
     },
     "bike_keys": {
       "$ref": "#/definitions/bike_keys"
+    },
+    "pro_entitlements": {
+      "$ref": "#/definitions/pro_entitlements"
     },
     "users": {
       "$ref": "#/definitions/users"

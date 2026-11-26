@@ -1,5 +1,7 @@
 # A Key gives Pro with no end
 
+*Status: superseded by ADR 0049, a Key gives Pro for a limited time.*
+
 A Key gave a second Bike only, and early users should have the whole of Pro. **A Key gives Pro, the same
 Pro as a paid one, for free and with no end.** The account records when Pro started (`users.pro_since`);
 an account with Pro has no bike limit. Changing, switching off or deleting a Key never takes Pro back,

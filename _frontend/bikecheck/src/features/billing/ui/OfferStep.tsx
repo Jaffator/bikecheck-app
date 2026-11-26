@@ -2,7 +2,7 @@
 import type { ReactElement, RefObject } from "react";
 import { Text } from "@mantine/core";
 import { useTranslation } from "react-i18next";
-import type { BikeLimit } from "../billing.types";
+import type { BillingMe } from "../billing.types";
 import { PRO_SALES } from "../proSales";
 import { ProBenefits } from "./ProBenefits";
 import { ProPrimaryButton, ProQuietButton } from "./ProButtons";
@@ -18,7 +18,7 @@ interface OfferActionsProps {
 
 interface OfferStepProps extends OfferActionsProps {
   headingRef: RefObject<HTMLHeadingElement | null>;
-  limit: BikeLimit | undefined;
+  limit: BillingMe | undefined;
 }
 
 export function OfferStep({ headingRef, limit, onHaveKey, onBuy }: OfferStepProps): ReactElement {

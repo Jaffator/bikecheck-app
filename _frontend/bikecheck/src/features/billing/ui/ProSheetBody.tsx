@@ -1,6 +1,7 @@
 // One opening of the Pro sheet: the card on one side, the step it stands at on the other.
 import type { FormEvent, ReactElement } from "react";
-import { useBikeLimit } from "../billing.queries";
+import { hasPro, keyProEnd } from "../bikeLimit";
+import { useBillingMe } from "../billing.queries";
 import { PRO_SALES } from "../proSales";
 import { useProSheet } from "../useProSheet";
 import { useStepFocus } from "../useStepFocus";
@@ -22,8 +23,10 @@ interface ProSheetBodyProps {
 }
 
 export function ProSheetBody({ overWizard, isTyping, onGoOn, onClose }: ProSheetBodyProps): ReactElement {
-  const { data: limit } = useBikeLimit();
+  const { data: limit } = useBillingMe();
   const pro = useProSheet();
+  const hasRunningPro = limit !== undefined && hasPro(limit);
+  const activeSince = hasRunningPro ? (limit.entitlement?.started_at ?? null) : pro.purchase.paidAt;
   const { field, heading } = useStepFocus(pro.step, pro.showsBack);
 
   function onSubmit(event: FormEvent): void {
@@ -37,7 +40,13 @@ export function ProSheetBody({ overWizard, isTyping, onGoOn, onClose }: ProSheet
         <ProCard
           step={pro.step}
           turned={pro.showsBack}
-          foot={<ProCardFoot step={pro.step} activeSince={limit?.pro_since ?? pro.purchase.paidAt} />}
+          foot={
+            <ProCardFoot
+              step={pro.step}
+              activeSince={activeSince}
+              activeUntil={limit === undefined ? null : keyProEnd(limit)}
+            />
+          }
           back={
             <KeyField
               fieldRef={field}

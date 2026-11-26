@@ -1,0 +1,33 @@
+import { pro_entitlements } from '@prisma/client';
+
+type EntitlementDates = Pick<pro_entitlements, 'period_end' | 'grace_end'>;
+
+// After a failed payment, for both stores.
+const PAYMENT_GRACE_DAYS = 7;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// No end, before the period's end, or before the grace's end (ADR 0049).
+export function hasPro(entitlement: EntitlementDates | null, now: Date): boolean {
+  if (entitlement === null) return false;
+  const { period_end, grace_end } = entitlement;
+  return period_end === null || now < period_end || (grace_end !== null && now < grace_end);
+}
+
+// Computed, never stored: an account that never had Pro has not ended it.
+export function hasEnded(entitlement: EntitlementDates | null, now: Date): boolean {
+  return entitlement !== null && !hasPro(entitlement, now);
+}
+
+export function graceEnd(periodEnd: Date): Date {
+  return new Date(periodEnd.getTime() + PAYMENT_GRACE_DAYS * DAY_MS);
+}
+
+// A day the target month lacks falls on its last one.
+export function addCalendarMonths(from: Date, months: number): Date {
+  const target = new Date(from);
+  target.setUTCDate(1);
+  target.setUTCMonth(target.getUTCMonth() + months);
+  const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  target.setUTCDate(Math.min(from.getUTCDate(), lastDay));
+  return target;
+}
