@@ -1724,6 +1724,7 @@
   },
   "billing": {
     "proName": "BikeCheck Pro",
+    "settingsWithPro": "Nastavení, máte BikeCheck Pro",
     "comingSoon": "Připravujeme",
     "offerTitle": "Přidej si další kola s Pro",
     "freeBikes_one": "Zdarma máš jedno kolo.",

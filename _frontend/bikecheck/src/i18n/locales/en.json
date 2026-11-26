@@ -1629,6 +1629,7 @@
   },
   "billing": {
     "proName": "BikeCheck Pro",
+    "settingsWithPro": "Settings, you have BikeCheck Pro",
     "comingSoon": "Coming soon",
     "offerTitle": "Add more bikes with Pro",
     "freeBikes_one": "Your first bike is free.",
