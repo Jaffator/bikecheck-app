@@ -24,7 +24,7 @@ export interface ProSheetState {
 
 // The steps of the Pro sheet. It holds one opening: the sheet is remounted for the next.
 export function useProSheet(): ProSheetState {
-  const { data: limit } = useBillingMe();
+  const { data: me } = useBillingMe();
   const redeem = useRedeemKey();
   const purchase = useProPurchase();
   const [opened, setOpened] = useState<"offer" | "key">("offer");
@@ -38,7 +38,7 @@ export function useProSheet(): ProSheetState {
   const canSubmit = trimmed !== "" && (step === "key" || step === "keyFailed");
 
   function currentStep(): ProStep {
-    if (limit !== undefined && hasPro(limit)) return "keyDone";
+    if (me !== undefined && hasPro(me)) return "keyDone";
     if (redeem.isPending) return "keyChecking";
     if (redeem.isError) return "keyFailed";
     return purchase.step ?? opened;

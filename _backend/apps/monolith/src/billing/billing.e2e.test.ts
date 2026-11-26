@@ -417,7 +417,11 @@ describe('Billing (e2e)', () => {
       await expectConflict(redeem(other.code), 'KEY_ALREADY_USED');
 
       const after = await readLimit();
-      expect(after).toEqual({ ...state, plan: 'free', entitlement: { ...state.entitlement, period_end: ended.toISOString() } });
+      expect(after).toEqual({
+        ...state,
+        plan: 'free',
+        entitlement: { ...state.entitlement, period_end: ended.toISOString() },
+      });
       expect(await prisma.users.count({ where: { bike_key_id: used.id } })).toBe(1);
       expect(await prisma.users.count({ where: { bike_key_id: other.id } })).toBe(0);
     });

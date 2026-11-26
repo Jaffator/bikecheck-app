@@ -18,17 +18,11 @@ export class BillingService {
 
   // Archived bikes count too: only deleting a bike frees its place.
   async me(userId: number): Promise<ResponseBillingMeDto> {
-    const [user, bikeCount, archivedCount] = await Promise.all([
-      this.prisma.users.findUnique({
-        where: { id: userId },
-        select: { bike_limit: true, bike_key_id: true, pro_entitlement: true },
-      }),
+    const [account, bikeCount, archivedCount] = await Promise.all([
+      this.readAccount(userId),
       this.prisma.bikes.count({ where: { user_id: userId } }),
       this.prisma.bikes.count({ where: { user_id: userId, is_deleted: true } }),
     ]);
-    if (!user) throw new NotFoundException('User not found');
-
-    const account: Account = { ...user, entitlement: user.pro_entitlement };
     const now = new Date();
     return {
       plan: hasPro(account.entitlement, now) ? 'pro' : 'free',
@@ -46,14 +40,14 @@ export class BillingService {
   // Cheap refusal before any photo is stored; holdBikePlace is what actually keeps the limit.
   async requireBikePlace(userId: number): Promise<void> {
     const state = await this.me(userId);
-    if (state.plan === 'free' && state.bike_count >= state.bike_limit) refuseBikeLimit();
+    refuseOverLimit(state.plan === 'pro', state.bike_limit, state.bike_count);
   }
 
   // Locks the account row until the creating transaction ends, so two requests cannot take one place.
   async holdBikePlace(db: Prisma.TransactionClient, userId: number): Promise<void> {
     const account = await lockAccount(db, userId);
-    if (hasPro(account.entitlement, new Date())) return;
-    if ((await db.bikes.count({ where: { user_id: userId } })) >= account.bike_limit) refuseBikeLimit();
+    const bikeCount = await db.bikes.count({ where: { user_id: userId } });
+    refuseOverLimit(hasPro(account.entitlement, new Date()), account.bike_limit, bikeCount);
   }
 
   // One Key ever; it replaces any paid Pro except one that still renews (ADR 0049).
@@ -73,6 +67,16 @@ export class BillingService {
     });
 
     return await this.me(userId);
+  }
+
+  private async readAccount(userId: number): Promise<Account> {
+    const user = await this.prisma.users.findUnique({
+      where: { id: userId },
+      select: { bike_limit: true, bike_key_id: true, pro_entitlement: true },
+    });
+    if (!user) throw new NotFoundException('User not found');
+
+    return { bike_limit: user.bike_limit, bike_key_id: user.bike_key_id, entitlement: user.pro_entitlement };
   }
 }
 
@@ -112,8 +116,8 @@ function mayRedeemKey(account: Account, now: Date): boolean {
   return !hasUsedKey(account) && !isRenewingPaid(account.entitlement, now);
 }
 
-function refuseBikeLimit(): never {
-  throw new ForbiddenException('BIKE_LIMIT_REACHED');
+function refuseOverLimit(isPro: boolean, bikeLimit: number, bikeCount: number): void {
+  if (!isPro && bikeCount >= bikeLimit) throw new ForbiddenException('BIKE_LIMIT_REACHED');
 }
 
 async function lockAccount(db: Prisma.TransactionClient, userId: number): Promise<Account> {

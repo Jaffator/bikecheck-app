@@ -18,18 +18,18 @@ interface OfferActionsProps {
 
 interface OfferStepProps extends OfferActionsProps {
   headingRef: RefObject<HTMLHeadingElement | null>;
-  limit: BillingMe | undefined;
+  me: BillingMe | undefined;
 }
 
-export function OfferStep({ headingRef, limit, onHaveKey, onBuy }: OfferStepProps): ReactElement {
+export function OfferStep({ headingRef, me, onHaveKey, onBuy }: OfferStepProps): ReactElement {
   const { t } = useTranslation();
   const Actions = PRO_SALES ? SellingActions : KeyActions;
 
   return (
     <ProStepFrame actions={<Actions onHaveKey={onHaveKey} onBuy={onBuy} />}>
       <ProStepHeading headingRef={headingRef} title={t("billing.offerTitle")}>
-        {t("billing.freeBikes", { count: limit?.bike_limit ?? FREE_BIKE_LIMIT })}
-        {limit?.has_archived_bikes && ` ${t("billing.archivedCount")}`}
+        {t("billing.freeBikes", { count: me?.bike_limit ?? FREE_BIKE_LIMIT })}
+        {me?.has_archived_bikes && ` ${t("billing.archivedCount")}`}
       </ProStepHeading>
       <ProBenefits mt={18} />
     </ProStepFrame>

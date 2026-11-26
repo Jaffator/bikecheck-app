@@ -23,10 +23,10 @@ interface ProSheetBodyProps {
 }
 
 export function ProSheetBody({ overWizard, isTyping, onGoOn, onClose }: ProSheetBodyProps): ReactElement {
-  const { data: limit } = useBillingMe();
+  const { data: me } = useBillingMe();
   const pro = useProSheet();
-  const hasRunningPro = limit !== undefined && hasPro(limit);
-  const activeSince = hasRunningPro ? (limit.entitlement?.started_at ?? null) : pro.purchase.paidAt;
+  const hasRunningPro = me !== undefined && hasPro(me);
+  const activeSince = hasRunningPro ? (me.entitlement?.started_at ?? null) : pro.purchase.paidAt;
   const { field, heading } = useStepFocus(pro.step, pro.showsBack);
 
   function onSubmit(event: FormEvent): void {
@@ -44,7 +44,7 @@ export function ProSheetBody({ overWizard, isTyping, onGoOn, onClose }: ProSheet
             <ProCardFoot
               step={pro.step}
               activeSince={activeSince}
-              activeUntil={limit === undefined ? null : keyProEnd(limit)}
+              activeUntil={me === undefined ? null : keyProEnd(me)}
             />
           }
           back={
@@ -60,7 +60,7 @@ export function ProSheetBody({ overWizard, isTyping, onGoOn, onClose }: ProSheet
       </div>
       <div className="pro-sheet__side">
         {pro.step === "offer" && (
-          <OfferStep headingRef={heading} limit={limit} onHaveKey={pro.showKey} onBuy={pro.purchase.showSummary} />
+          <OfferStep headingRef={heading} me={me} onHaveKey={pro.showKey} onBuy={pro.purchase.showSummary} />
         )}
         {pro.showsBack && (
           <KeyStep headingRef={heading} isChecking={pro.isChecking} canSubmit={pro.canSubmit} onBack={pro.showOffer} />
