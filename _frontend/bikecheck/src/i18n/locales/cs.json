@@ -1816,7 +1816,8 @@
       "waitingRides_few": "{{count}} jízdy čekají na odemčení",
       "waitingRides_many": "{{count}} jízdy čeká na odemčení",
       "waitingRides_other": "{{count}} jízd čeká na odemčení",
-      "waitingForBike": "Čeká na odemčení kola {{bike}}"
+      "waitingForBike": "Čeká na odemčení kola {{bike}}",
+      "dismissWaiting": "Odebrat"
     },
     "freeSlot": {
       "title": "Místo pro další kolo",

@@ -1715,7 +1715,8 @@
       "unlock": "Unlock",
       "waitingRides_one": "{{count}} ride waits for the unlock",
       "waitingRides_other": "{{count}} rides wait for the unlock",
-      "waitingForBike": "Waiting for {{bike}} to unlock"
+      "waitingForBike": "Waiting for {{bike}} to unlock",
+      "dismissWaiting": "Remove"
     },
     "freeSlot": {
       "title": "Room for another bike",

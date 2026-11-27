@@ -4,7 +4,6 @@ import { Anchor, Box, Button, Group, Menu, Stack, Text } from "@mantine/core";
 import { Ban, Check, ChevronDown, Info } from "lucide-react";
 import dayjs from "dayjs";
 import { useTranslation } from "react-i18next";
-import { ConfirmModal } from "@/components/ConfirmModal";
 import { Panel, PanelSkeletonRows, PanelTableHead } from "@/components/Panel";
 import { PANEL_HAIRLINE, PANEL_ROW_PADDING, onPanelRowKey } from "@/components/panelRows";
 import { RouteMap } from "@/components/RouteMap";
@@ -17,10 +16,11 @@ import { formatDuration } from "@/features/rides/rideDuration";
 import { useReleasedRideLink } from "@/features/rides/useReleasedRideLink";
 import { PrivateMark } from "@/features/rides/ui/PrivateMark";
 import { RideDetailSheet } from "@/features/rides/ui/RideDetailSheet";
-import { useDismissPendingRide, usePendingRides, useResolvePendingRide } from "@/features/strava/strava.queries";
+import { usePendingRides, useResolvePendingRide } from "@/features/strava/strava.queries";
 import type { PendingRide } from "@/features/strava/strava.types";
 import { formatNumber } from "@/utils/number";
 import { WaitingForUnlockNote } from "@/features/billing/ui/WaitingForUnlockNote";
+import { DismissPendingRideModal } from "./DismissPendingRideModal";
 import { GearLinkingSheet } from "./GearLinkingSheet";
 
 const PENDING_COLUMNS = "48px minmax(0, 1fr) 88px 80px 88px 128px";
@@ -40,7 +40,6 @@ export function PendingRidesTable({ openActivityId, onOpenedActivityHandled }: P
   const { data, isLoading, isError } = usePendingRides();
   const { data: bikes } = useBikes();
   const resolve = useResolvePendingRide();
-  const dismiss = useDismissPendingRide();
   const [dismissing, setDismissing] = useState<PendingRide | null>(null);
   const [pairing, setPairing] = useState(false);
   const [opened, setOpened] = useState<PendingRide | null>(null);
@@ -107,28 +106,7 @@ export function PendingRidesTable({ openActivityId, onOpenedActivityHandled }: P
         )}
       </Panel>
 
-      <ConfirmModal
-        opened={dismissing !== null}
-        onCancel={() => {
-          dismiss.reset();
-          setDismissing(null);
-        }}
-        onConfirm={() => {
-          if (dismissing === null) return;
-          dismiss.mutate(dismissing.activity_id, { onSuccess: () => setDismissing(null) });
-        }}
-        title={t("pendingRides.dismissTitle")}
-        body={t("pendingRides.dismissBody")}
-        cancelLabel={t("pendingRides.dismissCancel")}
-        confirmLabel={t("pendingRides.dismissConfirm")}
-        pending={dismiss.isPending}
-      >
-        {dismiss.isError && (
-          <Text fz={13} c="red.5">
-            {t("pendingRides.dismissFailed")}
-          </Text>
-        )}
-      </ConfirmModal>
+      <DismissPendingRideModal ride={dismissing} onClose={() => setDismissing(null)} />
 
       <GearLinkingSheet opened={pairing} onClose={() => setPairing(false)} />
 
@@ -217,7 +195,7 @@ function PendingRow({
         {`↑ ${t("pendingRides.elevation", { count: ride.elevation_up_m })}`}
       </Text>
       {ride.waiting_for_bike_id !== null ? (
-        <WaitingForUnlockNote bikeId={ride.waiting_for_bike_id} />
+        <WaitingForUnlockNote bikeId={ride.waiting_for_bike_id} onDismiss={onDismiss} />
       ) : (
         <AssignMenu bikes={bikes} assigning={assigning} onAssign={onAssign} onDismiss={onDismiss} />
       )}
