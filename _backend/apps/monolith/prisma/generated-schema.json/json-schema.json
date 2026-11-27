@@ -1736,6 +1736,17 @@
           "type": "integer",
           "default": 1
         },
+        "ai_questions_month": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "ai_questions_used": {
+          "type": "integer",
+          "default": 0
+        },
         "accounts": {
           "type": "array",
           "items": {

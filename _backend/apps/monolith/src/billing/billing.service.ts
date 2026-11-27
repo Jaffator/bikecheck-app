@@ -3,7 +3,7 @@ import { ConflictException, ForbiddenException, Injectable, NotFoundException } 
 import { Prisma, bike_keys, pro_entitlements } from '@prisma/client';
 import { Queue } from 'bullmq';
 import { PrismaService } from '../../prisma/prisma.service';
-import { aiMonthStart } from './ai-month';
+import { aiMonthStart, aiQuestionsThisMonth } from './ai-month';
 import { ownedBikesWhere } from '../bike/owned-bike.where';
 import { BIKES_UNLOCKED_JOB, BIKES_UNLOCKED_QUEUE, BikesUnlockedJob } from './bikes-unlocked';
 import { ResponseBillingMeDto, ResponseEntitlementDto } from './dto/response-billing-me.dto';
@@ -60,7 +60,7 @@ export class BillingService {
       bike_limit: account.bike_limit,
       bike_count: bikes.length,
       has_archived_bikes: bikes.some((bike) => bike.is_deleted === true),
-      locked_bike_ids: lockedBikeIds(account.entitlement, bikeIds, now),
+      locked_bike_ids: lockedBikeIds(account, bikeIds, now),
       ai_questions_used: aiQuestionsUsed,
       ai_questions_limit: FREE_AI_QUESTIONS,
       can_redeem_key: mayRedeemKey(account, now),
@@ -79,12 +79,12 @@ export class BillingService {
 
   // Every domain leaves these out of what counts and refuses writes on them.
   async lockedBikeIds(userId: number): Promise<number[]> {
-    const [entitlement, bikes] = await Promise.all([
-      this.prisma.pro_entitlements.findUnique({ where: { user_id: userId } }),
+    const [account, bikes] = await Promise.all([
+      this.readAccount(userId),
       this.prisma.bikes.findMany({ where: { user_id: userId }, select: { id: true } }),
     ]);
     return lockedBikeIds(
-      entitlement,
+      account,
       bikes.map((bike) => bike.id),
       new Date(),
     );
@@ -113,10 +113,13 @@ export class BillingService {
     const after = await this.prisma.pro_entitlements.findUnique({ where: { user_id: userId } });
     if (!hasPro(after, now)) return;
 
-    const bikes = await this.prisma.bikes.findMany({ where: { user_id: userId }, select: { id: true } });
+    const [account, bikes] = await Promise.all([
+      this.readAccount(userId),
+      this.prisma.bikes.findMany({ where: { user_id: userId }, select: { id: true } }),
+    ]);
     const wereLocked =
       lockedBikeIds(
-        before,
+        { entitlement: before, bike_limit: account.bike_limit },
         bikes.map((bike) => bike.id),
         now,
       ).length > 0;
@@ -176,11 +179,23 @@ export class BillingService {
     return await this.me(userId);
   }
 
-  // A turn saves its question only together with the answer, so every stored question got one.
+  // Called in the transaction that saves an answered turn; a new month starts the count again.
+  async countAiQuestion(db: Prisma.TransactionClient, userId: number): Promise<void> {
+    const month = aiMonthStart(new Date());
+    await db.$executeRaw`
+      UPDATE users SET
+        ai_questions_used = CASE WHEN ai_questions_month = ${month} THEN ai_questions_used + 1 ELSE 1 END,
+        ai_questions_month = ${month}
+      WHERE id = ${userId}
+    `;
+  }
+
   private async aiQuestionsUsed(userId: number, now: Date): Promise<number> {
-    return await this.prisma.chat_messages.count({
-      where: { user_id: userId, role: 'user', created_at: { gte: aiMonthStart(now) } },
+    const count = await this.prisma.users.findUnique({
+      where: { id: userId },
+      select: { ai_questions_month: true, ai_questions_used: true },
     });
+    return count === null ? 0 : aiQuestionsThisMonth(count, now);
   }
 
   private async readAccount(userId: number): Promise<Account> {

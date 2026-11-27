@@ -56,8 +56,13 @@ export function mayChange<T extends ChangeableEntitlement>(
   return entitlement.state === CHANGE_FROM[change];
 }
 
-// The first added bike keeps its place, archived or not; never having had Pro locks nothing.
-export function lockedBikeIds(entitlement: EntitlementDates | null, bikeIds: number[], now: Date): number[] {
-  if (!hasEnded(entitlement, now)) return [];
-  return [...bikeIds].sort((one, other) => one - other).slice(1);
+export interface LockPlan {
+  entitlement: EntitlementDates | null;
+  bike_limit: number;
+}
+
+// The first added bikes up to the limit keep their place, archived or not; never having had Pro locks nothing.
+export function lockedBikeIds(plan: LockPlan, bikeIds: number[], now: Date): number[] {
+  if (!hasEnded(plan.entitlement, now)) return [];
+  return [...bikeIds].sort((one, other) => one - other).slice(plan.bike_limit);
 }

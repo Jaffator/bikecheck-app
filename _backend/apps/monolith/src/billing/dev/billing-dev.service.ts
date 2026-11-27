@@ -50,19 +50,10 @@ async function writeEntitlement(db: Prisma.TransactionClient, userId: number, st
   });
 }
 
-// The month's thread is replaced by answered placeholder questions, which is what the limit counts.
+// Sets the month's count only; the chat thread is left alone.
 async function writeAiQuestions(db: Prisma.TransactionClient, userId: number, count: number): Promise<void> {
-  const monthStart = aiMonthStart(new Date());
-  await db.chat_messages.deleteMany({ where: { user_id: userId, created_at: { gte: monthStart } } });
-  await db.chat_messages.createMany({ data: placeholderTurns(userId, count, monthStart) });
-}
-
-function placeholderTurns(userId: number, count: number, monthStart: Date): Prisma.chat_messagesCreateManyInput[] {
-  return Array.from({ length: count }, (_, index) => {
-    const asked = monthStart.getTime() + index * 2;
-    return [
-      { user_id: userId, role: 'user', content: `Dev question ${index + 1}`, created_at: new Date(asked) },
-      { user_id: userId, role: 'assistant', content: `Dev answer ${index + 1}`, created_at: new Date(asked + 1) },
-    ];
-  }).flat();
+  await db.users.update({
+    where: { id: userId },
+    data: { ai_questions_month: aiMonthStart(new Date()), ai_questions_used: count },
+  });
 }

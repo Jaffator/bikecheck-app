@@ -69,9 +69,12 @@ export class BillingNoticesService {
       },
     });
     for (const entitlement of ended) {
-      const bikes = await this.prisma.bikes.findMany({ where: { user_id: entitlement.user_id }, select: { id: true } });
+      const [account, bikes] = await Promise.all([
+        this.prisma.users.findUniqueOrThrow({ where: { id: entitlement.user_id }, select: { bike_limit: true } }),
+        this.prisma.bikes.findMany({ where: { user_id: entitlement.user_id }, select: { id: true } }),
+      ]);
       const bikeCount = lockedBikeIds(
-        entitlement,
+        { entitlement, bike_limit: account.bike_limit },
         bikes.map((bike) => bike.id),
         now,
       ).length;

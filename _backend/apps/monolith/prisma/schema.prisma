@@ -586,6 +586,9 @@ model users {
   bike_limit            Int                    @default(1)
   // The Key the account used, at most one; its uses are counted from this.
   bike_key_id           Int?
+  // The month's answered AI questions, apart from the chat, so deleting the thread keeps the count.
+  ai_questions_month    DateTime?              @db.Timestamptz(6)
+  ai_questions_used     Int                    @default(0)
   accounts              accounts[]
   bike_key              bike_keys?             @relation(fields: [bike_key_id], references: [id])
   bikes                 bikes[]

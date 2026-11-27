@@ -1,5 +1,14 @@
 import { pro_entitlements } from '@prisma/client';
-import { addCalendarMonths, graceEnd, hasEnded, hasPro, lockedBikeIds, mayChange, proEnd } from './pro-entitlement';
+import {
+  LockPlan,
+  addCalendarMonths,
+  graceEnd,
+  hasEnded,
+  hasPro,
+  lockedBikeIds,
+  mayChange,
+  proEnd,
+} from './pro-entitlement';
 
 const NOW = new Date('2026-11-26T10:00:00.000Z');
 const BEFORE = new Date('2026-11-26T09:59:59.999Z');
@@ -108,27 +117,36 @@ describe('mayChange', () => {
 
 describe('lockedBikeIds', () => {
   const ended = entitlement({ state: 'cancelled', period_end: BEFORE });
+  const plan = (dates: pro_entitlements | null, bikeLimit = 1): LockPlan => ({
+    entitlement: dates,
+    bike_limit: bikeLimit,
+  });
 
   it('locks nothing for an account that never had Pro, even over the limit', () => {
-    expect(lockedBikeIds(null, [3, 5, 9], NOW)).toEqual([]);
+    expect(lockedBikeIds(plan(null), [3, 5, 9], NOW)).toEqual([]);
   });
 
   it('locks nothing while Pro runs, also in the grace', () => {
-    expect(lockedBikeIds(entitlement({ period_end: AFTER }), [3, 5], NOW)).toEqual([]);
-    expect(lockedBikeIds(entitlement({ period_end: BEFORE, grace_end: AFTER }), [3, 5], NOW)).toEqual([]);
+    expect(lockedBikeIds(plan(entitlement({ period_end: AFTER })), [3, 5], NOW)).toEqual([]);
+    expect(lockedBikeIds(plan(entitlement({ period_end: BEFORE, grace_end: AFTER })), [3, 5], NOW)).toEqual([]);
   });
 
   it('keeps the first added bike and locks the rest once Pro ended', () => {
-    expect(lockedBikeIds(ended, [9, 3, 5], NOW)).toEqual([5, 9]);
+    expect(lockedBikeIds(plan(ended), [9, 3, 5], NOW)).toEqual([5, 9]);
+  });
+
+  it('keeps as many first bikes as a limit raised by hand allows', () => {
+    expect(lockedBikeIds(plan(ended, 2), [9, 3, 5], NOW)).toEqual([9]);
+    expect(lockedBikeIds(plan(ended, 3), [9, 3, 5], NOW)).toEqual([]);
   });
 
   it('gives the place to the oldest remaining bike once the first is gone', () => {
-    expect(lockedBikeIds(ended, [9, 5], NOW)).toEqual([9]);
+    expect(lockedBikeIds(plan(ended), [9, 5], NOW)).toEqual([9]);
   });
 
   it('locks nothing with a single bike or none', () => {
-    expect(lockedBikeIds(ended, [3], NOW)).toEqual([]);
-    expect(lockedBikeIds(ended, [], NOW)).toEqual([]);
+    expect(lockedBikeIds(plan(ended), [3], NOW)).toEqual([]);
+    expect(lockedBikeIds(plan(ended), [], NOW)).toEqual([]);
   });
 });
 

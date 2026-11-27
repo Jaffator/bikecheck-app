@@ -6,7 +6,6 @@ import request from 'supertest';
 import setCookie from 'set-cookie-parser';
 import type { LanguageModelV3GenerateResult } from '@ai-sdk/provider';
 import { MockLanguageModelV3 } from 'ai/test';
-import { Prisma } from '@prisma/client';
 import { AppModule } from '../app.module';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AiChatService } from '../ai-chat/ai-chat.service';
@@ -41,16 +40,12 @@ describe('AI monthly limit (e2e)', () => {
   const used = async (): Promise<number> =>
     (await as(request(app.getHttpServer()).get('/api/billing/me')).expect(200)).body.ai_questions_used;
 
-  // Answered turns as the chat saves them, the first asked at `from`, two milliseconds apart.
-  const seedTurns = async (count: number, from: Date): Promise<void> => {
-    const turns: Prisma.chat_messagesCreateManyInput[] = Array.from({ length: count }, (_, index) => {
-      const asked = from.getTime() + index * 2;
-      return [
-        { user_id: riderId, role: 'user', content: `q${index}`, created_at: new Date(asked) },
-        { user_id: riderId, role: 'assistant', content: `a${index}`, created_at: new Date(asked + 1) },
-      ];
-    }).flat();
-    await prisma.chat_messages.createMany({ data: turns });
+  // The count as answered turns leave it, stored for the month starting at `month`.
+  const seedCount = async (count: number, month: Date): Promise<void> => {
+    await prisma.users.update({
+      where: { id: riderId },
+      data: { ai_questions_month: month, ai_questions_used: count },
+    });
   };
 
   const setPro = async (periodEnd: Date): Promise<void> => {
@@ -104,6 +99,7 @@ describe('AI monthly limit (e2e)', () => {
 
   beforeEach(async () => {
     await prisma.chat_messages.deleteMany({ where: { user_id: riderId } });
+    await seedCount(0, new Date(0));
     await prisma.pro_entitlements.deleteMany({ where: { user_id: riderId } });
     model = new MockLanguageModelV3({ doGenerate: async () => answer() });
     Reflect.set(app.get(AiChatService), 'model', model);
@@ -114,7 +110,7 @@ describe('AI monthly limit (e2e)', () => {
   });
 
   it('counts each answered question of the month', async () => {
-    await seedTurns(3, aiMonthStart(new Date()));
+    await seedCount(3, aiMonthStart(new Date()));
     expect(await used()).toBe(3);
 
     await expectAnswered();
@@ -122,7 +118,7 @@ describe('AI monthly limit (e2e)', () => {
   });
 
   it('refuses the 101st without Pro, before the model is called', async () => {
-    await seedTurns(FREE_QUESTIONS - 1, aiMonthStart(new Date()));
+    await seedCount(FREE_QUESTIONS - 1, aiMonthStart(new Date()));
     await expectAnswered();
 
     await expectRefused();
@@ -132,14 +128,14 @@ describe('AI monthly limit (e2e)', () => {
 
   it('has no monthly limit with Pro', async () => {
     await setPro(new Date(Date.now() + 10 * DAY_MS));
-    await seedTurns(FREE_QUESTIONS, aiMonthStart(new Date()));
+    await seedCount(FREE_QUESTIONS, aiMonthStart(new Date()));
 
     await expectAnswered();
     expect(await used()).toBe(FREE_QUESTIONS + 1);
   });
 
   it('counts questions asked with Pro once it ended', async () => {
-    await seedTurns(FREE_QUESTIONS, aiMonthStart(new Date()));
+    await seedCount(FREE_QUESTIONS, aiMonthStart(new Date()));
     await setPro(new Date(Date.now() - 1000));
 
     await expectRefused();
@@ -147,12 +143,19 @@ describe('AI monthly limit (e2e)', () => {
 
   it('starts over at midnight of the 1st in Prague', async () => {
     const monthStart = aiMonthStart(new Date());
-    await seedTurns(FREE_QUESTIONS, new Date(monthStart.getTime() - FREE_QUESTIONS * 2));
+    await seedCount(FREE_QUESTIONS, aiMonthStart(new Date(monthStart.getTime() - DAY_MS)));
     expect(await used()).toBe(0);
+
+    await expectAnswered();
+    expect(await used()).toBe(1);
+  });
+
+  it('keeps the count when the chat is deleted', async () => {
+    await seedCount(FREE_QUESTIONS - 1, aiMonthStart(new Date()));
     await expectAnswered();
 
-    await prisma.chat_messages.deleteMany({ where: { user_id: riderId } });
-    await seedTurns(FREE_QUESTIONS, new Date(monthStart.getTime() - FREE_QUESTIONS * 2 + 2));
-    expect(await used()).toBe(1);
+    await as(request(app.getHttpServer()).delete('/api/ai-chat/thread')).expect(200);
+    expect(await used()).toBe(FREE_QUESTIONS);
+    await expectRefused();
   });
 });

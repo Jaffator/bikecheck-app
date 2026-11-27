@@ -411,6 +411,7 @@ export class AiChatService {
       await tx.chat_messages.create({
         data: { user_id: userId, role: 'user', content: question, bike_id: bikeId },
       });
+      await this.billing.countAiQuestion(tx, userId);
 
       return await tx.chat_messages.create({
         data: {

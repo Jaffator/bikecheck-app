@@ -6,7 +6,6 @@ import request from 'supertest';
 import setCookie from 'set-cookie-parser';
 import { AppModule } from '../../app.module';
 import { PrismaService } from '../../../prisma/prisma.service';
-import { aiMonthStart } from '../ai-month';
 
 const ROUTE = '/api/billing/dev/entitlement';
 
@@ -32,9 +31,12 @@ describe('Billing dev switch (e2e)', () => {
     request(app.getHttpServer()).put(ROUTE).set('Authorization', `Bearer ${accessToken}`).send(body);
 
   const questionsThisMonth = async (): Promise<number> =>
-    await prisma.chat_messages.count({
-      where: { user_id: userId, role: 'user', created_at: { gte: aiMonthStart(new Date()) } },
-    });
+    (
+      await request(app.getHttpServer())
+        .get('/api/billing/me')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(200)
+    ).body.ai_questions_used;
 
   beforeAll(async () => {
     app = await startApp(AppModule);
@@ -84,13 +86,13 @@ describe('Billing dev switch (e2e)', () => {
     expect(response.body).toMatchObject({ plan: 'free', entitlement: null, can_redeem_key: true });
   });
 
-  it("sets the month's AI questions, each answered", async () => {
+  it("sets the month's AI questions and leaves the chat alone", async () => {
     await put({ ai_questions_used: 100 }).expect(200);
     expect(await questionsThisMonth()).toBe(100);
 
     await put({ ai_questions_used: 99 }).expect(200);
     expect(await questionsThisMonth()).toBe(99);
-    expect(await prisma.chat_messages.count({ where: { user_id: userId, role: 'assistant' } })).toBe(99);
+    expect(await prisma.chat_messages.count({ where: { user_id: userId } })).toBe(0);
 
     await put({ ai_questions_used: 0 }).expect(200);
     expect(await questionsThisMonth()).toBe(0);
