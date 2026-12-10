@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { useBikes } from "@/features/bikes/bikes.queries";
+import { useCountedBikes } from "@/features/billing/useLockedBikes";
 import { useCategoryActions, useCreateService } from "@/features/service/service.queries";
 import type { ListedBike } from "@/features/bikes/bikes.types";
 import type {
@@ -101,7 +101,7 @@ export function useAddServiceWizard(): AddServiceWizard {
   const navigate = useNavigate();
   const { t } = useTranslation();
   const [searchParams] = useSearchParams();
-  const { data: bikes, isLoading: bikesLoading } = useBikes();
+  const { data: bikes, isLoading: bikesLoading } = useCountedBikes();
   const create = useCreateService();
 
   // A bike carried in from its detail page is a bike the user has already chosen.

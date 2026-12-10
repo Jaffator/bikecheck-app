@@ -1,4 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { BillingService } from '../billing/billing.service';
+import { unlockedBilling } from '../billing/unlocked-billing.mock';
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { ComponentService } from './component.service';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -84,6 +86,10 @@ describe('ComponentService', () => {
       providers: [
         ComponentService,
         { provide: PrismaService, useValue: mockPrismaService },
+        {
+          provide: BillingService,
+          useValue: unlockedBilling(),
+        },
         { provide: ServiceTrackingService, useValue: mockServiceTracking },
       ],
     }).compile();

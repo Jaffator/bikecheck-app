@@ -1,4 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { BillingService } from '../billing/billing.service';
+import { unlockedBilling } from '../billing/unlocked-billing.mock';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { getQueueToken } from '@nestjs/bullmq';
 import { ServiceTrackingService } from './service-tracking.service';
@@ -318,6 +320,10 @@ describe('ServiceTrackingService', () => {
       providers: [
         ServiceTrackingService,
         { provide: PrismaService, useValue: mockPrismaService },
+        {
+          provide: BillingService,
+          useValue: unlockedBilling(),
+        },
         { provide: NotificationService, useValue: mockNotifications },
         { provide: getQueueToken(PLAN_REMINDER_QUEUE), useValue: mockPlanReminders },
       ],

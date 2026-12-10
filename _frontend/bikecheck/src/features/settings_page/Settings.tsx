@@ -1,11 +1,15 @@
 // Settings page: who the rider is and what the app does for them, one page deep. The header
 // avatar is the only door to it, so the account opens the page and the way out closes it.
-import { useState, type CSSProperties, type ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 import { useNavigate } from "react-router-dom";
-import { Avatar, Card, Group, SegmentedControl, Stack, Switch, Text, UnstyledButton } from "@mantine/core";
+import { Card, Group, SegmentedControl, Stack, Switch, Text, UnstyledButton } from "@mantine/core";
 import { ChevronRight, LogOut } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useMyProfile } from "@/features/profile/profile.queries";
+import { PRO_SALES } from "@/features/billing/proSales";
+import { DevProStateBlock } from "@/features/billing/ui/DevProStateBlock";
+import { ProAvatar } from "@/features/billing/ui/ProAvatar";
+import { TarifSection } from "@/features/billing/ui/TarifSection";
 import { SettingsShareRow } from "@/features/profile/ui/SettingsShareRow";
 import { VisibilityBadge } from "@/features/profile/ui/VisibilityBadge";
 import { PoweredByStrava } from "@/features/strava/ui/PoweredByStrava";
@@ -107,18 +111,7 @@ export function Settings(): ReactElement | null {
     <Stack gap={0} style={{ opacity: leaving ? 0 : 1, transition: "opacity 220ms ease-out" }}>
       {/* Not a card: this names the rider, it does not set anything. */}
       <Stack align="center" gap={6} pt="lg" pb="md" px="md">
-        <Avatar
-          src={user.avatar_url}
-          name={user.name}
-          radius="xl"
-          size={80}
-          style={
-            {
-              "--avatar-bg": "color-mix(in srgb, var(--mantine-color-primary-5) 50%, transparent)",
-              "--avatar-color": "var(--mantine-color-primary-3)",
-            } as CSSProperties
-          }
-        />
+        <ProAvatar src={user.avatar_url} name={user.name} size={80} ground="var(--mantine-color-background-9)" />
         {/* The name stands a little further off the avatar than the email stands off the name. */}
         <Text fw={700} fz={20} c="text.6" ta="center" mt={6} style={{ lineHeight: 1.25 }} lts="var(--tracking-title)">
           {user.name}
@@ -128,6 +121,10 @@ export function Settings(): ReactElement | null {
           {user.email}
         </Text>
       </Stack>
+
+      <TarifSection />
+      {/* Development builds only. */}
+      {PRO_SALES && <DevProStateBlock />}
 
       <Text className="tabular-nums" fz={11} fw={400} tt="uppercase" lts="var(--tracking-label)" c="var(--color-text-dim)" px="md">
         {t("settings.sectionAccount")}

@@ -4,6 +4,9 @@ import { Group, SimpleGrid, Skeleton, Stack, Text, UnstyledButton } from "@manti
 import { ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
+import { FreeBikeSlot } from "@/features/billing/ui/FreeBikeSlot";
+import { LockedBikesLine } from "@/features/billing/ui/LockedBikesLine";
+import { useLockedBikeIds } from "@/features/billing/useLockedBikes";
 import { useArchivedBikes, useBikes } from "@/features/bikes/bikes.queries";
 import { BikeCard } from "@/features/bikes/ui/BikeCard";
 import { BikeArchiveDrawer } from "@/features/bikes/ui/BikeArchiveDrawer";
@@ -14,6 +17,7 @@ import { EmptyGarage } from "./EmptyGarage";
 export function Bikes(): ReactElement {
   const { data: bikes, isLoading, isError } = useBikes();
   const { data: archived } = useArchivedBikes();
+  const locked = useLockedBikeIds();
   const { t } = useTranslation();
   const navigate = useNavigate();
   // The archive opens over the garage: it is the garage's own back room (ADR 0024).
@@ -61,11 +65,19 @@ export function Bikes(): ReactElement {
       pt="md"
       pb={{ base: "calc(6rem + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 10px)))", md: "md" }}
     >
+      <LockedBikesLine />
+
       {/* One to a row on a phone; two once the column is wide enough for a card each. */}
       <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
         {bikes.map((bike) => (
-          <BikeCard key={bike.id} bike={bike} onOpen={() => navigate(`/bikes/${bike.id}`)} />
+          <BikeCard
+            key={bike.id}
+            bike={bike}
+            locked={locked.includes(bike.id)}
+            onOpen={() => navigate(`/bikes/${bike.id}`)}
+          />
         ))}
+        <FreeBikeSlot />
       </SimpleGrid>
 
       {/* The way into the archive, under the bikes in use - and only while there is

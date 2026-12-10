@@ -10,7 +10,11 @@ export type NotificationType =
   | "new_follower"
   | "follow_request"
   | "follow_accepted"
-  | "strava_disconnected";
+  | "strava_disconnected"
+  | "pro_key_ending"
+  | "pro_payment_failed"
+  | "pro_bikes_locked"
+  | "pro_bikes_unlocked";
 
 // Optional data used to open notification routes.
 export interface NotificationPayload {

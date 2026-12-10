@@ -1,6 +1,7 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, setup_profiles } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { BillingService } from '../billing/billing.service';
 import { ownedBikeWhere, ownedBikesWhere } from '../bike/owned-bike.where';
 import { CreateSetupProfileDto } from './dto/create-setup-profile.dto';
 import { UpdateSetupProfileDto } from './dto/update-setup-profile.dto';
@@ -42,7 +43,10 @@ type ProfileWithBike = Prisma.setup_profilesGetPayload<{ include: typeof withBik
 // (ADR 0029). Everything here is psi; the screen converts tyres to the owner's Tyre Pressure Unit.
 @Injectable()
 export class SetupService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly billing: BillingService,
+  ) {}
 
   // The profiles of one bike, oldest first. An Archived Bike's stay readable. An empty list means
   // nothing has been written down yet - the lazy first profile is the screen's promise, not a row.
@@ -60,7 +64,7 @@ export class SetupService {
   // profile becomes the active one, so a bike with profiles always has one.
   async create(bikeId: number, userId: number, dto: CreateSetupProfileDto): Promise<Response_SetupProfileDto> {
     const bike = await this.findOwnedBike(bikeId, userId);
-    assertWritable(bike);
+    await this.requireWritable(bike, userId);
     await this.assertNameFree(bikeId, dto.name);
 
     const source = dto.copy_of === undefined ? null : await this.findSourceProfile(dto.copy_of, bikeId);
@@ -76,7 +80,7 @@ export class SetupService {
   // Makes the profile the one the bike is ridden at; the previous active one simply stops being it.
   async activate(id: number, userId: number): Promise<Response_SetupProfileDto> {
     const profile = await this.findOwnedProfile(id, userId);
-    assertWritable(profile.bikes);
+    await this.requireWritable(profile.bikes, userId);
 
     await this.setActive(profile.bike_id, id);
     return toSetupProfileDto(profile, true);
@@ -85,7 +89,7 @@ export class SetupService {
   // Rewrites the profile in place: only the fields sent are written, null clears one.
   async update(id: number, userId: number, dto: UpdateSetupProfileDto): Promise<Response_SetupProfileDto> {
     const profile = await this.findOwnedProfile(id, userId);
-    assertWritable(profile.bikes);
+    await this.requireWritable(profile.bikes, userId);
 
     if (dto.name !== undefined && dto.name !== profile.name) {
       await this.assertNameFree(profile.bike_id, dto.name);
@@ -99,12 +103,17 @@ export class SetupService {
   // active one hands over to its neighbour: the older, else the younger (ADR 0029).
   async delete(id: number, userId: number): Promise<Response_SetupProfileDto> {
     const profile = await this.findOwnedProfile(id, userId);
-    assertWritable(profile.bikes);
+    await this.requireWritable(profile.bikes, userId);
 
     const wasActive = id === profile.bikes.active_setup_profile_id;
     if (wasActive) await this.setActive(profile.bike_id, await this.findNeighbourId(profile));
 
     return toSetupProfileDto(await this.prisma.setup_profiles.delete({ where: { id } }), wasActive);
+  }
+
+  private async requireWritable(bike: BikeState, userId: number): Promise<void> {
+    assertWritable(bike);
+    await this.billing.refuseLockedBike(bike.id, userId);
   }
 
   private async setActive(bikeId: number, profileId: number | null): Promise<void> {

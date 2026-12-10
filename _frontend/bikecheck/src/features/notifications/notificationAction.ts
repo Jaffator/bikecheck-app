@@ -58,7 +58,12 @@ export function notificationAction(notification: Notification): NotificationActi
     case "new_follower":
       return { labelKey: "notifications.actionView", route };
     case "follow_accepted":
+    case "pro_bikes_locked":
+    case "pro_bikes_unlocked":
       return { labelKey: "notifications.actionOpenGarage", route };
+    case "pro_key_ending":
+    case "pro_payment_failed":
+      return { labelKey: "notifications.actionView", route };
     default:
       return null;
   }

@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { check_in_status, Prisma, type strava_pending_activities } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ownedBikeWhere } from '../bike/owned-bike.where';
+import { BillingService } from '../billing/billing.service';
 import { ServiceTrackingService, type WearPreview } from '../service-tracking/service-tracking.service';
 import {
   BRAKE_PAD_PART,
@@ -14,7 +15,7 @@ import {
 } from '../service-tracking/ride-wear';
 import type { Response_WoreOffLineDto } from '../service-tracking/dto/response-wore-off-line';
 import type { Response_BikeWoreOffDto } from '../service-tracking/dto/response-bike-wore-off';
-import { analysisOf, toCheckInPendingDto } from '../strava/pending-activity';
+import { analysisOf, toCheckInPendingDto, waitingBikeOf } from '../strava/pending-activity';
 import {
   ResponseCheckInPromptDto,
   ResponseCheckInRideDto,
@@ -64,6 +65,7 @@ export class RideService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly serviceTracking: ServiceTrackingService,
+    private readonly billing: BillingService,
   ) {}
 
   /**
@@ -85,8 +87,12 @@ export class RideService {
       orderBy: { created_at: 'desc' },
     });
     const promptedAt = user?.check_in_prompted_at ?? null;
+    // A ride on a Locked Bike's gear has no bike to pick; it waits for the unlock.
+    const lockedGear = await this.billing.lockedGear(userId);
     // A skipped ride never comes back; the Unassigned tab still holds it.
-    const waiting = waitingForBike(pendingRows, since).filter((row) => arrivedAfterPrompt(row.created_at, promptedAt));
+    const waiting = waitingForBike(pendingRows, since).filter(
+      (row) => arrivedAfterPrompt(row.created_at, promptedAt) && waitingBikeOf(row, lockedGear) === null,
+    );
 
     const recent = rows.filter((row) => row.started_at !== null && row.started_at >= since);
     const arrivals = [...recent.map((row) => arrivedAt(row, pendingRows)), ...waiting.map((row) => row.created_at)];
@@ -221,6 +227,8 @@ export class RideService {
 
     const target = await this.prisma.bikes.findFirst({ where: ownedBikeWhere(bikeId, userId), select: { id: true } });
     if (!target) throw new NotFoundException('Bike not found');
+    await this.billing.refuseLockedBike(ride.bike_id, userId);
+    await this.billing.refuseLockedBike(bikeId, userId);
 
     await this.prisma.$transaction(async (tx) => {
       await shiftWear(tx, ride.bike_id, ride, -1);

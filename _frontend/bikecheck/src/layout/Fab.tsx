@@ -3,7 +3,9 @@ import { ActionIcon, Affix, Group, Stack, Transition, UnstyledButton } from "@ma
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { GoPlus } from "react-icons/go";
+import { ProTag } from "@/features/billing/ui/ProTag";
 import { useAddBikeGate } from "@/features/billing/useAddBikeGate";
+import { useOutOfRoom } from "@/features/billing/useOutOfRoom";
 import { tapFeedback } from "@/utils/haptics";
 import { useHideOnScrollDown } from "@/hooks/useHideOnScrollDown";
 import { useOverlayBack } from "@/hooks/useOverlayBack";
@@ -54,6 +56,7 @@ export function Fab({ menuOpened, onMenuOpenedChange }: FabProps): ReactElement 
   const location = useLocation();
   const navigate = useNavigate();
   const enterAddBike = useAddBikeGate();
+  const outOfRoom = useOutOfRoom();
   // Runs before early returns to preserve hook order.
   const visible = useHideOnScrollDown();
   const [openedOn, setOpenedOn] = useState(location.pathname);
@@ -127,6 +130,7 @@ export function Fab({ menuOpened, onMenuOpenedChange }: FabProps): ReactElement 
                   <Group gap={12} wrap="nowrap" h="100%">
                     <Icon size={20} />
                     {t(labelKey)}
+                    {path === ADD_BIKE.path && outOfRoom && <ProTag />}
                   </Group>
                 </UnstyledButton>
               ))}

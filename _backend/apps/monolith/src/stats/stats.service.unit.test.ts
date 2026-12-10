@@ -1,4 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
+import { BillingService } from '../billing/billing.service';
+import { unlockedBilling } from '../billing/unlocked-billing.mock';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Prisma } from '@prisma/client';
 import { StatsService } from './stats.service';
@@ -106,6 +108,10 @@ describe('StatsService', () => {
       providers: [
         StatsService,
         { provide: PrismaService, useValue: mockPrisma },
+        {
+          provide: BillingService,
+          useValue: unlockedBilling(),
+        },
         { provide: ServiceTrackingService, useValue: mockServiceTracking },
       ],
     }).compile();

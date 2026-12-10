@@ -238,3 +238,50 @@ describe('service_planned text', () => {
     expect(text.body).toBe('Canyon Strive · Chain – Chain replacement 92 % +1 more');
   });
 });
+
+// Billing (#414): dates read in Prague, counts in the language's plural.
+describe('billing texts', () => {
+  const endsAt = '2026-12-03T10:00:00.000Z';
+
+  it('warns a Key ends, with its date', () => {
+    expect(buildNotificationText('pro_key_ending', 'cs', { endsAt }).body).toBe(
+      'Pro z klíče končí 3. 12. Pak se další kola zamknou.',
+    );
+    expect(buildNotificationText('pro_key_ending', 'en', { endsAt }).body).toBe(
+      'Pro from your key ends on 3 Dec. Then your other bikes lock.',
+    );
+  });
+
+  it('reads the date in Prague, not UTC', () => {
+    expect(buildNotificationText('pro_key_ending', 'cs', { endsAt: '2026-12-02T23:30:00.000Z' }).body).toContain(
+      '3. 12.',
+    );
+  });
+
+  it('says how long Pro runs after a failed payment', () => {
+    expect(buildNotificationText('pro_payment_failed', 'cs', { endsAt }).body).toBe(
+      'Aktualizuj kartu. Pro poběží do 3. 12.',
+    );
+  });
+
+  it('counts the locked bikes in Czech plurals', () => {
+    const body = (bikeCount: number): string => buildNotificationText('pro_bikes_locked', 'cs', { bikeCount }).body;
+    expect(body(1)).toBe('1 kolo je zamčené. Nic se nesmazalo.');
+    expect(body(3)).toBe('3 kola jsou zamčená. Nic se nesmazalo.');
+    expect(body(5)).toBe('5 kol je zamčeno. Nic se nesmazalo.');
+    expect(buildNotificationText('pro_bikes_locked', 'en', { bikeCount: 1 }).body).toBe(
+      '1 bike is locked. Nothing was deleted.',
+    );
+  });
+
+  it('counts the rides an unlock assigned, and reads without any', () => {
+    const body = (rideCount: number): string => buildNotificationText('pro_bikes_unlocked', 'cs', { rideCount }).body;
+    expect(body(0)).toBe('Kola zase jedou s tebou.');
+    expect(body(1)).toBe('Kola zase jedou s tebou. Přiřazena 1 čekající jízda.');
+    expect(body(4)).toBe('Kola zase jedou s tebou. Přiřazeny 4 čekající jízdy.');
+    expect(body(7)).toBe('Kola zase jedou s tebou. Přiřazeno 7 čekajících jízd.');
+    expect(buildNotificationText('pro_bikes_unlocked', 'en', { rideCount: 2 }).body).toBe(
+      'Your bikes are back. 2 waiting rides were assigned.',
+    );
+  });
+});

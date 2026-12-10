@@ -1,12 +1,14 @@
 // The desktop shell's navigation: what the tab bar, the FAB, the More sheet and the header's
 // bell and avatar hold on a phone, in one fixed column (ADR 0035).
 import { useState, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode } from "react";
-import { AppShell, Avatar, Box, Button, Divider, Menu, Stack, Text } from "@mantine/core";
+import { AppShell, Box, Button, Divider, Menu, Stack, Text } from "@mantine/core";
 import { Link, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Bell, MessageCircleMore, Plus, Users } from "lucide-react";
 import Logo from "@/assets/icons/bikecheck/Logo_white.svg?react";
 import { useAddBikeGate } from "@/features/billing/useAddBikeGate";
+import { useHasPro } from "@/features/billing/useHasPro";
+import { ProAvatar } from "@/features/billing/ui/ProAvatar";
 import { useCurrentUser } from "@/features/users/users.queries";
 import { useUnreadNotifications } from "@/features/notifications/notifications.queries";
 import { usePendingRides } from "@/features/strava/strava.queries";
@@ -21,11 +23,6 @@ const ICON_SIZE = 20;
 
 const SAFE_TOP = "var(--safe-area-inset-top, env(safe-area-inset-top, 0px))";
 const SAFE_BOTTOM = "var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))";
-
-const AVATAR_STYLE = {
-  "--avatar-bg": "var(--mantine-color-cards-5)",
-  "--avatar-color": "var(--mantine-color-text-6)",
-} as CSSProperties;
 
 interface SidebarRowProps {
   to: string;
@@ -76,25 +73,31 @@ function SidebarSectionLabel({ children }: { children: ReactNode }): ReactElemen
   );
 }
 
-// Avatar, name and garage line; the whole row opens the settings.
+// The row's own shade, for the avatar's plate to be cut out of.
+const ROW_GROUND = "[--row-ground:var(--color-surface-well)]";
+const ROW_GROUND_ACTIVE = "[--row-ground:color-mix(in_srgb,var(--color-primary-600)_15%,var(--color-surface-well))]";
+
+// Avatar, name and garage line (Pro line with Pro); the whole row opens the settings.
 function UserRow({ active }: { active: boolean }): ReactElement {
   const { t } = useTranslation();
   const { data: user } = useCurrentUser();
-  const tone = active ? "bg-primary-600/15" : "hover:bg-cards-600";
+  const hasPro = useHasPro();
+  const tone = active
+    ? `bg-primary-600/15 ${ROW_GROUND_ACTIVE}`
+    : `hover:bg-cards-600 ${ROW_GROUND} hover:[--row-ground:var(--color-cards-600)]`;
   return (
     <Link
       to="/settings"
       aria-current={active ? "page" : undefined}
       className={`flex items-center gap-3 rounded-lg px-2 py-2 transition-colors duration-150 ${tone}`}
     >
-      {/* name drives the initials fallback when the user has no picture */}
-      <Avatar src={user?.avatar_url} name={user?.name} radius="xl" size={34} style={AVATAR_STYLE} />
+      <ProAvatar src={user?.avatar_url} name={user?.name} size={34} ground="var(--row-ground)" />
       <Box style={{ flex: 1, minWidth: 0 }}>
         <Text fz={14} fw={600} c="text.6" lineClamp={1}>
           {user?.name ?? t("page.settings")}
         </Text>
         <Text fz={12} c="var(--color-text-dim)" lineClamp={1}>
-          {t("nav.personalGarage")}
+          {hasPro ? t("billing.proName") : t("nav.personalGarage")}
         </Text>
       </Box>
     </Link>

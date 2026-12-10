@@ -4,7 +4,7 @@ import { Box, Group, Loader, Stack, Text, UnstyledButton } from "@mantine/core";
 import { ArrowRight } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { useBikes } from "@/features/bikes/bikes.queries";
+import { useCountedBikes } from "@/features/billing/useLockedBikes";
 import type { ExportReportInput } from "@/features/report/report.types";
 import { ExportBikeButton } from "@/features/report/ui/ExportBikeButton";
 import { ExportSheet } from "@/features/report/ui/ExportSheet";
@@ -44,7 +44,7 @@ export function Service(): ReactElement {
 function ServicePhone(): ReactElement {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { data: bikes } = useBikes();
+  const { data: bikes } = useCountedBikes();
   // Null reads as every bike.
   const [bikeId, setBikeId] = useState<number | null>(null);
   // What the Export button is exporting. Null keeps the export sheet shut.

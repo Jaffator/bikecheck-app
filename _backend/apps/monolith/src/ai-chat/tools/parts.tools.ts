@@ -95,11 +95,12 @@ type PartRecord = Prisma.components_mountedGetPayload<{ select: typeof partsSele
 
 // The history axis of the catalogue: which parts a bike has carried and for how long. Ownership
 // is written here, and `userId` lives in the closure, in no schema the model can fill.
-export function partsTools(prisma: PrismaService, userId: number): PartsToolSet {
+// Locked Bikes stay out of the chat like Archived ones.
+export function partsTools(prisma: PrismaService, userId: number, lockedBikeIds: number[] = []): PartsToolSet {
   // One page, named so the empty-page fallback can ask the very same question with no
   // filters on it at all.
   const list = async (input: ListPartsInput): Promise<ToolPage<PartHistoryRow>> => {
-    const filter = partsWhere(userId, input);
+    const filter = partsWhere(ownedBikesWhere(userId, { exceptBikeIds: lockedBikeIds }), input);
     const after = pageStart(decodeCursor(input.cursor));
     const where = after === undefined ? filter : { ...filter, AND: [after] };
 
@@ -138,11 +139,14 @@ export function partsTools(prisma: PrismaService, userId: number): PartsToolSet 
 
 // Ownership plus whatever the model asked to narrow by. The relation is the first clause, so no
 // combination of filters reaches another user's bike; a deleted part is not history.
-function partsWhere(userId: number, input: Partial<ListPartsInput>): Prisma.components_mountedWhereInput {
+function partsWhere(
+  owned: Prisma.bikesWhereInput,
+  input: Partial<ListPartsInput>,
+): Prisma.components_mountedWhereInput {
   const mountedAt = dateRange(input.mounted_from, input.mounted_to);
 
   return {
-    bikes: ownedBikesWhere(userId),
+    bikes: owned,
     is_deleted: { not: true },
     ...mountedFilter(input),
     ...(input.bike_id === undefined ? {} : { bike_id: input.bike_id }),

@@ -5,6 +5,7 @@ import { Queue } from 'bullmq';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ownedBikeWhere, ownedBikesWhere } from '../bike/owned-bike.where';
 import { NotificationService } from '../notification/notification.service';
+import { BillingService } from '../billing/billing.service';
 import {
   announces,
   attentionLevel,
@@ -128,6 +129,7 @@ export class ServiceTrackingService {
     private readonly prisma: PrismaService,
     private readonly notificationService: NotificationService,
     @InjectQueue(PLAN_REMINDER_QUEUE) private readonly planReminders: Queue<PlanReminderJob>,
+    private readonly billing: BillingService,
   ) {}
 
   // Every Tracked Action on one bike, worst first - the quiet ones included, so work that
@@ -162,7 +164,7 @@ export class ServiceTrackingService {
   async getGarageReadings(userId: number): Promise<GarageReading[]> {
     // An Archived Bike stays put away, so it is never even loaded.
     const bikes = await this.prisma.bikes.findMany({
-      where: ownedBikesWhere(userId),
+      where: await this.billing.countedBikesWhere(userId),
       select: { id: true, bike_brand: true, bike_model: true, year: true },
     });
     if (bikes.length === 0) return [];
@@ -191,7 +193,10 @@ export class ServiceTrackingService {
 
     // An Archived Bike has no Tracked Actions, so its rides wore nothing off.
     const bikes = await this.prisma.bikes.findMany({
-      where: { ...ownedBikesWhere(userId), id: { in: [...new Set(dated.map((ride) => ride.bike_id))] } },
+      where: {
+        ...(await this.billing.countedBikesWhere(userId)),
+        id: { in: [...new Set(dated.map((ride) => ride.bike_id))] },
+      },
       select: { id: true },
     });
     if (bikes.length === 0) return new Map();
@@ -206,7 +211,10 @@ export class ServiceTrackingService {
   // Today's reading plus the ride, on every active bike. The garage is read once here, so previewing
   // any number of rides after it costs no query.
   async getWearPreview(userId: number): Promise<WearPreview> {
-    const bikes = await this.prisma.bikes.findMany({ where: ownedBikesWhere(userId), select: { id: true } });
+    const bikes = await this.prisma.bikes.findMany({
+      where: await this.billing.countedBikesWhere(userId),
+      select: { id: true },
+    });
     if (bikes.length === 0) return () => [];
 
     const [intervals, parts] = await this.loadTracking({ in: bikes.map((bike) => bike.id) });
@@ -328,9 +336,9 @@ export class ServiceTrackingService {
   // announces. A move down - which is what a Service, a Replacement or a lengthened
   // interval produces - is silent, and by lowering the band it re-arms the next crossing.
   async evaluateBike(bikeId: number, userId: number): Promise<void> {
-    // An Archived Bike stays put away: it produces no readings, so it announces nothing.
+    // An Archived or Locked Bike stays put away: it produces no readings, so it announces nothing.
     const bike = await this.prisma.bikes.findFirst({
-      where: ownedBikeWhere(bikeId, userId),
+      where: { ...(await this.billing.countedBikesWhere(userId)), id: bikeId },
       select: { id: true, bike_brand: true, bike_model: true, year: true },
     });
     if (!bike) return;
@@ -411,6 +419,7 @@ export class ServiceTrackingService {
     if (!bike) {
       throw new NotFoundException(`Tracked Action on component ${componentMountedId} not found`);
     }
+    await this.billing.refuseLockedBike(bike.id, userId);
 
     const [intervals, parts] = await this.loadTracking(bike.id);
     const part = parts.find((row) => row.id === componentMountedId);

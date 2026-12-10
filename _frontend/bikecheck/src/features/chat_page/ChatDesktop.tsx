@@ -4,6 +4,7 @@ import { useEffect, useRef, type ReactElement } from "react";
 import { Box, Grid, Text } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 import { ChatActionsMenu } from "@/features/chat/ui/ChatActionsMenu";
+import { AiLimitCard } from "@/features/chat/ui/AiLimitCard";
 import { ChatComposerInline } from "@/features/chat/ui/ChatComposer";
 import { ChatSuggestions } from "@/features/chat/ui/ChatSuggestions";
 import { ChatBikeChips, ChatBody } from "./ChatBody";
@@ -44,15 +45,19 @@ export function ChatDesktop(): ReactElement {
               </Box>
             </Box>
             <Box pt="sm" pb="md">
-              <ChatComposerInline
-                value={page.draft}
-                onChange={page.setDraft}
-                onSend={page.send}
-                running={pending !== null}
-                failed={page.failed}
-                actions={<ChatActionsMenu canClear={page.storedCount > 0} disabled={pending !== null} />}
-                chips={page.garage.length === 0 ? undefined : <ChatBikeChips page={page} />}
-              />
+              {page.atLimit !== null ? (
+                <AiLimitCard limit={page.atLimit.ai_questions_limit} canRedeemKey={page.atLimit.can_redeem_key} />
+              ) : (
+                <ChatComposerInline
+                  value={page.draft}
+                  onChange={page.setDraft}
+                  onSend={page.send}
+                  running={pending !== null}
+                  failed={page.failed}
+                  actions={<ChatActionsMenu canClear={page.storedCount > 0} disabled={pending !== null} />}
+                  chips={page.garage.length === 0 ? undefined : <ChatBikeChips page={page} />}
+                />
+              )}
               <Text fz={11} c="text.8" px="sm" pt={8}>
                 {t("chat.disclaimer")}
               </Text>

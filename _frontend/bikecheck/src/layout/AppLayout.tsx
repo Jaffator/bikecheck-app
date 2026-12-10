@@ -1,5 +1,5 @@
-import { useState, type CSSProperties, type ReactElement } from "react";
-import { ActionIcon, AppShell, Avatar, Box, Group, Stack, Text, UnstyledButton } from "@mantine/core";
+import { useState, type ReactElement } from "react";
+import { ActionIcon, AppShell, Box, Group, Stack, Text, UnstyledButton } from "@mantine/core";
 import { useElementSize } from "@mantine/hooks";
 import { Link, useLocation, useNavigate, useOutlet } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -13,6 +13,8 @@ import { useResumeRefresh } from "@/hooks/useResumeRefresh";
 import { OfflineModal } from "@/components/OfflineModal";
 import { useOfflineWhenCallApiStore, useHeaderStore, useOverlayStore } from "@/store/store";
 import { useCurrentUser } from "@/features/users/users.queries";
+import { useHasPro } from "@/features/billing/useHasPro";
+import { ProAvatar } from "@/features/billing/ui/ProAvatar";
 import { useUnreadNotifications } from "@/features/notifications/notifications.queries";
 import { useMyProfile } from "@/features/profile/profile.queries";
 import { NewRideQueue } from "@/features/rides/ui/NewRideQueue";
@@ -24,6 +26,7 @@ import { HeaderCountBadge } from "./HeaderCountBadge";
 import { TRANSPARENT_HEADER_CONTROL } from "./headerControl";
 import { BAR_WIDTH, CONTENT_MAX_WIDTH, SIDEBAR_WIDTH, WIDE_CONTENT_MAX_WIDTH, isWideRoute } from "./contentWidth";
 import { useIsDesktop } from "./breakpoints";
+import { PRO_MANAGE_PATH } from "@/features/billing/proManage";
 import { NAV_ITEMS, TAB_STROKE, TAB_STROKE_ACTIVE, isActivePath } from "./navItems";
 
 // The mark Home wears instead of a title. Its width follows from the artwork's ratio, and it
@@ -54,6 +57,7 @@ const PAGE_TITLE_KEYS: Record<string, string> = {
   "/follows": "page.follows",
   "/rides": "page.rides",
   "/chat": "page.chat",
+  [PRO_MANAGE_PATH]: "billing.proName",
   "/settings": "page.settings",
   "/notifications": "page.notifications",
 };
@@ -137,6 +141,7 @@ export function AppLayout(): ReactElement {
   const outlet = useOutlet();
   // Reads the current user cached by the authentication gate.
   const { data: user } = useCurrentUser();
+  const hasPro = useHasPro();
   // Loads unread notifications for the persistent bell badge.
   const { data: unreadNotifications } = useUnreadNotifications();
   const unreadCount = unreadNotifications?.length ?? 0;
@@ -355,20 +360,11 @@ export function AppLayout(): ReactElement {
                         <Bell size={25} color="var(--mantine-color-cards-1)" />
                         <HeaderCountBadge count={unreadCount} />
                       </ActionIcon>
-                      <UnstyledButton onClick={() => navigate("/settings")} aria-label={t("page.settings")}>
-                        {/* name drives the initials fallback when the user has no picture */}
-                        <Avatar
-                          src={user?.avatar_url}
-                          name={user?.name}
-                          radius="xl"
-                          size={32}
-                          style={
-                            {
-                              "--avatar-bg": "var(--mantine-color-cards-5)",
-                              "--avatar-color": "var(--mantine-color-text-6)",
-                            } as CSSProperties
-                          }
-                        />
+                      <UnstyledButton
+                        onClick={() => navigate("/settings")}
+                        aria-label={hasPro ? t("billing.settingsWithPro") : t("page.settings")}
+                      >
+                        <ProAvatar src={user?.avatar_url} name={user?.name} size={32} ground="var(--mantine-color-background-9)" />
                       </UnstyledButton>
                     </>
                   )}

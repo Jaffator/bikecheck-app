@@ -38,9 +38,11 @@ const BLEED = "calc(var(--mantine-spacing-md) * -1)";
 
 interface TrackedActionsSectionProps {
   bikeId: number;
+  // A Locked Bike's readings show, but open no settings.
+  readOnly?: boolean;
 }
 
-export function TrackedActionsSection({ bikeId }: TrackedActionsSectionProps): ReactElement | null {
+export function TrackedActionsSection({ bikeId, readOnly = false }: TrackedActionsSectionProps): ReactElement | null {
   const { t } = useTranslation();
   const { data: actions, isLoading, isError } = useBikeTrackedActions(bikeId);
 
@@ -74,7 +76,7 @@ export function TrackedActionsSection({ bikeId }: TrackedActionsSectionProps): R
   // however the last one was left — the route keeps this component mounted across bikes.
   return (
     <SectionShell>
-      <TrackedActionsList key={bikeId} actions={actions} />
+      <TrackedActionsList key={bikeId} actions={actions} readOnly={readOnly} />
     </SectionShell>
   );
 }
@@ -90,7 +92,7 @@ function visibleCount(actions: TrackedAction[]): number {
 const ASKING_LEVELS = new Set<AttentionLevel>(["warning", "critical", "overdue"]);
 
 // The list, and how much of it the owner has asked to see.
-function TrackedActionsList({ actions }: { actions: TrackedAction[] }): ReactElement {
+function TrackedActionsList({ actions, readOnly }: { actions: TrackedAction[]; readOnly: boolean }): ReactElement {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [restHeight, setRestHeight] = useState(0);
@@ -108,9 +110,13 @@ function TrackedActionsList({ actions }: { actions: TrackedAction[] }): ReactEle
       key={trackedActionKey(action)}
       action={action}
       prefix={null}
-      onOpen={() => {
-        setOpened(action);
-      }}
+      onOpen={
+        readOnly
+          ? null
+          : () => {
+              setOpened(action);
+            }
+      }
     />
   );
 

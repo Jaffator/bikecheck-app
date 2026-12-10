@@ -511,8 +511,39 @@ model bike_keys {
   // Unique by lower(btrim(code)), an index Prisma cannot declare.
   code         String   @db.VarChar
   max_accounts Int
+  // How long the Pro it gives runs, in calendar months from redemption; null has no end (ADR 0049).
+  pro_months   Int?     @default(3)
   created_at   DateTime @default(now()) @db.Timestamptz(6)
   users        users[]
+}
+
+enum pro_source {
+  key
+  stripe
+  google_play
+}
+
+enum pro_state {
+  renewing
+  cancelled
+  payment_failed
+  key
+}
+
+// The account's one Pro Entitlement, written by whoever gave it. Has Pro and Ended come from its dates.
+model pro_entitlements {
+  user_id        Int        @id
+  source         pro_source
+  state          pro_state
+  started_at     DateTime   @db.Timestamptz(6)
+  // Null has no end.
+  period_end     DateTime?  @db.Timestamptz(6)
+  // Pro runs until then after a failed payment; a Key has none.
+  grace_end      DateTime?  @db.Timestamptz(6)
+  // The store's own id of the subscription.
+  external_id    String?    @db.VarChar
+  withdraw_until DateTime?  @db.Timestamptz(6)
+  users          users      @relation(fields: [user_id], references: [id], onDelete: Cascade)
 }
 
 // The account. Deleted hard, never archived (ADR 0028): everything below cascades from
@@ -555,8 +586,9 @@ model users {
   bike_limit            Int                    @default(1)
   // The Key the account used, at most one; its uses are counted from this.
   bike_key_id           Int?
-  // When Pro started, null without it. Kept apart from the Key, which may be deleted (ADR 0048).
-  pro_since             DateTime?              @db.Timestamptz(6)
+  // The month's answered AI questions, apart from the chat, so deleting the thread keeps the count.
+  ai_questions_month    DateTime?              @db.Timestamptz(6)
+  ai_questions_used     Int                    @default(0)
   accounts              accounts[]
   bike_key              bike_keys?             @relation(fields: [bike_key_id], references: [id])
   bikes                 bikes[]
@@ -568,6 +600,7 @@ model users {
   notifications         notifications[]
   organization_members  organization_members[]
   public_profile        public_profiles?
+  pro_entitlement       pro_entitlements?
   following             follows[]              @relation("follower")
   followers             follows[]              @relation("followed")
   refresh_tokens        refresh_tokens[]

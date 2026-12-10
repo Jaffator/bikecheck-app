@@ -12,7 +12,9 @@ interface PurchaseStepsProps {
   headingRef: RefObject<HTMLHeadingElement | null>;
   step: ProStep;
   purchase: ProPurchase;
+  overWizard: boolean;
   onBack: () => void;
+  onGoOn: () => void;
   onClose: () => void;
 }
 
@@ -20,7 +22,9 @@ export function PurchaseSteps({
   headingRef,
   step,
   purchase,
+  overWizard,
   onBack,
+  onGoOn,
   onClose,
 }: PurchaseStepsProps): ReactElement {
   return (
@@ -36,7 +40,12 @@ export function PurchaseSteps({
         <PaymentFailedStep headingRef={headingRef} onTryAgain={purchase.showSummary} onClose={onClose} />
       )}
       {step === "paid" && purchase.paidAt !== null && (
-        <PaidStep headingRef={headingRef} paidAt={purchase.paidAt} onClose={onClose} />
+        <PaidStep
+          headingRef={headingRef}
+          paidAt={purchase.paidAt}
+          overWizard={overWizard}
+          onGoOn={onGoOn}
+        />
       )}
     </>
   );

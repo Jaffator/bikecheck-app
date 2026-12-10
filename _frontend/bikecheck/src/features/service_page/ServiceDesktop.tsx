@@ -4,7 +4,7 @@ import { Box, Button, Group, Loader, Stack, Tooltip } from "@mantine/core";
 import { Download, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-import { useBikes } from "@/features/bikes/bikes.queries";
+import { useCountedBikes } from "@/features/billing/useLockedBikes";
 import { bikeTitle } from "@/features/bikes/bikeTitle";
 import { BikeFilterChip } from "@/features/bikes/ui/BikeFilterChip";
 import type { ExportReportInput } from "@/features/report/report.types";
@@ -29,7 +29,7 @@ export function ServiceDesktop(): ReactElement {
   const navigate = useNavigate();
   const setActionSlot = useHeaderStore((state) => state.setActionSlot);
   const params = useServicePageParams();
-  const { data: bikes } = useBikes();
+  const { data: bikes } = useCountedBikes();
   const { data: due } = useGarageTrackedActions(DUE_FROM);
   // What the Export button is exporting. Null keeps the export sheet shut.
   const [exporting, setExporting] = useState<ExportReportInput | null>(null);

@@ -1,4 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { BillingService } from '../billing/billing.service';
+import { unlockedBilling } from '../billing/unlocked-billing.mock';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { SetupService } from './setup.service';
@@ -132,7 +134,14 @@ describe('SetupService', () => {
     jest.clearAllMocks();
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [SetupService, { provide: PrismaService, useValue: mockPrisma }],
+      providers: [
+        SetupService,
+        { provide: PrismaService, useValue: mockPrisma },
+        {
+          provide: BillingService,
+          useValue: unlockedBilling(),
+        },
+      ],
     }).compile();
 
     service = module.get<SetupService>(SetupService);

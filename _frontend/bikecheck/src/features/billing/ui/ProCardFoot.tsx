@@ -10,11 +10,16 @@ interface ProCardFootProps {
   step: ProStep;
   // Null without Pro.
   activeSince: string | null;
+  // Set only for Pro from a Key that ends.
+  activeUntil: string | null;
 }
 
-export function ProCardFoot({ step, activeSince }: ProCardFootProps): ReactElement {
+export function ProCardFoot({ step, activeSince, activeUntil }: ProCardFootProps): ReactElement {
   const { t } = useTranslation();
 
+  if (activeUntil !== null) {
+    return <FootFact label={t("billing.activeUntil")} labelColor="var(--color-text-dim)" value={proDate(activeUntil)} />;
+  }
   if (activeSince !== null) {
     return <FootFact label={t("billing.activeSince")} labelColor="var(--color-text-dim)" value={proDate(activeSince)} />;
   }
@@ -30,19 +35,22 @@ export function ProCardFoot({ step, activeSince }: ProCardFootProps): ReactEleme
 }
 
 interface FootFactProps {
-  label: string;
+  // Left out, the value stands alone.
+  label?: string;
   // Left out, the card's own colour.
   labelColor?: string;
   value: string;
 }
 
-function FootFact({ label, labelColor, value }: FootFactProps): ReactElement {
+export function FootFact({ label, labelColor, value }: FootFactProps): ReactElement {
   return (
     <>
-      <Text className="tabular-nums" fz={12} lh="16px" c={labelColor}>
-        {label}
-      </Text>
-      <Text className="tabular-nums" mt={2} fz={18} lh="24px" fw={600}>
+      {label !== undefined && (
+        <Text className="tabular-nums" fz={12} lh="16px" c={labelColor}>
+          {label}
+        </Text>
+      )}
+      <Text className="tabular-nums" mt={label === undefined ? 0 : 2} fz={18} lh="24px" fw={600}>
         {value}
       </Text>
     </>

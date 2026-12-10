@@ -5,7 +5,7 @@ import { ListFilter } from "lucide-react";
 import { Navigate, useParams, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useInfiniteScrollSentinel } from "@/hooks/useInfiniteScrollSentinel";
-import { useBikes } from "@/features/bikes/bikes.queries";
+import { useCountedBikes } from "@/features/billing/useLockedBikes";
 import { bikeTitle } from "@/features/bikes/bikeTitle";
 import { useHeaderStore } from "@/store/store";
 import { HistoryTotalsCard } from "@/features/service/ui/HistoryTotalsCard";
@@ -60,7 +60,7 @@ function ServiceHistoryPhone(): ReactElement {
   const { t, i18n } = useTranslation();
   const { id: routeBikeId } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { data: bikes } = useBikes();
+  const { data: bikes } = useCountedBikes();
   const setActionSlot = useHeaderStore((state) => state.setActionSlot);
   const [filterOpened, setFilterOpened] = useState(false);
   // What the Export button is exporting. Null keeps the export sheet shut.

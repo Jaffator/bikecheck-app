@@ -51,7 +51,10 @@ export class AiChatController {
     status: 200,
     description: 'NDJSON stream, one JSON per line: {"type":"step"|"ping"|"done"|"error", ...}',
   })
+  @ApiResponse({ status: 403, description: "AI_MONTHLY_LIMIT: the month's Free questions are used up" })
   async ask(@CurrentUser('userId') userId: string, @Body() dto: AskChatDto, @Res() res: Response): Promise<void> {
+    await this.aiChatService.refuseOverMonthlyLimit(Number(userId));
+
     res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
     // No buffering anywhere on the way: a progress line that arrives at the end is not progress.
     res.setHeader('Cache-Control', 'no-cache, no-transform');

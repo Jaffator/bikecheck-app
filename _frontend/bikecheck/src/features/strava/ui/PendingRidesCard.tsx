@@ -18,13 +18,21 @@ import { formatDuration } from "@/features/rides/rideDuration";
 import { useReleasedRideLink } from "@/features/rides/useReleasedRideLink";
 import { PrivateMark } from "@/features/rides/ui/PrivateMark";
 import { RideDetailSheet } from "@/features/rides/ui/RideDetailSheet";
+import { WaitingForUnlockNote } from "@/features/billing/ui/WaitingForUnlockNote";
+import { DismissPendingRideModal } from "./DismissPendingRideModal";
 
 // How far a point may stray before the thumbnail drops it, in viewBox units. Matches the
 // completed list: the same route drawn at the same fifty pixels.
 const CARD_SIMPLIFY = 1;
 
 // Renders a pending ride with recognizable route and metrics.
-function PendingRideRow({ ride, onOpen }: { ride: PendingRide; onOpen: () => void }): ReactElement {
+interface PendingRideRowProps {
+  ride: PendingRide;
+  onOpen: () => void;
+  onDismiss: () => void;
+}
+
+function PendingRideRow({ ride, onOpen, onDismiss }: PendingRideRowProps): ReactElement {
   const { t } = useTranslation();
 
   return (
@@ -40,6 +48,11 @@ function PendingRideRow({ ride, onOpen }: { ride: PendingRide; onOpen: () => voi
         </>
       }
       subtitle={dayjs(ride.started_at).format("D. M. YYYY H:mm")}
+      meta={
+        ride.waiting_for_bike_id !== null && (
+          <WaitingForUnlockNote bikeId={ride.waiting_for_bike_id} onDismiss={onDismiss} />
+        )
+      }
       metrics={
         <>
           <HistoryMetric icon={Route}>{t("pendingRides.distance", { count: ride.distance_km })}</HistoryMetric>
@@ -64,6 +77,7 @@ export function PendingRides({ openActivityId, onOpenedActivityHandled, onRefres
   const { t } = useTranslation();
   const { data, isLoading, isError, refetch } = usePendingRides();
   const [openedRide, setOpenedRide] = useState<PendingRide | null>(null);
+  const [dismissing, setDismissing] = useState<PendingRide | null>(null);
   const linkedId = useReleasedRideLink(openActivityId);
   const pull = usePullToRefresh(onRefresh ?? refetch);
 
@@ -119,8 +133,10 @@ export function PendingRides({ openActivityId, onOpenedActivityHandled, onRefres
             <PendingRideRow
               key={ride.activity_id}
               ride={ride}
+              onDismiss={() => setDismissing(ride)}
               onOpen={() => {
-                setOpenedRide(ride);
+                // A waiting ride has no bike to pick, so the drawer that assigns stays shut.
+                if (ride.waiting_for_bike_id === null) setOpenedRide(ride);
               }}
             />
           ))}
@@ -128,6 +144,7 @@ export function PendingRides({ openActivityId, onOpenedActivityHandled, onRefres
       </PullFrame>
 
       <RideDetailSheet item={pendingItemOf(shownRide)} onClose={closeSheet} />
+      <DismissPendingRideModal ride={dismissing} onClose={() => setDismissing(null)} />
     </>
   );
 }

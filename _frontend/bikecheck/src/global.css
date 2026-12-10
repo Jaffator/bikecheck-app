@@ -159,6 +159,21 @@
   --card-glow: none;
 }
 
+:root {
+  /* Pro's graphite: the Pro card and the avatar's plate. */
+  --pro-metal: linear-gradient(
+    112deg,
+    #1b1916 0%,
+    #11100e 18%,
+    #26241f 34%,
+    #302d28 40%,
+    #211f1b 47%,
+    #0d0c0b 62%,
+    #171513 78%,
+    #0a0a09 100%
+  );
+}
+
 /* A page's side gutter, shared with the header so its title stays on the cards' edge. */
 :root {
   --page-inset: 12px;

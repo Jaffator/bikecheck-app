@@ -18,6 +18,8 @@ import { Rides } from "@/features/rides_page/Rides";
 import { Chat } from "@/features/chat_page/Chat";
 import { Login } from "@/features/login_page/Login";
 import { Settings } from "@/features/settings_page/Settings";
+import { ProManagePage } from "@/features/settings_page/ProManagePage";
+import { PRO_MANAGE_PATH } from "@/features/billing/proManage";
 import { Notifications } from "@/features/notification_page/Notifications";
 import { StravaConnected } from "@/features/strava_connected_page/StravaConnected";
 import { InAppNotification } from "@/components/InAppNotification";
@@ -176,6 +178,7 @@ function ProtectedApp(): ReactElement {
           {/* The account moved into Settings; old links still land on it. */}
           <Route path="/profile" element={<Navigate to="/settings" replace />} />
           <Route path="/settings" element={<Settings />} />
+          <Route path={PRO_MANAGE_PATH} element={<ProManagePage />} />
           <Route path="/notifications" element={<Notifications />} />
           {/* Somebody's garage, and my own the way others see it. */}
           <Route path="/users/:handle" element={<UserProfile />} />

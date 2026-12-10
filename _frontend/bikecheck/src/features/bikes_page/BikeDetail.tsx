@@ -30,6 +30,8 @@ import { ExportSheet } from "@/features/report/ui/ExportSheet";
 import type { ExportReportInput } from "@/features/report/report.types";
 import { useHeaderStore } from "@/store/store";
 import { BikeActionsMenu } from "@/features/bikes/ui/BikeActionsMenu";
+import { LockedBikeNote } from "@/features/billing/ui/LockedBikeNote";
+import { useIsBikeLocked } from "@/features/billing/useLockedBikes";
 import { TRANSPARENT_HEADER_CONTROL } from "@/layout/headerControl";
 import { useIsDesktop } from "@/layout/breakpoints";
 import { BikeDetailBreadcrumbs, BikeDetailDesktop, BikeDetailHeaderActions } from "./BikeDetailDesktop";
@@ -68,6 +70,9 @@ export function BikeDetail(): ReactElement {
 
   // An Archived Bike is a frozen record: readable, exportable, and written to by nothing.
   const archived = bike?.is_deleted === true;
+  // A Locked Bike reads like an Archived one but can still be put away.
+  const locked = useIsBikeLocked(bike?.id);
+  const readOnly = archived || locked;
 
   // What archiving costs, read before it is agreed to rather than discovered afterwards.
   // All three come from what the bike's own screens already serve.
@@ -108,19 +113,23 @@ export function BikeDetail(): ReactElement {
     // offered from the archive, and everything else is a write.
     const menu = archived ? null : (
       <BikeActionsMenu
-        onEdit={isDesktop ? undefined : () => navigate(`/bikes/${String(bike.id)}/edit`)}
-        onUnpair={bike.strava_gear_id === null ? undefined : () => setConfirmingUnpair(true)}
+        onEdit={isDesktop || locked ? undefined : () => navigate(`/bikes/${String(bike.id)}/edit`)}
+        onUnpair={bike.strava_gear_id === null || locked ? undefined : () => setConfirmingUnpair(true)}
         onManageParts={hasCustomTypes ? () => setManagingParts(true) : undefined}
         onArchive={() => setConfirmingArchive(true)}
         targetStyle={isDesktop ? undefined : TRANSPARENT_HEADER_CONTROL}
       />
     );
     setActionSlot(
-      isDesktop ? <BikeDetailHeaderActions bikeId={bike.id} archived={archived} menu={menu} /> : menu,
+      isDesktop ? (
+        <BikeDetailHeaderActions bikeId={bike.id} archived={archived} locked={locked} menu={menu} />
+      ) : (
+        menu
+      ),
     );
 
     return () => setActionSlot(null);
-  }, [setActionSlot, navigate, bike, archived, hasCustomTypes, isDesktop]);
+  }, [setActionSlot, navigate, bike, archived, locked, hasCustomTypes, isDesktop]);
 
   // Show loading state for deep links without cached garage data.
   if (isLoading) {
@@ -149,11 +158,12 @@ export function BikeDetail(): ReactElement {
       <BikeHeroCard
         bike={bike}
         trackedActions={trackedActions ?? []}
-        archived={archived}
+        archived={readOnly}
         onOpenSpecs={() => setShowingSpecs(true)}
         onPairGear={() => setPairingGear(true)}
         onOpenSharing={() => setSharing(true)}
       />
+      {locked && <LockedBikeNote />}
       {/* Says plainly what this page now is, so nobody looks for the actions that are gone. */}
       {archived && (
         <Paper
@@ -181,7 +191,7 @@ export function BikeDetail(): ReactElement {
 
       <BikeActionTiles
         onExport={() => setExporting({ kind: "BIKE", bike_id: bike.id })}
-        onAddService={archived ? undefined : () => navigate(`/service/new?bike=${String(bike.id)}`)}
+        onAddService={readOnly ? undefined : () => navigate(`/service/new?bike=${String(bike.id)}`)}
         onOpenHistory={() => navigate(`/bikes/${String(bike.id)}/history`)}
         onOpenSetup={() => navigate(`/bikes/${String(bike.id)}/setup`)}
         onOpenLinks={() => navigate(`/reports?bike=${String(bike.id)}`)}
@@ -190,11 +200,11 @@ export function BikeDetail(): ReactElement {
 
       {/* What the bike still owes, above what it is made of: the readings are what the
           owner came to check, the build is read less often. */}
-      <TrackedActionsSection bikeId={bike.id} />
+      <TrackedActionsSection bikeId={bike.id} readOnly={locked} />
 
       {/* What the machine is made of, under what can be done with it: the tiles are the
           daily act, the build is read less often. */}
-      <BikeComponentsSection bikeId={bike.id} ebike={bike.ebike} readOnly={archived} />
+      <BikeComponentsSection bikeId={bike.id} ebike={bike.ebike} readOnly={readOnly} />
     </>
   );
 
@@ -212,6 +222,7 @@ export function BikeDetail(): ReactElement {
           bike={bike}
           trackedActions={trackedActions ?? []}
           archived={archived}
+          locked={locked}
           openLinks={openLinks}
           onOpenSpecs={() => setShowingSpecs(true)}
           onExport={() => setExporting({ kind: "BIKE", bike_id: bike.id })}

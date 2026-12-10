@@ -139,11 +139,12 @@ type LinkRecord = ActionRecord['action_done_component_map'][number];
 
 // The maintenance axis of the catalogue: what was done, when and for how much. Ownership is
 // written here, and `userId` lives in the closure, in no schema the model can fill.
-export function servicesTools(prisma: PrismaService, userId: number): ServicesToolSet {
+// Locked Bikes stay out of the chat like Archived ones.
+export function servicesTools(prisma: PrismaService, userId: number, lockedBikeIds: number[] = []): ServicesToolSet {
   // One page, named so the empty-page fallback can ask the very same question with no
   // filters on it at all.
   const list = async (input: ListServicesInput): Promise<ToolPage<ServiceRow>> => {
-    const filter = servicesWhere(userId, input);
+    const filter = servicesWhere(ownedBikesWhere(userId, { exceptBikeIds: lockedBikeIds }), input);
     const after = pageStart(decodeCursor(input.cursor));
     const where = after === undefined ? filter : { ...filter, AND: [after] };
 
@@ -177,12 +178,15 @@ export function servicesTools(prisma: PrismaService, userId: number): ServicesTo
 
 // Ownership plus whatever the model asked to narrow by. `events_bikes` has no owner column, so
 // the bike carries it; a deleted Service is no longer part of the record.
-function servicesWhere(userId: number, input: Partial<ListServicesInput>): Prisma.events_bikesWhereInput {
+function servicesWhere(
+  owned: Prisma.bikesWhereInput,
+  input: Partial<ListServicesInput>,
+): Prisma.events_bikesWhereInput {
   const done = actionWhere(input);
   const on = dateRange(input.from, input.to);
 
   return {
-    bikes: ownedBikesWhere(userId),
+    bikes: owned,
     is_deleted: { not: true },
     ...(input.bike_id === undefined ? {} : { bike_id: input.bike_id }),
     ...(on === undefined ? {} : { service_date: on }),

@@ -1,7 +1,10 @@
 // What the phone and the desktop chat share: the thread, the draft and the bike it is about.
 import { useCallback, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { useBikes } from "@/features/bikes/bikes.queries";
+import { useBillingMe } from "@/features/billing/billing.queries";
+import type { BillingMe } from "@/features/billing/billing.types";
+import { useCountedBikes } from "@/features/billing/useLockedBikes";
+import { isAtAiLimit } from "@/features/chat/aiLimit";
 import type { Bike } from "@/features/bikes/bikes.types";
 import { useChatThread } from "@/features/chat/chat.queries";
 import type { ChatMessage } from "@/features/chat/chat.types";
@@ -22,6 +25,8 @@ export interface ChatPage {
   // What is actually stored, which is the only thing deleting the thread can reach.
   storedCount: number;
   turnCount: number;
+  // The plan once the month's Free questions are used up: the limit card replaces the composer.
+  atLimit: BillingMe | null;
 }
 
 // A bike id the user cannot have typed by hand reads as no selection, the same as in the
@@ -34,8 +39,9 @@ function parseBikeId(raw: string | null): number | null {
 
 export function useChatPage(): ChatPage {
   const [searchParams, setSearchParams] = useSearchParams();
-  const { data: bikes } = useBikes();
+  const { data: bikes } = useCountedBikes();
   const { data: messages, isLoading, isError } = useChatThread();
+  const { data: billing } = useBillingMe();
   const [draft, setDraft] = useState("");
   // A turn that produced nothing puts its question back where it was typed.
   const restoreQuestion = useCallback((question: string): void => setDraft(question), []);
@@ -89,5 +95,6 @@ export function useChatPage(): ChatPage {
     send,
     storedCount,
     turnCount,
+    atLimit: billing !== undefined && isAtAiLimit(billing) ? billing : null,
   };
 }

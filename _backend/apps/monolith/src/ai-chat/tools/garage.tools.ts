@@ -75,14 +75,15 @@ type GaragePart = GarageBike['components_mounted'][number];
 
 // The entry point of the catalogue: the model calls this first and takes its ids from it.
 // Ownership is written here and `userId` lives in the closure, in no schema the model can fill.
-export function garageTools(prisma: PrismaService, userId: number): GarageToolSet {
+// Locked Bikes stay out of the chat like Archived ones.
+export function garageTools(prisma: PrismaService, userId: number, lockedBikeIds: number[] = []): GarageToolSet {
   return {
     get_garage: {
       description: GET_GARAGE_DESCRIPTION,
       inputSchema: getGarageInput,
       execute: async (): Promise<ToolPage<GarageBikeRow>> => {
         const bikes = await prisma.bikes.findMany({
-          where: ownedBikesWhere(userId),
+          where: ownedBikesWhere(userId, { exceptBikeIds: lockedBikeIds }),
           orderBy: { id: 'asc' },
           select: garageSelect,
         });

@@ -1,6 +1,7 @@
 // One opening of the Pro sheet: the card on one side, the step it stands at on the other.
 import type { FormEvent, ReactElement } from "react";
-import { useBikeLimit } from "../billing.queries";
+import { hasPro, keyProEnd } from "../bikeLimit";
+import { useBillingMe } from "../billing.queries";
 import { PRO_SALES } from "../proSales";
 import { useProSheet } from "../useProSheet";
 import { useStepFocus } from "../useStepFocus";
@@ -22,8 +23,10 @@ interface ProSheetBodyProps {
 }
 
 export function ProSheetBody({ overWizard, isTyping, onGoOn, onClose }: ProSheetBodyProps): ReactElement {
-  const { data: limit } = useBikeLimit();
+  const { data: me } = useBillingMe();
   const pro = useProSheet();
+  const hasRunningPro = me !== undefined && hasPro(me);
+  const activeSince = hasRunningPro ? (me.entitlement?.started_at ?? null) : pro.purchase.paidAt;
   const { field, heading } = useStepFocus(pro.step, pro.showsBack);
 
   function onSubmit(event: FormEvent): void {
@@ -37,7 +40,13 @@ export function ProSheetBody({ overWizard, isTyping, onGoOn, onClose }: ProSheet
         <ProCard
           step={pro.step}
           turned={pro.showsBack}
-          foot={<ProCardFoot step={pro.step} activeSince={limit?.pro_since ?? pro.purchase.paidAt} />}
+          foot={
+            <ProCardFoot
+              step={pro.step}
+              activeSince={activeSince}
+              activeUntil={me === undefined ? null : keyProEnd(me)}
+            />
+          }
           back={
             <KeyField
               fieldRef={field}
@@ -51,7 +60,7 @@ export function ProSheetBody({ overWizard, isTyping, onGoOn, onClose }: ProSheet
       </div>
       <div className="pro-sheet__side">
         {pro.step === "offer" && (
-          <OfferStep headingRef={heading} limit={limit} onHaveKey={pro.showKey} onBuy={pro.purchase.showSummary} />
+          <OfferStep headingRef={heading} me={me} onHaveKey={pro.showKey} onBuy={pro.purchase.showSummary} />
         )}
         {pro.showsBack && (
           <KeyStep headingRef={heading} isChecking={pro.isChecking} canSubmit={pro.canSubmit} onBack={pro.showOffer} />
@@ -62,7 +71,9 @@ export function ProSheetBody({ overWizard, isTyping, onGoOn, onClose }: ProSheet
             headingRef={heading}
             step={pro.step}
             purchase={pro.purchase}
+            overWizard={overWizard}
             onBack={pro.showOffer}
+            onGoOn={onGoOn}
             onClose={onClose}
           />
         )}

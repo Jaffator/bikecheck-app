@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { Prisma, public_profiles, setup_profiles } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { publicAppOrigin } from '../_config/public-app-origin';
-import { ownedBikeWhere, ownedBikesWhere } from '../bike/owned-bike.where';
+import { BillingService } from '../billing/billing.service';
 import { FollowService } from '../follow/follow.service';
 import { RESERVED_HANDLES } from './reserved-handles';
 import { UpdateProfileDto } from './dto/update-profile.dto';
@@ -188,6 +188,7 @@ export class ProfileService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly followService: FollowService,
+    private readonly billing: BillingService,
   ) {}
 
   // The owner's settings; without a row, the OFF defaults and a suggested handle. Reads only.
@@ -391,6 +392,11 @@ export class ProfileService {
     return { services, total_count };
   }
 
+  // A Locked Bike is off the Public Profile until Pro unlocks it.
+  private async sharedBikesWhere(ownerId: number): Promise<Prisma.bikesWhereInput> {
+    return { ...(await this.billing.countedBikesWhere(ownerId)), is_shared: true };
+  }
+
   // The profile rule, then the bike: this owner's, shared and in use. One 404 for whatever fails.
   private async readableBike(rawHandle: string, bikeId: number, viewerId: number | null): Promise<ReadableBike> {
     const handle = rawHandle.trim().toLowerCase();
@@ -402,7 +408,7 @@ export class ProfileService {
     if (!mayReadGarage(profile, relation)) throw new NotFoundException(PROFILE_UNAVAILABLE);
 
     const bike = await this.prisma.bikes.findFirst({
-      where: { ...ownedBikeWhere(bikeId, profile.user_id), is_shared: true },
+      where: { ...(await this.sharedBikesWhere(profile.user_id)), id: bikeId },
       include: garageBikeInclude,
     });
     if (!bike) throw new NotFoundException(PROFILE_UNAVAILABLE);
@@ -498,7 +504,7 @@ export class ProfileService {
     figures: boolean,
   ): Promise<ProfileGarageDto> {
     const bikes = await this.prisma.bikes.findMany({
-      where: { ...ownedBikesWhere(profile.user_id), is_shared: true },
+      where: await this.sharedBikesWhere(profile.user_id),
       orderBy: { id: 'asc' },
       include: garageBikeInclude,
     });

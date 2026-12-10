@@ -1,6 +1,8 @@
 import { useRef, useState } from "react";
-import { hasPro } from "./bikeLimit";
-import { useBikeLimit, useRedeemKey } from "./billing.queries";
+import { useBikeLimitStore } from "@/store/store";
+import { hasPro, keyEndsSoon } from "./bikeLimit";
+import { useBillingMe, useRedeemKey } from "./billing.queries";
+import { PRO_SALES } from "./proSales";
 import { redeemFailureText } from "./redeemFailure";
 import { useProPurchase, type ProPurchase, type PurchaseStep } from "./useProPurchase";
 
@@ -24,10 +26,11 @@ export interface ProSheetState {
 
 // The steps of the Pro sheet. It holds one opening: the sheet is remounted for the next.
 export function useProSheet(): ProSheetState {
-  const { data: limit } = useBikeLimit();
+  const { data: me } = useBillingMe();
   const redeem = useRedeemKey();
   const purchase = useProPurchase();
-  const [opened, setOpened] = useState<"offer" | "key">("offer");
+  // The sheet remounts per opening, so the side it was asked for is read once.
+  const [opened, setOpened] = useState<"offer" | "key">(() => useBikeLimitStore.getState().side);
   const [code, setCode] = useState("");
   // A double tap lands before the checking step is drawn.
   const isSending = useRef(false);
@@ -38,7 +41,10 @@ export function useProSheet(): ProSheetState {
   const canSubmit = trimmed !== "" && (step === "key" || step === "keyFailed");
 
   function currentStep(): ProStep {
-    if (limit !== undefined && hasPro(limit)) return "keyDone";
+    // A payment brings Pro too, and its own outcome stays up.
+    if (purchase.step === "paid") return "paid";
+    // A Key in its last days is opened to buy Pro, not to read that it is unlocked.
+    if (me !== undefined && hasPro(me) && !(PRO_SALES && keyEndsSoon(me))) return "keyDone";
     if (redeem.isPending) return "keyChecking";
     if (redeem.isError) return "keyFailed";
     return purchase.step ?? opened;

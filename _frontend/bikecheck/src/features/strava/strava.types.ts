@@ -57,6 +57,8 @@ export interface PendingRide {
   created_at: string;
   // What it would wear off each active bike, so the drawer previews the picked one before saving.
   wore_off_by_bike: BikeWoreOff[];
+  // The Locked Bike whose gear it came on; it lands there on unlock and cannot be assigned meanwhile.
+  waiting_for_bike_id: number | null;
 }
 
 // Mirrors ResponseResolvePendingActivityDto: the ride the pending one became.

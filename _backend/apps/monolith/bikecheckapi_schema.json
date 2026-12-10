@@ -1024,9 +1024,9 @@
         ]
       }
     },
-    "/api/billing/bike-limit": {
+    "/api/billing/me": {
       "get": {
-        "operationId": "Billing bikeLimit",
+        "operationId": "Billing me",
         "parameters": [],
         "responses": {
           "200": {
@@ -1034,13 +1034,13 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ResponseBikeLimitDto"
+                  "$ref": "#/components/schemas/ResponseBillingMeDto"
                 }
               }
             }
           }
         },
-        "summary": "The signed-in account's bike limit, what counts against it and since when it has Pro",
+        "summary": "The signed-in account's plan: its Pro, bike limit, locked bikes, AI questions and Key",
         "tags": [
           "Billing"
         ]
@@ -1066,7 +1066,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ResponseBikeLimitDto"
+                  "$ref": "#/components/schemas/ResponseBillingMeDto"
                 }
               }
             }
@@ -1075,13 +1075,63 @@
             "description": "KEY_NOT_VALID"
           },
           "409": {
-            "description": "KEY_USED_UP"
+            "description": "KEY_USED_UP, KEY_ALREADY_USED, or ALREADY_PRO while paid Pro renews"
           },
           "429": {
             "description": "More than 5 attempts a minute"
           }
         },
-        "summary": "Redeem a Key for Pro; an account that has Pro gets its current state back",
+        "summary": "Redeem a Key for Pro over its months; one Key per account ever",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
+    "/api/billing/cancel": {
+      "post": {
+        "operationId": "Billing cancel",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseBillingMeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "NOT_RENEWING"
+          }
+        },
+        "summary": "Cancel renewing paid Pro: it runs to the end of the paid period, then nothing renews",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
+    "/api/billing/resume": {
+      "post": {
+        "operationId": "Billing resume",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseBillingMeDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "NOT_CANCELLED"
+          }
+        },
+        "summary": "Resume cancelled paid Pro while it still runs, so it renews again",
         "tags": [
           "Billing"
         ]
@@ -3293,6 +3343,9 @@
         "responses": {
           "200": {
             "description": "NDJSON stream, one JSON per line: {\"type\":\"step\"|\"ping\"|\"done\"|\"error\", ...}"
+          },
+          "403": {
+            "description": "AI_MONTHLY_LIMIT: the month's Free questions are used up"
           }
         },
         "tags": [
@@ -4347,6 +4400,38 @@
         },
         "tags": [
           "Health"
+        ]
+      }
+    },
+    "/api/billing/dev/entitlement": {
+      "put": {
+        "operationId": "BillingDev setEntitlement",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetDevEntitlementDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseBillingMeDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Development only: put the account into a Pro state and set the month's AI questions",
+        "tags": [
+          "BillingDev"
         ]
       }
     }
@@ -5672,9 +5757,84 @@
           "last_ride_at"
         ]
       },
-      "ResponseBikeLimitDto": {
+      "ResponseEntitlementDto": {
         "type": "object",
         "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "key",
+              "stripe",
+              "google_play"
+            ],
+            "example": "key"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "renewing",
+              "cancelled",
+              "payment_failed",
+              "key"
+            ],
+            "example": "key"
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string",
+            "example": "2026-11-26T10:00:00.000Z"
+          },
+          "period_end": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "example": "2027-02-26T10:00:00.000Z",
+            "description": "Null has no end"
+          },
+          "grace_end": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "Pro runs until then after a failed payment"
+          },
+          "withdraw_until": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "Last day of the right to withdraw from a web purchase"
+          }
+        },
+        "required": [
+          "source",
+          "state",
+          "started_at",
+          "period_end",
+          "grace_end",
+          "withdraw_until"
+        ]
+      },
+      "ResponseBillingMeDto": {
+        "type": "object",
+        "properties": {
+          "plan": {
+            "type": "string",
+            "enum": [
+              "free",
+              "pro"
+            ],
+            "example": "pro",
+            "description": "Pro while the entitlement runs"
+          },
+          "entitlement": {
+            "nullable": true,
+            "description": "Null for an account that never had Pro; kept once it ended",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ResponseEntitlementDto"
+              }
+            ]
+          },
           "bike_limit": {
             "type": "number",
             "example": 1,
@@ -5690,19 +5850,40 @@
             "example": false,
             "description": "True when an Archived Bike is among the counted"
           },
-          "pro_since": {
-            "format": "date-time",
-            "type": "string",
-            "nullable": true,
-            "example": "2026-11-25T10:00:00.000Z",
-            "description": "When Pro started, null without Pro. With Pro the limit does not apply"
+          "locked_bike_ids": {
+            "example": [],
+            "description": "Bikes locked after Pro ended",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "ai_questions_used": {
+            "type": "number",
+            "example": 0,
+            "description": "The month's AI questions asked"
+          },
+          "ai_questions_limit": {
+            "type": "number",
+            "example": 100,
+            "description": "AI questions a month without Pro"
+          },
+          "can_redeem_key": {
+            "type": "boolean",
+            "example": true,
+            "description": "False once a Key was used, or while paid Pro renews"
           }
         },
         "required": [
+          "plan",
+          "entitlement",
           "bike_limit",
           "bike_count",
           "has_archived_bikes",
-          "pro_since"
+          "locked_bike_ids",
+          "ai_questions_used",
+          "ai_questions_limit",
+          "can_redeem_key"
         ]
       },
       "RedeemKeyDto": {
@@ -7778,6 +7959,11 @@
             "items": {
               "$ref": "#/components/schemas/Response_BikeWoreOffDto"
             }
+          },
+          "waiting_for_bike_id": {
+            "type": "object",
+            "example": 12,
+            "nullable": true
           }
         },
         "required": [
@@ -7795,7 +7981,8 @@
           "speed_avg",
           "max_speed_kmh",
           "created_at",
-          "wore_off_by_bike"
+          "wore_off_by_bike",
+          "waiting_for_bike_id"
         ]
       },
       "ResponsePendingStravaDto": {
@@ -10620,6 +10807,35 @@
         "required": [
           "items"
         ]
+      },
+      "SetDevEntitlementDto": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "free",
+              "renewing",
+              "cancelled",
+              "payment_failed",
+              "ended",
+              "key",
+              "key_ending"
+            ],
+            "example": "renewing",
+            "description": "Dated from today"
+          },
+          "ai_questions_used": {
+            "type": "number",
+            "enum": [
+              0,
+              99,
+              100
+            ],
+            "example": 99,
+            "description": "The month's AI questions asked"
+          }
+        }
       }
     }
   }

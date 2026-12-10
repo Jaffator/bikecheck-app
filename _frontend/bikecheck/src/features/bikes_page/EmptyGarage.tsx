@@ -3,6 +3,7 @@ import type { ReactElement } from "react";
 import { Button } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 import { EmptyStateLayout } from "@/components/EmptyStateLayout";
+import { FreeBikeSlot } from "@/features/billing/ui/FreeBikeSlot";
 import bikeIllustration from "@/assets/images/empty_garage_bike.png";
 
 interface EmptyGarageProps {
@@ -28,6 +29,8 @@ export function EmptyGarage({ archivedCount, onOpenArchive }: EmptyGarageProps):
           {t("bikes.emptyOpenArchive")}
         </Button>
       )}
+      {/* An archived bike still takes the free place. */}
+      <FreeBikeSlot />
     </EmptyStateLayout>
   );
 }

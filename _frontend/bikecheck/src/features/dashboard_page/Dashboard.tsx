@@ -1,7 +1,7 @@
 // Dashboard page.
 import type { ReactElement } from "react";
 import { Loader, Stack } from "@mantine/core";
-import { useBikes } from "@/features/bikes/bikes.queries";
+import { useCountedBikes } from "@/features/billing/useLockedBikes";
 import { useCurrentUser } from "@/features/users/users.queries";
 import { EmptyDashboard } from "./EmptyDashboard";
 import { StatusRow } from "./StatusRow";
@@ -25,7 +25,7 @@ const FAB_CLEARANCE = {
 };
 
 export function Dashboard(): ReactElement {
-  const { data: bikes, isLoading } = useBikes();
+  const { data: bikes, isLoading } = useCountedBikes();
   const { data: user } = useCurrentUser();
   const isDesktop = useIsDesktop();
   const { period, setPeriod } = useHomePeriod();
