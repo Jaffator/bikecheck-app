@@ -475,3 +475,9 @@ _Avoid_: Landing page (that is the first screen after login), homepage, web
 **App**:
 Where a rider signs in and works with their bikes — in the browser or as the Android app.
 _Avoid_: Web app, dashboard (that is one screen of it)
+
+**Manual**:
+A manufacturer's document about a part (owner's guide, service manual, spec sheet), which the AI
+chat searches and cites by name and page. It belongs to one brand and, when known, a range of model
+years; one with no years counts for every year.
+_Avoid_: Docs, guide, RAG data, knowledge base

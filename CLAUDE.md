@@ -30,21 +30,20 @@ Rules:
 - No `any`, only if it's necessary, like unknown response of API calls
 - Always use async/await
 - Explicit return types
-- Prefer composition over inheritance
-- Keep functions small and focused
 - never ever delete node_modules, package-lock.json, or yarn.lock
 - if you bump to a big problem, better stop and ask
 - after every implementation, give me very clear review what was done - be very concise and short
 
 Code style:
 
+- Use SOLID, KISS, DRY principles
 - Explicit types
 - Functions
-  - rather small, focused, single responsibility
-  - no more than 3 parameters
+- Better one larger function than many small ones, if it makes sense
+- functions no more than 3 parameters
 - No overengineering
-- Every code in English, comments too
-- Comments: one line, two at most. Say why, not what; no essays, no prose, no restating the code
+- Every code in English
+- Comments: Use very clear and concise comments so that it is easy to see what is happening; use headings with borders for function comments.
 
 General:
 
