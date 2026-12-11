@@ -9,7 +9,7 @@ import { ModelFactory } from './model-factory';
   providers: [ModelFactory, checkpointerProvider],
   exports: [ModelFactory, CHECKPOINTER],
 })
-export class AiModule implements OnModuleDestroy {
+export class AiCoreModule implements OnModuleDestroy {
   constructor(@Inject(CHECKPOINTER) private readonly checkpointer: BaseCheckpointSaver) {}
 
   // PostgresSaver holds its own pool; closed with the app so tests and shutdown do not hang.

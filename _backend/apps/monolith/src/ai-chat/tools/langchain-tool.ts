@@ -1,6 +1,6 @@
 import { tool, type StructuredToolInterface } from '@langchain/core/tools';
 import type { Prisma } from '@prisma/client';
-import type { ToolCallRecord } from '../../ai/agent-run';
+import type { ToolCallRecord } from '../../ai-core/agent-run';
 import type { PageTool } from './tool-page';
 
 // The thin LangChain wrapper: a page tool as the agent calls it, with one metadata record per

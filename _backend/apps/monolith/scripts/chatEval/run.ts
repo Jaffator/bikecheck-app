@@ -13,8 +13,8 @@ import { Client, type Example } from 'langsmith';
 import { evaluate, type EvaluationResult } from 'langsmith/evaluation';
 import { PrismaModule } from '../../prisma/prisma.module';
 import { PrismaService } from '../../prisma/prisma.service';
-import { AiModule } from '../../src/ai/ai.module';
-import { AGENT_MODELS } from '../../src/ai/ai.config';
+import { AiCoreModule } from '../../src/ai-core/ai-core.module';
+import { AGENT_MODELS } from '../../src/ai-core/ai.config';
 import { AiChatService } from '../../src/ai-chat/ai-chat.service';
 import { BillingModule } from '../../src/billing/billing.module';
 import { ServiceTrackingModule } from '../../src/service-tracking/service-tracking.module';
@@ -39,7 +39,7 @@ const RUNS_TO_PASS = 2;
     PrismaModule,
     ServiceTrackingModule,
     BillingModule,
-    AiModule,
+    AiCoreModule,
   ],
   providers: [AiChatService],
 })

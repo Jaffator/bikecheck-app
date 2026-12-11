@@ -6,9 +6,9 @@ import { unlockedBilling } from '../billing/unlocked-billing.mock';
 import { AiChatService } from './ai-chat.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ServiceTrackingService } from '../service-tracking/service-tracking.service';
-import { CHECKPOINTER } from '../ai/checkpointer';
-import { ModelFactory } from '../ai/model-factory';
-import { FakeChatModel, callsTool } from '../ai/fake-chat-model.mock';
+import { CHECKPOINTER } from '../ai-core/checkpointer';
+import { ModelFactory } from '../ai-core/model-factory';
+import { FakeChatModel, callsTool } from '../ai-core/fake-chat-model.mock';
 import type { ChatStreamEvent } from './ai-chat.types';
 
 // No agent pauses yet (the Shopper will), so the garage agent stands in for one: it asks the

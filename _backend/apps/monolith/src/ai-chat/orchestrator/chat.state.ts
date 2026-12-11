@@ -1,6 +1,6 @@
 import { Annotation } from '@langchain/langgraph';
 import type { BaseMessage } from '@langchain/core/messages';
-import type { AgentRunRecord } from '../../ai/agent-run';
+import type { AgentRunRecord } from '../../ai-core/agent-run';
 
 // What every agent knows about the turn besides the conversation.
 export interface TurnContext {

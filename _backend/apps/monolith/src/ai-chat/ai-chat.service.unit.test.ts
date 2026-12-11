@@ -7,10 +7,10 @@ import { unlockedBilling } from '../billing/unlocked-billing.mock';
 import { AiChatService } from './ai-chat.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ServiceTrackingService } from '../service-tracking/service-tracking.service';
-import { CHECKPOINTER } from '../ai/checkpointer';
-import { ModelFactory } from '../ai/model-factory';
-import type { AgentName } from '../ai/ai.config';
-import { FakeChatModel, callsTool, saysText, type FakeCall, type FakeScript } from '../ai/fake-chat-model.mock';
+import { CHECKPOINTER } from '../ai-core/checkpointer';
+import { ModelFactory } from '../ai-core/model-factory';
+import type { AgentName } from '../ai-core/ai.config';
+import { FakeChatModel, callsTool, saysText, type FakeCall, type FakeScript } from '../ai-core/fake-chat-model.mock';
 import type { ChatStreamEvent } from './ai-chat.types';
 
 const OWNER_ID = 7;

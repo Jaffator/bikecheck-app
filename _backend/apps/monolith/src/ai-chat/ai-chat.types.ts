@@ -1,4 +1,4 @@
-import type { AgentName } from '../ai/ai.config';
+import type { AgentName } from '../ai-core/ai.config';
 import type { ResponseChatMessageDto } from './dto/response-chat-message.dto';
 
 // What a held POST /ai-chat sends down the line, one JSON per line. A `step` says which agent

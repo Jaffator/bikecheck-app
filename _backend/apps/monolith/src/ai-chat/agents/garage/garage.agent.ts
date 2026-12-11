@@ -2,7 +2,7 @@ import { createAgent } from 'langchain';
 import { AIMessage, HumanMessage, SystemMessage, type BaseMessage } from '@langchain/core/messages';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import type { StructuredToolInterface } from '@langchain/core/tools';
-import { tokenUsage, type TokenUsage } from '../../../ai/agent-run';
+import { tokenUsage, type TokenUsage } from '../../../ai-core/agent-run';
 import type { EmitChatEvent } from '../../ai-chat.types';
 import type { TurnContext } from '../../orchestrator/chat.state';
 import { garagePrompt } from './garage.prompt';

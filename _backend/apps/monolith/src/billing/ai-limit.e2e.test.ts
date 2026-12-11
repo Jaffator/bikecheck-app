@@ -6,9 +6,9 @@ import request from 'supertest';
 import setCookie from 'set-cookie-parser';
 import { AppModule } from '../app.module';
 import { PrismaService } from '../../prisma/prisma.service';
-import { ModelFactory } from '../ai/model-factory';
-import type { AgentName } from '../ai/ai.config';
-import { FakeChatModel, callsTool, saysText } from '../ai/fake-chat-model.mock';
+import { ModelFactory } from '../ai-core/model-factory';
+import type { AgentName } from '../ai-core/ai.config';
+import { FakeChatModel, callsTool, saysText } from '../ai-core/fake-chat-model.mock';
 import { aiMonthStart } from './ai-month';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
