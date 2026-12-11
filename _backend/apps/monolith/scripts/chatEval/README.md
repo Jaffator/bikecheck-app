@@ -10,7 +10,8 @@ npm run chat:eval:seed        # jen nasypat garáž, bez ptaní modelu
 ```
 
 Vyžaduje běžící dev DB a Redis a nasazený katalog (`npm run db:devseed`) — bez něj seed spadne
-a řekne, co v katalogu chybí.
+a řekne, co v katalogu chybí. Dál `OPENAI_API_KEY`, `LANGSMITH_API_KEY` a pro trace agentů
+`LANGSMITH_TRACING=true`.
 
 ## Jak to funguje
 
@@ -20,12 +21,14 @@ a řekne, co v katalogu chybí.
   Vlastní uživatel drží tvoje data stranou a mazání vlákna zároveň nuluje denní token budget.
 - **`questions.ts`** — sada otázek. Jedna položka = jeden až n turnů; kontroluje se poslední
   odpověď. Zdroj pravdy o tom, co se testuje.
-- **`run.ts`** — zvedne Nest kontext a volá `AiChatService.ask()` napřímo, bez HTTP, guardu a
-  throttlu. Před každou položkou smaže vlákno. Každá položka jede 3× a prochází při 2 ze 3.
+- **`run.ts`** — LangSmith `evaluate`: otázky synchronizuje do datasetu `bikecheck-chat`
+  (`questions.ts` zůstává zdroj pravdy), zvedne Nest kontext a volá `AiChatService.ask()` napřímo,
+  bez HTTP, guardu a throttlu. Před každou položkou smaže vlákno. `numRepetitions: 3`, položka
+  prochází při 2 ze 3. Experiment se jmenuje podle modelu garage agenta (`garage-gpt-6-luna-…`).
 
-Výstup: zeleno/červeno v konzoli a `last-run.json` s celými odpověďmi, zavolanými tooly a jejich
-**argumenty** — bez nich se „zavolal tool" a „zavolal ho s filtrem, na který se nikdo neptal"
-čtou stejně.
+Výstup: zeleno/červeno v konzoli, celé odpovědi, tooly s **argumenty** a trace agentů v LangSmith
+experimentu — bez argumentů se „zavolal tool" a „zavolal ho s filtrem, na který se nikdo neptal"
+čtou stejně. Modely se porovnávají jako dva experimenty nad stejným datasetem.
 
 ## Kontroly
 
@@ -39,7 +42,7 @@ Runner navíc před první otázkou ověří přes `ServiceTrackingService`, že
 
 ## Když něco spadne
 
-Nejdřív otevři `last-run.json` a přečti, co chat opravdu napsal. Zkušenost z prvního běhu je, že
+Nejdřív otevři experiment v LangSmith a přečti, co chat opravdu napsal. Zkušenost z prvního běhu je, že
 většina červených jsou příliš přísná očekávání — chat řekl „jeden report" místo „1", nebo napsal
 opotřebení v kilometrech místo v procentech. Skutečné chyby chatu vypadají jinak: popře fakt,
 který v datech je, nebo si vymyslí argument toolu.

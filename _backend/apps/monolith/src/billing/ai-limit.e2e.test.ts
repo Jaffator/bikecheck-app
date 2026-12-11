@@ -4,34 +4,22 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import setCookie from 'set-cookie-parser';
-import type { LanguageModelV3GenerateResult } from '@ai-sdk/provider';
-import { MockLanguageModelV3 } from 'ai/test';
 import { AppModule } from '../app.module';
 import { PrismaService } from '../../prisma/prisma.service';
-import { AiChatService } from '../ai-chat/ai-chat.service';
+import { ModelFactory } from '../ai/model-factory';
+import type { AgentName } from '../ai/ai.config';
+import { FakeChatModel, callsTool, saysText } from '../ai/fake-chat-model.mock';
 import { aiMonthStart } from './ai-month';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const FREE_QUESTIONS = 100;
-
-function answer(): LanguageModelV3GenerateResult {
-  return {
-    content: [{ type: 'text', text: 'Chain is fine.' }],
-    finishReason: { unified: 'stop', raw: 'stop' },
-    usage: {
-      inputTokens: { total: 10, noCache: undefined, cacheRead: undefined, cacheWrite: undefined },
-      outputTokens: { total: 5, text: undefined, reasoning: undefined },
-    },
-    warnings: [],
-  };
-}
 
 describe('AI monthly limit (e2e)', () => {
   let app: NestExpressApplication;
   let prisma: PrismaService;
   let riderId: number;
   let token: string | undefined;
-  let model: MockLanguageModelV3;
+  let model: FakeChatModel;
 
   const name = `ai-limit-${Date.now()}`;
 
@@ -73,7 +61,14 @@ describe('AI monthly limit (e2e)', () => {
   };
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    // The orchestrator routes to the garage, the garage answers from its fake, renewed per test.
+    const moduleFixture: TestingModule = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(ModelFactory)
+      .useValue({
+        model: (agent: AgentName): FakeChatModel =>
+          agent === 'orchestrator' ? new FakeChatModel(() => callsTool('garage', 'route-1')) : model,
+      })
+      .compile();
     prisma = moduleFixture.get<PrismaService>(PrismaService);
     app = moduleFixture.createNestApplication<NestExpressApplication>();
     app.set('trust proxy', true);
@@ -101,8 +96,7 @@ describe('AI monthly limit (e2e)', () => {
     await prisma.chat_messages.deleteMany({ where: { user_id: riderId } });
     await seedCount(0, new Date(0));
     await prisma.pro_entitlements.deleteMany({ where: { user_id: riderId } });
-    model = new MockLanguageModelV3({ doGenerate: async () => answer() });
-    Reflect.set(app.get(AiChatService), 'model', model);
+    model = new FakeChatModel(() => saysText('Chain is fine.'));
   });
 
   afterAll(async () => {
@@ -122,7 +116,7 @@ describe('AI monthly limit (e2e)', () => {
     await expectAnswered();
 
     await expectRefused();
-    expect(model.doGenerateCalls).toHaveLength(1);
+    expect(model.calls).toHaveLength(1);
     expect(await used()).toBe(FREE_QUESTIONS);
   });
 

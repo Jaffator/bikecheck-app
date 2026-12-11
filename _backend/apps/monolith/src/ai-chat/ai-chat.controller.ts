@@ -1,10 +1,12 @@
-import { Body, Controller, Delete, Get, Post, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseIntPipe, Post, Res, UseGuards } from '@nestjs/common';
 import { ApiResponse } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { AdminGuard } from '../auth/guards/admin.guard';
 import { AiChatService } from './ai-chat.service';
 import { AskChatDto } from './dto/ask-chat.dto';
+import { ResponseAnswerCostDto } from './dto/response-answer-cost.dto';
 import { ResponseChatDeletedDto } from './dto/response-chat-deleted.dto';
 import { ResponseChatMessageDto } from './dto/response-chat-message.dto';
 import type { ChatStreamEvent } from './ai-chat.types';
@@ -39,6 +41,19 @@ export class AiChatController {
     return { count };
   }
 
+  // ---------- GET what one answer cost, admins only ----------
+  // Tokens and approximate CZK per agent and model, priced now from the config.
+  @Get('messages/:id/cost')
+  @UseGuards(AdminGuard)
+  @ApiResponse({ status: 200, type: ResponseAnswerCostDto })
+  @ApiResponse({ status: 403, description: 'ADMIN_ONLY' })
+  async getAnswerCost(
+    @CurrentUser('userId') userId: string,
+    @Param('id', ParseIntPipe) messageId: number,
+  ): Promise<ResponseAnswerCostDto> {
+    return await this.aiChatService.getAnswerCost(Number(userId), messageId);
+  }
+
   // ---------- POST one question, answered on a held connection ----------
   // NDJSON, one JSON per line: `step` on every tool round, `ping` while a round runs, then
   // `done` with the saved message or `error` with a reason. No job and no polling - the state is
@@ -49,7 +64,7 @@ export class AiChatController {
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @ApiResponse({
     status: 200,
-    description: 'NDJSON stream, one JSON per line: {"type":"step"|"ping"|"done"|"error", ...}',
+    description: 'NDJSON stream, one JSON per line: {"type":"step"|"ping"|"interrupt"|"done"|"error", ...}',
   })
   @ApiResponse({ status: 403, description: "AI_MONTHLY_LIMIT: the month's Free questions are used up" })
   async ask(@CurrentUser('userId') userId: string, @Body() dto: AskChatDto, @Res() res: Response): Promise<void> {

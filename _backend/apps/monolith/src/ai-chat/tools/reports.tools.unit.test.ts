@@ -1,4 +1,3 @@
-import type { ToolCallOptions } from 'ai';
 import type { PrismaService } from '../../../prisma/prisma.service';
 import { reportsTools, type ReportRow, type ReportsToolSet } from './reports.tools';
 
@@ -20,7 +19,6 @@ const PAGE_SIZE = 50;
 const TOO_MANY = 70;
 
 // What the model would send with a call. The tool reads only its input.
-const CALL: ToolCallOptions = { toolCallId: 'test-call', messages: [] };
 
 // One report as the table holds it, the share token and the frozen document included - so a test
 // can watch neither of them come out.
@@ -88,7 +86,7 @@ describe('reportsTools', () => {
   it('says which document it is, which bike it was made for and what its link is doing', async () => {
     database([report()]);
 
-    const page = await tools(OWNER_ID).list_reports.execute({}, CALL);
+    const page = await tools(OWNER_ID).list_reports.execute({});
 
     expect(page.total_count).toBe(1);
     expect(page.truncated).toBeUndefined();
@@ -107,7 +105,7 @@ describe('reportsTools', () => {
   it('names the frozen older kinds as the Bike Report, as the app does', async () => {
     database([report({ id: 201, kind: 'BIKECHECK' }), report({ id: 200, kind: 'SERVICE' })]);
 
-    const page = await tools(OWNER_ID).list_reports.execute({}, CALL);
+    const page = await tools(OWNER_ID).list_reports.execute({});
 
     expect(page.rows.map((row) => row.kind).sort()).toEqual(['BIKE', 'SERVICE']);
   });
@@ -115,7 +113,7 @@ describe('reportsTools', () => {
   it('never hands out the share link or the frozen document', async () => {
     database([report()]);
 
-    const answered = JSON.stringify(await tools(OWNER_ID).list_reports.execute({}, CALL));
+    const answered = JSON.stringify(await tools(OWNER_ID).list_reports.execute({}));
 
     expect(answered).not.toContain('public_token');
     expect(answered).not.toContain('b1f7c0e2');
@@ -132,7 +130,7 @@ describe('reportsTools', () => {
       report({ id: 3, is_public: true, revoked: true }),
     ]);
 
-    const page = await tools(OWNER_ID).list_reports.execute({}, CALL);
+    const page = await tools(OWNER_ID).list_reports.execute({});
 
     // Newest first, and all three were made in the same instant, so the ids run backwards.
     expect(page.rows.map((row) => row.state)).toEqual(['revoked', 'published', 'unpublished']);
@@ -141,7 +139,7 @@ describe('reportsTools', () => {
   it('reads a report nobody has opened as no last view', async () => {
     database([report({ last_viewed_at: null, view_count: 0 })]);
 
-    const [row] = (await tools(OWNER_ID).list_reports.execute({}, CALL)).rows;
+    const [row] = (await tools(OWNER_ID).list_reports.execute({})).rows;
 
     expect(row.last_viewed_at).toBeNull();
     expect(row.view_count).toBe(0);
@@ -156,15 +154,15 @@ describe('reportsTools', () => {
 
     const list = tools(OWNER_ID).list_reports;
 
-    expect(ids((await list.execute({ bike_id: DELETED_BIKE_ID }, CALL)).rows)).toEqual([200]);
-    expect(ids((await list.execute({ from: '2025-01-01', to: '2025-12-31' }, CALL)).rows)).toEqual([OLD_REPORT_ID]);
-    expect(ids((await list.execute({ from: '2026-01-01' }, CALL)).rows)).toEqual([REPORT_ID, 200]);
+    expect(ids((await list.execute({ bike_id: DELETED_BIKE_ID })).rows)).toEqual([200]);
+    expect(ids((await list.execute({ from: '2025-01-01', to: '2025-12-31' })).rows)).toEqual([OLD_REPORT_ID]);
+    expect(ids((await list.execute({ from: '2026-01-01' })).rows)).toEqual([REPORT_ID, 200]);
   });
 
   it('reads an unparseable day as no filter at all', async () => {
     database([report(), report({ id: OLD_REPORT_ID, created_at: LAST_YEAR })]);
 
-    const page = await tools(OWNER_ID).list_reports.execute({ from: 'loni' }, CALL);
+    const page = await tools(OWNER_ID).list_reports.execute({ from: 'loni' });
 
     expect(page.total_count).toBe(2);
     expect(page.rows).toHaveLength(2);
@@ -173,7 +171,7 @@ describe('reportsTools', () => {
   it('keeps a report of a bike its owner has deleted, because the bike is not joined', async () => {
     database([report({ id: 200, bike_id: DELETED_BIKE_ID })]);
 
-    const page = await tools(OWNER_ID).list_reports.execute({}, CALL);
+    const page = await tools(OWNER_ID).list_reports.execute({});
 
     expect(ids(page.rows)).toEqual([200]);
     expect(page.rows[0].bike_id).toBe(DELETED_BIKE_ID);
@@ -182,7 +180,7 @@ describe('reportsTools', () => {
   it('puts the newest report first', async () => {
     database([report({ id: 1, created_at: LAST_YEAR }), report({ id: 2, created_at: MADE_AT })]);
 
-    const page = await tools(OWNER_ID).list_reports.execute({}, CALL);
+    const page = await tools(OWNER_ID).list_reports.execute({});
 
     expect(ids(page.rows)).toEqual([2, 1]);
   });
@@ -190,7 +188,7 @@ describe('reportsTools', () => {
   it('says how many reports there are even on a page it had to cut', async () => {
     database(Array.from({ length: TOO_MANY }, (_value, index) => report({ id: 1000 + index })));
 
-    const page = await tools(OWNER_ID).list_reports.execute({}, CALL);
+    const page = await tools(OWNER_ID).list_reports.execute({});
 
     expect(page.rows).toHaveLength(PAGE_SIZE);
     expect(page.total_count).toBe(TOO_MANY);
@@ -205,8 +203,8 @@ describe('reportsTools', () => {
     database(together);
 
     const list = tools(OWNER_ID).list_reports;
-    const first = await list.execute({}, CALL);
-    const second = await list.execute({ cursor: first.next_cursor }, CALL);
+    const first = await list.execute({});
+    const second = await list.execute({ cursor: first.next_cursor });
 
     expect(second.rows).toHaveLength(TOO_MANY - PAGE_SIZE);
     expect(second.total_count).toBe(TOO_MANY);
@@ -221,7 +219,7 @@ describe('reportsTools', () => {
   it('reads nonsense from the model as no cursor and starts from the beginning', async () => {
     database([report(), report({ id: OLD_REPORT_ID, created_at: LAST_YEAR })]);
 
-    const page = await tools(OWNER_ID).list_reports.execute({ cursor: 'not-a-cursor' }, CALL);
+    const page = await tools(OWNER_ID).list_reports.execute({ cursor: 'not-a-cursor' });
 
     expect(page.total_count).toBe(2);
     expect(page.rows).toHaveLength(2);
@@ -230,7 +228,7 @@ describe('reportsTools', () => {
   it('returns nothing for a stranger', async () => {
     database([report()]);
 
-    const page = await tools(STRANGER_ID).list_reports.execute({ bike_id: BIKE_ID }, CALL);
+    const page = await tools(STRANGER_ID).list_reports.execute({ bike_id: BIKE_ID });
 
     expect(page.rows).toEqual([]);
     expect(page.total_count).toBe(0);

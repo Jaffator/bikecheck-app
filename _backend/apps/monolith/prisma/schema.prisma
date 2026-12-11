@@ -105,51 +105,51 @@ model bike_types {
 }
 
 model bikes {
-  id                    Int                     @id @default(autoincrement())
-  bike_type_id          Int?
-  year                  Int?
-  wheel_size            String?                 @db.VarChar
-  bike_size             String?                 @db.VarChar
-  created_at            DateTime?               @default(now()) @db.Timestamptz(6)
-  updated_at            DateTime?               @db.Timestamptz(6)
-  frame_material        String?                 @db.VarChar(50)
-  is_deleted            Boolean?                @default(false)
-  deleted_at            DateTime?               @db.Timestamptz(6)
-  bikename              String?                 @db.VarChar(50)
-  description           String?                 @db.VarChar(255)
-  bike_brand            String                  @db.VarChar(255)
-  bike_model            String?                 @db.VarChar(255)
-  user_id               Int
-  organization_id       Int?
-  image_url             String?                 @db.VarChar
-  ebike                 Boolean                 @default(false)
-  has_front_suspension  Boolean                 @default(false)
-  has_rear_suspension   Boolean                 @default(false)
-  total_km              Int?
-  total_time_min        Int?
+  id                      Int                     @id @default(autoincrement())
+  bike_type_id            Int?
+  year                    Int?
+  wheel_size              String?                 @db.VarChar
+  bike_size               String?                 @db.VarChar
+  created_at              DateTime?               @default(now()) @db.Timestamptz(6)
+  updated_at              DateTime?               @db.Timestamptz(6)
+  frame_material          String?                 @db.VarChar(50)
+  is_deleted              Boolean?                @default(false)
+  deleted_at              DateTime?               @db.Timestamptz(6)
+  bikename                String?                 @db.VarChar(50)
+  description             String?                 @db.VarChar(255)
+  bike_brand              String                  @db.VarChar(255)
+  bike_model              String?                 @db.VarChar(255)
+  user_id                 Int
+  organization_id         Int?
+  image_url               String?                 @db.VarChar
+  ebike                   Boolean                 @default(false)
+  has_front_suspension    Boolean                 @default(false)
+  has_rear_suspension     Boolean                 @default(false)
+  total_km                Int?
+  total_time_min          Int?
   // What the bike itself weighs. Distinct from users.weight_kg, which is the rider's and
   // feeds the wear calculation - the two must never be read for one another.
-  bike_weight_kg        Decimal?                @db.Decimal(5, 2)
+  bike_weight_kg          Decimal?                @db.Decimal(5, 2)
   // How much the bike has climbed, accumulated from rides as they arrive. Not backfilled,
   // so a bike that was ridden before this existed reads lower than it has climbed.
-  total_elevation_m     Int?
-  strava_gear_id        String?                 @db.VarChar
-  strava_name           String?                 @db.VarChar
+  total_elevation_m       Int?
+  strava_gear_id          String?                 @db.VarChar
+  strava_name             String?                 @db.VarChar
   // The Setup Profile the bike is ridden at right now - the one last chosen on the Setup screen.
   // Set whenever the bike has a profile; deleting it hands over to a neighbour, never to null.
   active_setup_profile_id Int?
   // Whether the bike goes out on the owner's Public Profile. Archiving leaves it alone (PRD #131).
-  is_shared             Boolean                 @default(true)
-  active_setup_profile  setup_profiles?         @relation("bike_active_setup_profile", fields: [active_setup_profile_id], references: [id], onDelete: SetNull, onUpdate: NoAction)
-  bike_types            bike_types?             @relation(fields: [bike_type_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  organizations         organizations?          @relation(fields: [organization_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  users                 users                   @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  components_mounted    components_mounted[]
-  bike_service_interval bike_service_interval[]
-  chat_messages         chat_messages[]
-  events_bikes          events_bikes[]
-  rides                 rides[]
-  setup_profiles        setup_profiles[]
+  is_shared               Boolean                 @default(true)
+  active_setup_profile    setup_profiles?         @relation("bike_active_setup_profile", fields: [active_setup_profile_id], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  bike_types              bike_types?             @relation(fields: [bike_type_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  organizations           organizations?          @relation(fields: [organization_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users                   users                   @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  components_mounted      components_mounted[]
+  bike_service_interval   bike_service_interval[]
+  chat_messages           chat_messages[]
+  events_bikes            events_bikes[]
+  rides                   rides[]
+  setup_profiles          setup_profiles[]
 
   @@index([created_at], map: "bikes_created_at")
   @@index([bike_type_id], map: "bikes_type_id")
@@ -389,32 +389,32 @@ model refresh_tokens {
 }
 
 model rides {
-  id                     Int       @id @default(autoincrement())
+  id                     Int             @id @default(autoincrement())
   bike_id                Int
   user_id                Int
-  started_at             DateTime? @db.Timestamptz(6)
+  started_at             DateTime?       @db.Timestamptz(6)
   distance_m             Int?
   elevation_down_m       Int?
   elevation_up_m         Int?
   speed_avg              Int?
   health_index_brake_pad Int?
   max_speed_kmh          Int?
-  is_deleted             Boolean?  @default(false)
-  deleted_at             DateTime? @db.Timestamptz(6)
-  created_at             DateTime? @default(now()) @db.Timestamptz(6)
+  is_deleted             Boolean?        @default(false)
+  deleted_at             DateTime?       @db.Timestamptz(6)
+  created_at             DateTime?       @default(now()) @db.Timestamptz(6)
   drivetrain_meters      Int?
   duration_min           Int?
   suspension_min         Int?
-  updated_at             DateTime? @db.Timestamptz(6)
-  activity_strava_id     BigInt?   @unique
+  updated_at             DateTime?       @db.Timestamptz(6)
+  activity_strava_id     BigInt?         @unique
   // Moving minutes on downhill splits, the ones the pad index counts; null on rides imported before it existed.
   descent_min            Int?
   // Strava's simplified route, an encoded polyline, for the ride's map thumbnail; null without GPS.
   summary_polyline       String?
   // Strava's visibility was only_me; the rider sees it marked, nothing else changes (#379).
-  is_private             Boolean   @default(false)
-  bikes                  bikes     @relation(fields: [bike_id], references: [id], onDelete: Cascade)
-  users                  users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  is_private             Boolean         @default(false)
+  bikes                  bikes           @relation(fields: [bike_id], references: [id], onDelete: Cascade)
+  users                  users           @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
   check_in               ride_check_ins?
 
   @@index([bike_id], map: "rides_bike_id")
@@ -589,6 +589,8 @@ model users {
   // The month's answered AI questions, apart from the chat, so deleting the thread keeps the count.
   ai_questions_month    DateTime?              @db.Timestamptz(6)
   ai_questions_used     Int                    @default(0)
+  // Sees tokens and cost under each AI answer; set by hand.
+  is_admin              Boolean                @default(false)
   accounts              accounts[]
   bike_key              bike_keys?             @relation(fields: [bike_key_id], references: [id])
   bikes                 bikes[]
@@ -619,31 +621,31 @@ model users {
 // Everything derived lives nowhere (ADR 0026); this row holds only what a derivation
 // cannot know: what the owner set, what they planned, and what has already been announced.
 model tracked_action_state {
-  id                      Int                @id @default(autoincrement())
-  component_mounted_id    Int
-  event_actions_id        Int
+  id                   Int                @id @default(autoincrement())
+  component_mounted_id Int
+  event_actions_id     Int
   // The band already announced: 0, 75, 90, then 100 and every ten above it. Moved to
   // whichever band the percentage currently falls in, up or down, so a reset re-arms the
   // next crossing.
-  reached_threshold       Int                @default(0)
-  announced_at            DateTime?          @db.Timestamptz(6)
+  reached_threshold    Int                @default(0)
+  announced_at         DateTime?          @db.Timestamptz(6)
   // The owner's own Service Interval for this pairing, on the axis the bike's plan fills in.
   // Null follows the plan, which is what Reset to default restores. It survives a
   // Replacement: it is about how the bike is ridden, not about the part it was set on
   // (ADR 0033).
-  interval_override       Int?
+  interval_override    Int?
   // False silences this pairing's announcements and nothing else - the reading still reads,
   // the colour still warns and the dashboard still lists it. Survives a Replacement.
-  notify                  Boolean            @default(true)
+  notify               Boolean            @default(true)
   // The day the owner means to do this Tracked Action (ADR 0038). Cycle state: served only until
   // a Service records the Action after `planned_at`, and never copied by a Replacement.
-  planned_for             DateTime?          @db.Date
+  planned_for          DateTime?          @db.Date
   // When the plan was set; written and cleared with `planned_for`, never served.
-  planned_at              DateTime?          @db.Timestamptz(6)
-  created_at              DateTime           @default(now())
-  updated_at              DateTime           @updatedAt
-  components_mounted      components_mounted @relation(fields: [component_mounted_id], references: [id], onDelete: Cascade)
-  events_action           events_action      @relation(fields: [event_actions_id], references: [id], onDelete: Cascade)
+  planned_at           DateTime?          @db.Timestamptz(6)
+  created_at           DateTime           @default(now())
+  updated_at           DateTime           @updatedAt
+  components_mounted   components_mounted @relation(fields: [component_mounted_id], references: [id], onDelete: Cascade)
+  events_action        events_action      @relation(fields: [event_actions_id], references: [id], onDelete: Cascade)
 
   @@unique([component_mounted_id, event_actions_id])
 }
@@ -777,6 +779,7 @@ model chat_messages {
   users           users             @relation(fields: [user_id], references: [id], onDelete: Cascade)
   bikes           bikes?            @relation(fields: [bike_id], references: [id])
   chat_tool_calls chat_tool_calls[]
+  agent_runs      agent_runs[]
 
   @@index([user_id, created_at], map: "chat_messages_user_recent")
 }
@@ -785,16 +788,44 @@ model chat_messages {
 // arguments, how many rows came back, whether the page was cut and how long it took. The
 // tool response payload is not stored - it is reproducible from the arguments.
 model chat_tool_calls {
-  id          Int      @id @default(autoincrement())
-  message_id  Int
-  tool_name   String   @db.VarChar // get_garage
-  arguments   Json // { bike_id: 3 }
-  row_count   Int?
-  truncated   Boolean  @default(false)
-  duration_ms Int?
-  created_at  DateTime @default(now()) @db.Timestamptz(6)
+  id           Int      @id @default(autoincrement())
+  message_id   Int
+  tool_name    String   @db.VarChar // get_garage
+  arguments    Json // { bike_id: 3 }
+  row_count    Int?
+  truncated    Boolean  @default(false)
+  duration_ms  Int?
+  created_at   DateTime @default(now()) @db.Timestamptz(6)
+  // The agent whose loop made the call.
+  agent_run_id Int?
 
   chat_messages chat_messages @relation(fields: [message_id], references: [id], onDelete: Cascade)
+  agent_runs    agent_runs?   @relation(fields: [agent_run_id], references: [id], onDelete: Cascade)
 
   @@index([message_id], map: "chat_tool_calls_message")
+}
+
+// One agent that worked on an answer; a called agent points at its caller. Tokens, never money:
+// the cost is priced at read time from the config.
+model agent_runs {
+  id             Int      @id @default(autoincrement())
+  message_id     Int
+  parent_run_id  Int?
+  agent          String   @db.VarChar // orchestrator | garage
+  model          String   @db.VarChar
+  status         String   @db.VarChar // completed | stopped
+  input_summary  String?
+  output_summary String?
+  input_tokens   Int      @default(0)
+  cached_tokens  Int      @default(0)
+  output_tokens  Int      @default(0)
+  duration_ms    Int?
+  created_at     DateTime @default(now()) @db.Timestamptz(6)
+
+  chat_messages   chat_messages     @relation(fields: [message_id], references: [id], onDelete: Cascade)
+  parent          agent_runs?       @relation("agent_run_parent", fields: [parent_run_id], references: [id], onDelete: Cascade)
+  children        agent_runs[]      @relation("agent_run_parent")
+  chat_tool_calls chat_tool_calls[]
+
+  @@index([message_id], map: "agent_runs_message")
 }

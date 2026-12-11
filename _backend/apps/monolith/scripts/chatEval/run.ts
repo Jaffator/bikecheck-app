@@ -1,19 +1,22 @@
-// The eval runner. It seeds the eval garage, then puts every question to the real model through
-// AiChatService - no HTTP, no guard, no throttle, because none of those are what is being
-// measured. Each item runs three times and passes on two of them, which is what tells a
-// regression apart from the model having an off moment.
+// The chat eval on LangSmith `evaluate`: questions.ts as a dataset, each asked three times of the
+// real models through AiChatService over the seeded eval garage. See README.md.
 //
 //   npm run chat:eval             every question
 //   npm run chat:eval -- A5 D6    only these
+//
+// Needs LANGSMITH_API_KEY (and LANGSMITH_TRACING=true for the agent traces) besides OPENAI_API_KEY.
 import { NestFactory } from '@nestjs/core';
 import { Module } from '@nestjs/common';
 import { BullModule } from '@nestjs/bullmq';
 import { LoggerModule } from 'nestjs-pino';
-import { writeFileSync } from 'node:fs';
-import path from 'node:path';
+import { Client, type Example } from 'langsmith';
+import { evaluate, type EvaluationResult } from 'langsmith/evaluation';
 import { PrismaModule } from '../../prisma/prisma.module';
 import { PrismaService } from '../../prisma/prisma.service';
+import { AiModule } from '../../src/ai/ai.module';
+import { AGENT_MODELS } from '../../src/ai/ai.config';
 import { AiChatService } from '../../src/ai-chat/ai-chat.service';
+import { BillingModule } from '../../src/billing/billing.module';
 import { ServiceTrackingModule } from '../../src/service-tracking/service-tracking.module';
 import { ServiceTrackingService } from '../../src/service-tracking/service-tracking.service';
 import type { ChatStreamEvent } from '../../src/ai-chat/ai-chat.types';
@@ -21,8 +24,10 @@ import { CHAIN_PERCENTAGE, CHAIN_REPLACEMENT, FORK_PERCENTAGE, dayAgo } from './
 import { QUESTIONS, type EvalCheck, type EvalItem, type Needle } from './questions';
 import { evalPrisma, seedEvalGarage, type SeededGarage } from './seed_eval';
 
-// Three runs and a majority: two of three is a pass, so one bad draw does not read as a break.
-const RUNS_PER_ITEM = 3;
+const DATASET = 'bikecheck-chat';
+
+// Three runs of each item, so one bad draw does not read as a break; two of three is a pass.
+const REPETITIONS = 3;
 const RUNS_TO_PASS = 2;
 
 // Everything AiChatService needs and nothing the API adds. The queue is only here because the
@@ -33,6 +38,8 @@ const RUNS_TO_PASS = 2;
     BullModule.forRoot({ connection: { host: process.env.REDIS_HOST ?? 'localhost', port: 6379 } }),
     PrismaModule,
     ServiceTrackingModule,
+    BillingModule,
+    AiModule,
   ],
   providers: [AiChatService],
 })
@@ -55,15 +62,12 @@ interface TurnResult {
 interface RunResult {
   passed: boolean;
   reasons: string[];
-  answer: string;
-  calls: ToolCall[];
 }
 
-interface ItemResult {
-  id: string;
-  category: string;
-  passed: boolean;
-  runs: RunResult[];
+// What a dataset example carries: the item's id and turns in, its check as the reference.
+interface ItemInputs {
+  item_id: string;
+  turns: EvalItem['turns'];
 }
 
 // Numbers are read, not spelled: "1 620 Kc", "1620,-" and "1620" are the same answer, and so are
@@ -155,7 +159,7 @@ function checkRun(item: EvalItem, result: TurnResult): RunResult {
     reasons.push(`chybi datum ${chainReplacementForms().join(' / ')}`);
   }
 
-  return { passed: reasons.length === 0, reasons, answer: result.answer, calls: result.calls };
+  return { passed: reasons.length === 0, reasons };
 }
 
 // One item, start to finish: the thread is emptied first, so the questions cannot bleed into
@@ -206,14 +210,6 @@ async function runItem(
   return last;
 }
 
-function line(result: ItemResult): string {
-  const mark = result.passed ? 'PASS' : 'FAIL';
-  const passes = result.runs.filter((run) => run.passed).length;
-  const why = result.passed ? '' : ` - ${[...new Set(result.runs.flatMap((run) => run.reasons))].join('; ')}`;
-
-  return `${mark} ${result.id} (${String(passes)}/${String(RUNS_PER_ITEM)})${why}`;
-}
-
 // The two wear readings the questions quote are arithmetic the app owns, not numbers the seed
 // can write. So they are read back before a single question is asked: a fixture that no longer
 // produces them would otherwise read as the chat inventing figures.
@@ -228,6 +224,60 @@ async function verifyReadings(tracking: ServiceTrackingService, garage: SeededGa
         'Fix fixture.ts before trusting a run.',
     );
   }
+}
+
+// The questions as a LangSmith dataset: created once, then kept in step with questions.ts, which
+// stays the source of truth. Returns the examples of the wanted items.
+async function syncDataset(client: Client, items: EvalItem[]): Promise<Example[]> {
+  if (!(await client.hasDataset({ datasetName: DATASET }))) {
+    await client.createDataset(DATASET, { description: 'BikeCheck chat questions over the seeded eval garage' });
+  }
+
+  const existing = new Map<string, Example>();
+  for await (const example of client.listExamples({ datasetName: DATASET })) {
+    existing.set(String(example.metadata?.item_id), example);
+  }
+
+  const toCreate = QUESTIONS.filter((item) => !existing.has(item.id));
+  const toUpdate = QUESTIONS.filter((item) => existing.has(item.id));
+  const stale = [...existing.entries()].filter(([id]) => !QUESTIONS.some((item) => item.id === id));
+
+  if (toCreate.length > 0) {
+    await client.createExamples(
+      toCreate.map((item) => ({
+        dataset_name: DATASET,
+        inputs: { item_id: item.id, turns: item.turns },
+        reference_outputs: { check: item.check },
+        metadata: { item_id: item.id, category: item.category },
+      })),
+    );
+  }
+  if (toUpdate.length > 0) {
+    await client.updateExamples(
+      toUpdate.map((item) => ({
+        id: existing.get(item.id)?.id ?? '',
+        inputs: { item_id: item.id, turns: item.turns },
+        outputs: { check: item.check },
+        metadata: { item_id: item.id, category: item.category },
+      })),
+    );
+  }
+  if (stale.length > 0) await client.deleteExamples(stale.map(([, example]) => example.id));
+
+  const wanted = new Set(items.map((item) => item.id));
+  const examples: Example[] = [];
+  for await (const example of client.listExamples({ datasetName: DATASET })) {
+    if (wanted.has(String(example.metadata?.item_id))) examples.push(example);
+  }
+
+  return examples;
+}
+
+function itemOf(inputs: Record<string, unknown>): EvalItem {
+  const item = QUESTIONS.find((question) => question.id === inputs.item_id);
+  if (item === undefined) throw new Error(`No question ${String(inputs.item_id)} in questions.ts`);
+
+  return item;
 }
 
 async function main(): Promise<void> {
@@ -245,44 +295,51 @@ async function main(): Promise<void> {
     await seedPrisma.$disconnect();
   }
 
+  const examples = await syncDataset(new Client(), items);
+
   const app = await NestFactory.createApplicationContext(ChatEvalModule, { logger: false });
   const chat = app.get(AiChatService);
   const prisma = app.get(PrismaService);
   await verifyReadings(app.get(ServiceTrackingService), garage);
 
-  const results: ItemResult[] = [];
+  // Item id -> whether each of its repetitions passed.
+  const passes = new Map<string, boolean[]>();
 
   try {
-    for (const item of items) {
-      const runs: RunResult[] = [];
+    const results = await evaluate(
+      async (inputs: ItemInputs): Promise<TurnResult> => await runItem(chat, prisma, garage, itemOf({ ...inputs })),
+      {
+        data: examples,
+        evaluators: [
+          ({ inputs, outputs }): EvaluationResult => {
+            const run = checkRun(itemOf(inputs), outputs as TurnResult);
+            passes.set(String(inputs.item_id), [...(passes.get(String(inputs.item_id)) ?? []), run.passed]);
 
-      for (let attempt = 0; attempt < RUNS_PER_ITEM; attempt += 1) {
-        runs.push(checkRun(item, await runItem(chat, prisma, garage, item)));
-      }
-
-      const result: ItemResult = {
-        id: item.id,
-        category: item.category,
-        passed: runs.filter((run) => run.passed).length >= RUNS_TO_PASS,
-        runs,
-      };
-
-      results.push(result);
-      console.log(line(result));
-    }
+            return { key: 'checks', score: run.passed ? 1 : 0, comment: run.reasons.join('; ') || undefined };
+          },
+        ],
+        numRepetitions: REPETITIONS,
+        // One eval user and one thread: the items must not run side by side.
+        maxConcurrency: 1,
+        experimentPrefix: `garage-${AGENT_MODELS.garage}`,
+        metadata: { models: AGENT_MODELS },
+      },
+    );
+    console.log(`Experiment: ${results.experimentName}`);
   } finally {
     await app.close();
   }
 
-  const passed = results.filter((result) => result.passed).length;
-  console.log(`\n${String(passed)}/${String(results.length)} proslo.`);
+  let passed = 0;
+  for (const item of items) {
+    const runs = passes.get(item.id) ?? [];
+    const ok = runs.filter(Boolean).length >= RUNS_TO_PASS;
+    if (ok) passed += 1;
+    console.log(`${ok ? 'PASS' : 'FAIL'} ${item.id} (${String(runs.filter(Boolean).length)}/${String(runs.length)})`);
+  }
+  console.log(`\n${String(passed)}/${String(items.length)} proslo. Detaily v LangSmith.`);
 
-  // The whole of every answer, so a failure can be read without paying for the run again.
-  const output = path.join(__dirname, 'last-run.json');
-  writeFileSync(output, JSON.stringify({ ranAt: new Date().toISOString(), results }, null, 2), 'utf8');
-  console.log(`Detaily: ${output}`);
-
-  process.exitCode = passed === results.length ? 0 : 1;
+  process.exitCode = passed === items.length ? 0 : 1;
 }
 
 void main();

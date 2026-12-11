@@ -1,12 +1,16 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { getLoggerToken } from 'nestjs-pino';
+import { MemorySaver } from '@langchain/langgraph';
+import { AIMessage } from '@langchain/core/messages';
 import { BillingService } from '../billing/billing.service';
 import { unlockedBilling } from '../billing/unlocked-billing.mock';
-import { getLoggerToken } from 'nestjs-pino';
-import { MockLanguageModelV3 } from 'ai/test';
-import type { LanguageModelV3CallOptions, LanguageModelV3GenerateResult, LanguageModelV3Usage } from '@ai-sdk/provider';
 import { AiChatService } from './ai-chat.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ServiceTrackingService } from '../service-tracking/service-tracking.service';
+import { CHECKPOINTER } from '../ai/checkpointer';
+import { ModelFactory } from '../ai/model-factory';
+import type { AgentName } from '../ai/ai.config';
+import { FakeChatModel, callsTool, saysText, type FakeCall, type FakeScript } from '../ai/fake-chat-model.mock';
 import type { ChatStreamEvent } from './ai-chat.types';
 
 const OWNER_ID = 7;
@@ -36,36 +40,6 @@ const GARAGE = [
   },
 ];
 
-function usage(input: number, output: number): LanguageModelV3Usage {
-  return {
-    inputTokens: { total: input, noCache: undefined, cacheRead: undefined, cacheWrite: undefined },
-    outputTokens: { total: output, text: undefined, reasoning: undefined },
-  };
-}
-
-function saysText(text: string): LanguageModelV3GenerateResult {
-  return {
-    content: [{ type: 'text', text }],
-    finishReason: { unified: 'stop', raw: 'stop' },
-    usage: usage(10, 5),
-    warnings: [],
-  };
-}
-
-function callsGarage(toolCallId: string): LanguageModelV3GenerateResult {
-  return {
-    content: [{ type: 'tool-call', toolCallId, toolName: 'get_garage', input: '{}' }],
-    finishReason: { unified: 'tool-calls', raw: 'tool_calls' },
-    usage: usage(10, 5),
-    warnings: [],
-  };
-}
-
-// A round with tools is a round the model may still call one in; the last turn has none.
-function hasTools(options: LanguageModelV3CallOptions): boolean {
-  return (options.tools ?? []).length > 0;
-}
-
 // One past turn as the thread stores it, newest message first - the order the history is read
 // in. `answerChars` is what makes a turn expensive enough to be cut.
 function storedTurn(index: number, answerChars: number): { role: string; content: string }[] {
@@ -81,8 +55,10 @@ function abortError(): Error {
   return error;
 }
 
-// How a stub answers: one result per call, or a function that decides per call.
-type MockedGenerate = NonNullable<ConstructorParameters<typeof MockLanguageModelV3>[0]>['doGenerate'];
+// The last word is the one call with the tools switched off.
+function isLastWord(call: FakeCall): boolean {
+  return call.toolChoice === 'none';
+}
 
 // What one write of the thread was asked to store.
 interface CreateArg {
@@ -91,18 +67,32 @@ interface CreateArg {
     content: string;
     bike_id: number | null;
     total_tokens?: number;
-    chat_tool_calls?: { create: unknown[] };
+  };
+}
+
+// What one agent_runs write was asked to store.
+interface AgentRunArg {
+  data: {
+    agent: string;
+    model: string;
+    status: string;
+    parent_run_id: number | null;
+    input_tokens: number;
+    output_tokens: number;
+    chat_tool_calls: { create: unknown[] };
   };
 }
 
 describe('AiChatService', () => {
   let service: AiChatService;
   let events: ChatStreamEvent[];
+  let models: Partial<Record<AgentName, FakeChatModel>>;
 
   const mockPrisma = {
     users: { findUnique: jest.fn() },
     bikes: { findFirst: jest.fn(), findMany: jest.fn() },
     chat_messages: { create: jest.fn(), findMany: jest.fn(), aggregate: jest.fn(), deleteMany: jest.fn() },
+    agent_runs: { create: jest.fn(), findMany: jest.fn() },
     $transaction: jest.fn(),
   };
 
@@ -111,15 +101,21 @@ describe('AiChatService', () => {
 
   const mockLogger = { info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn() };
 
-  // The model in the service's place, which is the seam the loop is tested through.
-  function stub(doGenerate: MockedGenerate): MockLanguageModelV3 {
-    const model = new MockLanguageModelV3({ doGenerate });
-    Reflect.set(service, 'model', model);
-    return model;
+  const billing = unlockedBilling();
+
+  // The garage agent's script; the orchestrator always hands the question to the garage.
+  function stub(garage: FakeScript): FakeChatModel {
+    models.orchestrator = new FakeChatModel(() => callsTool('garage', 'route-1'));
+    models.garage = new FakeChatModel(garage);
+    return models.garage;
   }
 
   function created(): CreateArg[] {
     return mockPrisma.chat_messages.create.mock.calls.map(([arg]: [CreateArg]) => arg);
+  }
+
+  function runsWritten(): AgentRunArg[] {
+    return mockPrisma.agent_runs.create.mock.calls.map(([arg]: [AgentRunArg]) => arg);
   }
 
   function emit(event: ChatStreamEvent): void {
@@ -129,17 +125,27 @@ describe('AiChatService', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
     events = [];
+    models = {};
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AiChatService,
         { provide: PrismaService, useValue: mockPrisma },
-        {
-          provide: BillingService,
-          useValue: unlockedBilling(),
-        },
+        { provide: BillingService, useValue: billing },
         { provide: ServiceTrackingService, useValue: mockServiceTracking },
         { provide: getLoggerToken(AiChatService.name), useValue: mockLogger },
+        // The seam the agents are tested through: each gets its scripted fake.
+        {
+          provide: ModelFactory,
+          useValue: {
+            model: (agent: AgentName): FakeChatModel => {
+              const model = models[agent];
+              if (model === undefined) throw new Error(`no fake model for ${agent}`);
+              return model;
+            },
+          },
+        },
+        { provide: CHECKPOINTER, useValue: new MemorySaver() },
       ],
     }).compile();
 
@@ -161,19 +167,22 @@ describe('AiChatService', () => {
         created_at: CREATED_AT,
       }),
     );
+    mockPrisma.agent_runs.create.mockImplementation(({ data }: AgentRunArg) =>
+      Promise.resolve({ id: data.agent === 'orchestrator' ? 100 : 101 }),
+    );
   });
 
   afterEach(() => {
     jest.useRealTimers();
   });
 
-  it('writes the whole turn and what the model did, but never what a tool returned', async () => {
-    stub([callsGarage('call-1'), saysText('You have a Santa Cruz Hightower.')]);
+  it('writes the whole turn and a run per agent, but never what a tool returned', async () => {
+    stub([callsTool('get_garage', 'call-1'), saysText('You have a Santa Cruz Hightower.')]);
 
     await service.ask(OWNER_ID, { question: 'Jaká mám kola?' }, emit);
 
     expect(events).toEqual([
-      { type: 'step', tool: 'get_garage' },
+      { type: 'step', agent: 'garage', tool: 'get_garage' },
       {
         type: 'done',
         message: {
@@ -189,36 +198,68 @@ describe('AiChatService', () => {
     const writes = created();
     expect(writes.map((write) => write.data.role)).toEqual(['user', 'assistant']);
     expect(writes[0].data.content).toBe('Jaká mám kola?');
-    expect(writes[1].data.total_tokens).toBe(30);
-    expect(writes[1].data.chat_tool_calls?.create).toEqual([
+    // Orchestrator 15, garage two rounds of 15.
+    expect(writes[1].data.total_tokens).toBe(45);
+
+    const [orchestrator, garage] = runsWritten();
+    expect(orchestrator.data).toEqual(
+      expect.objectContaining({
+        agent: 'orchestrator',
+        model: 'gpt-6-luna',
+        status: 'completed',
+        parent_run_id: null,
+        input_tokens: 10,
+        output_tokens: 5,
+      }),
+    );
+    expect(garage.data).toEqual(
+      expect.objectContaining({
+        agent: 'garage',
+        status: 'completed',
+        parent_run_id: 100,
+        input_tokens: 20,
+        output_tokens: 10,
+      }),
+    );
+    expect(garage.data.chat_tool_calls.create).toEqual([
       {
         tool_name: 'get_garage',
         arguments: {},
         row_count: 1,
         truncated: false,
         duration_ms: expect.any(Number) as number,
+        message_id: 2,
       },
     ]);
 
-    // Nothing of what the tool answered reaches the row.
-    expect(JSON.stringify(writes[1])).not.toContain('Shimano');
+    // Nothing of what the tool answered reaches the rows.
+    expect(JSON.stringify(runsWritten())).not.toContain('Shimano');
+  });
+
+  it('counts one AI question however many agents ran', async () => {
+    stub([saysText('You have a Santa Cruz Hightower.')]);
+
+    await service.ask(OWNER_ID, { question: 'Jaká mám kola?' }, emit);
+
+    expect(billing.countAiQuestion).toHaveBeenCalledTimes(1);
+    expect(runsWritten()).toHaveLength(2);
   });
 
   it('sends a last turn with the tools switched off when the rounds run out', async () => {
-    const model = stub((options) =>
-      Promise.resolve(
-        hasTools(options) ? callsGarage(`call-${String(options.prompt.length)}`) : saysText('Ten rounds in.'),
-      ),
+    const model = stub((call) =>
+      isLastWord(call) ? saysText('Ten rounds in.') : callsTool('get_garage', `call-${String(call.messages.length)}`),
     );
 
     await service.ask(OWNER_ID, { question: 'Jaká mám kola?' }, emit);
 
     // Ten rounds with tools, then one without - the cap is a stopping rule, not an error.
-    expect(model.doGenerateCalls).toHaveLength(11);
-    expect(model.doGenerateCalls[10].tools ?? []).toHaveLength(0);
-    expect(JSON.stringify(model.doGenerateCalls[10].prompt)).toContain('no tools left');
+    expect(model.calls).toHaveLength(11);
+    expect(model.calls.filter(isLastWord)).toHaveLength(1);
+    expect(isLastWord(model.calls[10])).toBe(true);
+    expect(JSON.stringify(model.calls[10].messages)).toContain('no tools left');
     expect(events.filter((event) => event.type === 'step')).toHaveLength(10);
     expect(events.at(-1)).toEqual({ type: 'done', message: expect.objectContaining({ content: 'Ten rounds in.' }) });
+    expect(runsWritten()[1].data.status).toBe('stopped');
   });
 
   it('answers from what it read when the minute runs out', async () => {
@@ -227,16 +268,16 @@ describe('AiChatService', () => {
       reachedModel = resolve;
     });
 
-    stub(async (options) => {
-      if (!hasTools(options)) return saysText('From what I read, you have one bike.');
+    stub(async (call) => {
+      if (isLastWord(call)) return saysText('From what I read, you have one bike.');
 
       reachedModel();
-      return await new Promise<LanguageModelV3GenerateResult>((_resolve, reject) => {
-        options.abortSignal?.addEventListener('abort', () => reject(abortError()));
+      return await new Promise<AIMessage>((_resolve, reject) => {
+        call.signal?.addEventListener('abort', () => reject(abortError()));
       });
     });
 
-    jest.useFakeTimers();
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
     const asking = service.ask(OWNER_ID, { question: 'Jaká mám kola?' }, emit);
     await inTheModel;
     await jest.advanceTimersByTimeAsync(60_000);
@@ -269,7 +310,8 @@ describe('AiChatService', () => {
 
     await service.ask(OWNER_ID, { question: 'Jaká mám kola?' }, emit);
 
-    expect(model.doGenerateCalls).toHaveLength(0);
+    expect(model.calls).toHaveLength(0);
+    expect(models.orchestrator?.calls).toHaveLength(0);
     // A concrete time, twenty-four hours after the oldest answer in the window.
     expect(events).toEqual([{ type: 'error', reason: 'budget', retry_at: '2026-09-10T06:00:00.000Z' }]);
     expect(mockPrisma.chat_messages.create).not.toHaveBeenCalled();
@@ -312,8 +354,8 @@ describe('AiChatService', () => {
     await service.ask(OWNER_ID, { question: 'A co to druhé kolo?' }, emit);
 
     // Question and answer, twice, then the new question - never a question without its answer.
-    const prompt = model.doGenerateCalls[0].prompt;
-    expect(prompt.map((message) => message.role)).toEqual(['system', 'user', 'assistant', 'user', 'assistant', 'user']);
+    const prompt = model.calls[0].messages;
+    expect(prompt.map((message) => message.type)).toEqual(['system', 'human', 'ai', 'human', 'ai', 'human']);
 
     const sent = JSON.stringify(prompt);
     expect(sent).toContain('question-3');
@@ -333,14 +375,49 @@ describe('AiChatService', () => {
 
     await service.ask(OWNER_ID, { question: 'Jaká mám kola?' }, emit);
 
-    const prompt = model.doGenerateCalls[0].prompt;
-    expect(prompt.map((message) => message.role)).toEqual(['system', 'user']);
+    const prompt = model.calls[0].messages;
+    expect(prompt.map((message) => message.type)).toEqual(['system', 'human']);
     expect(JSON.stringify(prompt)).toContain('Jaká mám kola?');
     expect(JSON.stringify(prompt)).not.toContain('question-1');
     expect(events.at(-1)).toEqual({
       type: 'done',
       message: expect.objectContaining({ content: 'You have a Santa Cruz Hightower.' }),
     });
+  });
+
+  it('refuses to resume a run that is not paused for this user', async () => {
+    stub([saysText('Never asked.')]);
+
+    await service.resume(OWNER_ID, 'no-such-thread', 'search', emit);
+
+    expect(events).toEqual([{ type: 'error', reason: 'failed' }]);
+    expect(models.garage?.calls).toHaveLength(0);
+  });
+
+  it('prices an answer per agent and model at read time', async () => {
+    mockPrisma.agent_runs.findMany.mockResolvedValue([
+      { agent: 'orchestrator', model: 'gpt-6-luna', input_tokens: 1_000_000, cached_tokens: 0, output_tokens: 0 },
+      {
+        agent: 'garage',
+        model: 'gpt-6-luna',
+        input_tokens: 1_000_000,
+        cached_tokens: 1_000_000,
+        output_tokens: 1_000_000,
+      },
+    ]);
+
+    const cost = await service.getAnswerCost(OWNER_ID, 2);
+
+    expect(mockPrisma.agent_runs.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { message_id: 2, chat_messages: { user_id: OWNER_ID } } }),
+    );
+    // Luna: $0.10 input, $0.01 cached, $0.50 output per 1M; 21 CZK to the dollar.
+    expect(cost.agents.map((row) => [row.agent, row.cost_czk])).toEqual([
+      ['orchestrator', expect.closeTo(2.1) as number],
+      ['garage', expect.closeTo(10.71) as number],
+    ]);
+    expect(cost.cost_czk).toBeCloseTo(12.81);
+    expect(cost.input_tokens).toBe(2_000_000);
   });
 
   it('reads the thread of the logged-in user, oldest first', async () => {

@@ -1,0 +1,104 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { getLoggerToken } from 'nestjs-pino';
+import { MemorySaver, interrupt } from '@langchain/langgraph';
+import { BillingService } from '../billing/billing.service';
+import { unlockedBilling } from '../billing/unlocked-billing.mock';
+import { AiChatService } from './ai-chat.service';
+import { PrismaService } from '../../prisma/prisma.service';
+import { ServiceTrackingService } from '../service-tracking/service-tracking.service';
+import { CHECKPOINTER } from '../ai/checkpointer';
+import { ModelFactory } from '../ai/model-factory';
+import { FakeChatModel, callsTool } from '../ai/fake-chat-model.mock';
+import type { ChatStreamEvent } from './ai-chat.types';
+
+// No agent pauses yet (the Shopper will), so the garage agent stands in for one: it asks the
+// owner through interrupt() and answers with what they said.
+jest.mock('./agents/garage/garage.agent', () => ({
+  runGarageAgent: jest.fn(() => {
+    const said = interrupt<string, string>('Search bazaars?');
+    return Promise.resolve({
+      answer: `You said ${said}.`,
+      status: 'completed',
+      usage: { input_tokens: 10, cached_tokens: 0, output_tokens: 5 },
+    });
+  }),
+}));
+
+const OWNER_ID = 7;
+const STRANGER_ID = 8;
+
+describe('AiChatService interrupt and resume', () => {
+  let service: AiChatService;
+  let events: ChatStreamEvent[];
+
+  const mockPrisma = {
+    users: { findUnique: jest.fn().mockResolvedValue({ language: 'cs', currency: 'CZK' }) },
+    bikes: { findFirst: jest.fn() },
+    chat_messages: {
+      create: jest.fn(({ data }: { data: { role: string; content: string } }) =>
+        Promise.resolve({ id: 2, role: data.role, content: data.content, bike_id: null, created_at: new Date() }),
+      ),
+      findMany: jest.fn().mockResolvedValue([]),
+      aggregate: jest.fn().mockResolvedValue({ _sum: { total_tokens: 0 }, _min: { created_at: null } }),
+    },
+    agent_runs: { create: jest.fn().mockResolvedValue({ id: 100 }) },
+    $transaction: jest.fn((work: (tx: unknown) => Promise<unknown>) => work(mockPrisma)),
+  };
+  const billing = unlockedBilling();
+  const emit = (event: ChatStreamEvent): void => {
+    events.push(event);
+  };
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    events = [];
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        AiChatService,
+        { provide: PrismaService, useValue: mockPrisma },
+        { provide: BillingService, useValue: billing },
+        { provide: ServiceTrackingService, useValue: {} },
+        { provide: getLoggerToken(AiChatService.name), useValue: { info: jest.fn(), warn: jest.fn() } },
+        { provide: ModelFactory, useValue: { model: () => new FakeChatModel(() => callsTool('garage', 'route-1')) } },
+        { provide: CHECKPOINTER, useValue: new MemorySaver() },
+      ],
+    }).compile();
+
+    service = module.get<AiChatService>(AiChatService);
+  });
+
+  // The thread id the paused run was announced with.
+  function pausedThread(): string {
+    const pause = events.find((event) => event.type === 'interrupt');
+    if (pause?.type !== 'interrupt') throw new Error('the run did not pause');
+    return pause.thread_id;
+  }
+
+  it('pauses without writing anything, then finishes the turn on resume and counts it once', async () => {
+    await service.ask(OWNER_ID, { question: 'Najdi mi vidlici.' }, emit);
+
+    expect(events).toEqual([{ type: 'interrupt', thread_id: expect.any(String) as string, value: 'Search bazaars?' }]);
+    expect(mockPrisma.chat_messages.create).not.toHaveBeenCalled();
+
+    await service.resume(OWNER_ID, pausedThread(), 'search', emit);
+
+    expect(events.at(-1)).toEqual({ type: 'done', message: expect.objectContaining({ content: 'You said search.' }) });
+    expect(mockPrisma.chat_messages.create.mock.calls.map(([arg]) => arg.data.content)).toEqual([
+      'Najdi mi vidlici.',
+      'You said search.',
+    ]);
+    expect(billing.countAiQuestion).toHaveBeenCalledTimes(1);
+    // The orchestrator from before the pause and the garage after it.
+    expect(mockPrisma.agent_runs.create).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not let another user resume the run', async () => {
+    await service.ask(OWNER_ID, { question: 'Najdi mi vidlici.' }, emit);
+
+    await service.resume(STRANGER_ID, pausedThread(), 'search', emit);
+
+    expect(events.at(-1)).toEqual({ type: 'error', reason: 'failed' });
+    expect(mockPrisma.chat_messages.create).not.toHaveBeenCalled();
+  });
+});

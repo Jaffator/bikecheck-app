@@ -1747,6 +1747,10 @@
           "type": "integer",
           "default": 0
         },
+        "is_admin": {
+          "type": "boolean",
+          "default": false
+        },
         "accounts": {
           "type": "array",
           "items": {
@@ -2187,6 +2191,12 @@
           "items": {
             "$ref": "#/definitions/chat_tool_calls"
           }
+        },
+        "agent_runs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/agent_runs"
+          }
         }
       }
     },
@@ -2231,6 +2241,92 @@
         },
         "chat_messages": {
           "$ref": "#/definitions/chat_messages"
+        },
+        "agent_runs": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/agent_runs"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "agent_runs": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "agent": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "input_summary": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "output_summary": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "input_tokens": {
+          "type": "integer",
+          "default": 0
+        },
+        "cached_tokens": {
+          "type": "integer",
+          "default": 0
+        },
+        "output_tokens": {
+          "type": "integer",
+          "default": 0
+        },
+        "duration_ms": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "chat_messages": {
+          "$ref": "#/definitions/chat_messages"
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/agent_runs"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/agent_runs"
+          }
+        },
+        "chat_tool_calls": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/chat_tool_calls"
+          }
         }
       }
     }
@@ -2347,6 +2443,9 @@
     },
     "chat_tool_calls": {
       "$ref": "#/definitions/chat_tool_calls"
+    },
+    "agent_runs": {
+      "$ref": "#/definitions/agent_runs"
     }
   }
 }

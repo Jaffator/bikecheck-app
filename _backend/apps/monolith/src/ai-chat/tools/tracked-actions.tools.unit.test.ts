@@ -1,4 +1,3 @@
-import type { ToolCallOptions } from 'ai';
 import type { PrismaService } from '../../../prisma/prisma.service';
 import type { Response_GarageTrackedActionDto } from '../../service-tracking/dto/response-garage-tracked-action';
 import type { ServiceTrackingService } from '../../service-tracking/service-tracking.service';
@@ -21,7 +20,6 @@ const PAGE_SIZE = 50;
 const TOO_MANY = 70;
 
 // What the model would send with a call. The tool reads only its input.
-const CALL: ToolCallOptions = { toolCallId: 'test-call', messages: [] };
 
 // One reading as the garage path hands it over, the i18n keys and the year included - so a test
 // can watch them stay out of the row.
@@ -104,7 +102,7 @@ describe('trackedActionTools', () => {
   });
 
   it('hands the reading over finished, with what is left of the interval worked out here', async () => {
-    const page = await tools(OWNER_ID).list_tracked_actions.execute({}, CALL);
+    const page = await tools(OWNER_ID).list_tracked_actions.execute({});
 
     expect(page.total_count).toBe(1);
     expect(page.truncated).toBeUndefined();
@@ -134,7 +132,7 @@ describe('trackedActionTools', () => {
   it('reads a reading past its interval as a negative remaining, and never caps the percentage', async () => {
     readings([action({ current: 5300, interval: 4000, percentage: 132, level: 'overdue' })]);
 
-    const page = await tools(OWNER_ID).list_tracked_actions.execute({}, CALL);
+    const page = await tools(OWNER_ID).list_tracked_actions.execute({});
 
     expect(page.rows[0].remaining).toBe(-1300);
     expect(page.rows[0].percentage).toBe(132);
@@ -142,7 +140,7 @@ describe('trackedActionTools', () => {
   });
 
   it('drops the year and the i18n keys, so a bike is named the one way every other tool names it', async () => {
-    const answered = JSON.stringify(await tools(OWNER_ID).list_tracked_actions.execute({}, CALL));
+    const answered = JSON.stringify(await tools(OWNER_ID).list_tracked_actions.execute({}));
 
     expect(answered).not.toContain('year');
     expect(answered).not.toContain('2022');
@@ -157,7 +155,7 @@ describe('trackedActionTools', () => {
     ]);
     ridden([SECOND_BIKE_ID]);
 
-    const page = await tools(OWNER_ID).list_tracked_actions.execute({}, CALL);
+    const page = await tools(OWNER_ID).list_tracked_actions.execute({});
 
     expect(page.rows.map((row) => row.unfed)).toEqual([true, false]);
   });
@@ -165,7 +163,7 @@ describe('trackedActionTools', () => {
   it('asks about the bikes it read and nobody else, in one grouped query', async () => {
     readings([action(), action({ bike_id: SECOND_BIKE_ID, component_mounted_id: FORK_ID })]);
 
-    await tools(OWNER_ID).list_tracked_actions.execute({}, CALL);
+    await tools(OWNER_ID).list_tracked_actions.execute({});
 
     expect(mockPrisma.rides.groupBy).toHaveBeenCalledTimes(1);
     expect(mockPrisma.rides.groupBy).toHaveBeenCalledWith(
@@ -184,7 +182,7 @@ describe('trackedActionTools', () => {
       action({ component_mounted_id: FORK_ID, event_action_id: FORK_SERVICE, percentage: 120, level: 'overdue' }),
     ]);
 
-    const page = await tools(OWNER_ID).list_tracked_actions.execute({}, CALL);
+    const page = await tools(OWNER_ID).list_tracked_actions.execute({});
 
     expect(pairs(page.rows)).toEqual([
       `${FORK_ID}:${FORK_SERVICE}`,
@@ -198,7 +196,7 @@ describe('trackedActionTools', () => {
   it('passes the cutoff to the service rather than filtering the readings itself', async () => {
     readings([action({ percentage: 90 }), action({ component_mounted_id: FORK_ID, percentage: 40, level: 'good' })]);
 
-    const page = await tools(OWNER_ID).list_tracked_actions.execute({ min_percentage: 80 }, CALL);
+    const page = await tools(OWNER_ID).list_tracked_actions.execute({ min_percentage: 80 });
 
     expect(mockTracking.getGarageTrackedActions).toHaveBeenCalledWith(OWNER_ID, 80);
     expect(page.total_count).toBe(1);
@@ -206,7 +204,7 @@ describe('trackedActionTools', () => {
   });
 
   it('reads a cutoff below zero as no cutoff at all', async () => {
-    await tools(OWNER_ID).list_tracked_actions.execute({ min_percentage: -5 }, CALL);
+    await tools(OWNER_ID).list_tracked_actions.execute({ min_percentage: -5 });
 
     expect(mockTracking.getGarageTrackedActions).toHaveBeenCalledWith(OWNER_ID, 0);
   });
@@ -214,14 +212,14 @@ describe('trackedActionTools', () => {
   it('keeps only the bike asked for', async () => {
     readings([action(), action({ bike_id: SECOND_BIKE_ID, component_mounted_id: FORK_ID })]);
 
-    const page = await tools(OWNER_ID).list_tracked_actions.execute({ bike_id: SECOND_BIKE_ID }, CALL);
+    const page = await tools(OWNER_ID).list_tracked_actions.execute({ bike_id: SECOND_BIKE_ID });
 
     expect(page.total_count).toBe(1);
     expect(page.rows.map((row) => row.bike_id)).toEqual([SECOND_BIKE_ID]);
   });
 
   it("reads nothing of a garage that is not the caller's", async () => {
-    const page = await tools(STRANGER_ID).list_tracked_actions.execute({}, CALL);
+    const page = await tools(STRANGER_ID).list_tracked_actions.execute({});
 
     expect(page.total_count).toBe(0);
     expect(page.rows).toEqual([]);
@@ -235,14 +233,14 @@ describe('trackedActionTools', () => {
       ),
     );
 
-    const first = await tools(OWNER_ID).list_tracked_actions.execute({}, CALL);
+    const first = await tools(OWNER_ID).list_tracked_actions.execute({});
 
     expect(first.total_count).toBe(TOO_MANY);
     expect(first.rows).toHaveLength(PAGE_SIZE);
     expect(first.truncated).toBe(true);
     expect(first.next_cursor).toEqual(expect.any(String));
 
-    const second = await tools(OWNER_ID).list_tracked_actions.execute({ cursor: first.next_cursor }, CALL);
+    const second = await tools(OWNER_ID).list_tracked_actions.execute({ cursor: first.next_cursor });
 
     expect(second.total_count).toBe(TOO_MANY);
     expect(second.rows).toHaveLength(TOO_MANY - PAGE_SIZE);
@@ -261,7 +259,7 @@ describe('trackedActionTools', () => {
       ),
     );
 
-    const page = await tools(OWNER_ID).list_tracked_actions.execute({ cursor: 'not-a-cursor' }, CALL);
+    const page = await tools(OWNER_ID).list_tracked_actions.execute({ cursor: 'not-a-cursor' });
 
     expect(page.rows).toHaveLength(PAGE_SIZE);
     expect(page.rows[0].percentage).toBe(TOO_MANY);

@@ -1,5 +1,4 @@
 import { Prisma } from '@prisma/client';
-import type { ToolCallOptions } from 'ai';
 import type { PrismaService } from '../../../prisma/prisma.service';
 import { setupTools, type SetupToolSet, type SuspensionSetup } from './setup.tools';
 
@@ -15,7 +14,6 @@ const TRAIL_ID = 500;
 const PARK_ID = 501;
 
 // What the model would send with a call. The tool reads only its input.
-const CALL: ToolCallOptions = { toolCallId: 'test-call', messages: [] };
 
 // The bike a profile hangs off, as the read loads it: which sections it has and whose it is.
 interface BikeFixture {
@@ -144,7 +142,7 @@ describe('setupTools', () => {
   it('reads one row per profile, oldest first, each with its name and note', async () => {
     database([profile({ id: PARK_ID, name: 'Park', note: 'Loket, wet' }), profile()]);
 
-    const page = await tools(OWNER_ID).get_setup.execute({ bike_id: BIKE_ID }, CALL);
+    const page = await tools(OWNER_ID).get_setup.execute({ bike_id: BIKE_ID });
 
     expect(page.total_count).toBe(2);
     expect(page.truncated).toBeUndefined();
@@ -158,7 +156,7 @@ describe('setupTools', () => {
   it('reads the whole sheet of a full-suspension bike, clicks counted from fully closed', async () => {
     database([profile()]);
 
-    const page = await tools(OWNER_ID).get_setup.execute({ bike_id: BIKE_ID }, CALL);
+    const page = await tools(OWNER_ID).get_setup.execute({ bike_id: BIKE_ID });
 
     expect(page.rows[0]).toEqual({
       profile_name: 'Trail',
@@ -192,7 +190,7 @@ describe('setupTools', () => {
   it('gives the tyres in both units and names the unit the owner reads them in', async () => {
     database([profile({ bikes: fullSuspension({ users: { tire_pressure_unit: 'psi' } }) })]);
 
-    const row = (await tools(OWNER_ID).get_setup.execute({ bike_id: BIKE_ID }, CALL)).rows[0];
+    const row = (await tools(OWNER_ID).get_setup.execute({ bike_id: BIKE_ID })).rows[0];
 
     expect(row.tire_pressure_unit).toBe('psi');
     expect(row.tires.front).toEqual({ psi: 26.1, bar: 1.8 });
@@ -209,8 +207,8 @@ describe('setupTools', () => {
       }),
     ]);
 
-    const hardtail = (await tools(OWNER_ID).get_setup.execute({ bike_id: HARDTAIL_ID }, CALL)).rows[0];
-    const gravel = (await tools(OWNER_ID).get_setup.execute({ bike_id: GRAVEL_ID }, CALL)).rows[0];
+    const hardtail = (await tools(OWNER_ID).get_setup.execute({ bike_id: HARDTAIL_ID })).rows[0];
+    const gravel = (await tools(OWNER_ID).get_setup.execute({ bike_id: GRAVEL_ID })).rows[0];
 
     expect(suspension(hardtail.fork).pressure_psi).toBe(82);
     expect(hardtail.shock).toBeNull();
@@ -222,7 +220,7 @@ describe('setupTools', () => {
   it('reads a number nobody wrote down as null and a missing note as empty', async () => {
     database([blankProfile()]);
 
-    const row = (await tools(OWNER_ID).get_setup.execute({ bike_id: BIKE_ID }, CALL)).rows[0];
+    const row = (await tools(OWNER_ID).get_setup.execute({ bike_id: BIKE_ID })).rows[0];
 
     expect(row.note).toBe('');
     expect(row.tires).toEqual({ front: { psi: null, bar: null }, rear: { psi: null, bar: null } });
@@ -241,7 +239,7 @@ describe('setupTools', () => {
   it('reads a recorded zero as a zero, not as a gap', async () => {
     database([blankProfile({ fork_compression_hs: 0, fork_tokens: 0 })]);
 
-    const fork = suspension((await tools(OWNER_ID).get_setup.execute({ bike_id: BIKE_ID }, CALL)).rows[0].fork);
+    const fork = suspension((await tools(OWNER_ID).get_setup.execute({ bike_id: BIKE_ID })).rows[0].fork);
 
     expect(fork.compression_hs_clicks).toBe(0);
     expect(fork.tokens).toBe(0);
@@ -250,7 +248,7 @@ describe('setupTools', () => {
   it('says nothing about when a profile was written', async () => {
     database([profile()]);
 
-    const answered = JSON.stringify(await tools(OWNER_ID).get_setup.execute({ bike_id: BIKE_ID }, CALL));
+    const answered = JSON.stringify(await tools(OWNER_ID).get_setup.execute({ bike_id: BIKE_ID }));
 
     expect(answered).not.toContain('created_at');
     expect(answered).not.toContain('updated_at');
@@ -260,7 +258,7 @@ describe('setupTools', () => {
   it('reads nothing off a bike with no profile', async () => {
     database([profile()]);
 
-    const page = await tools(OWNER_ID).get_setup.execute({ bike_id: HARDTAIL_ID }, CALL);
+    const page = await tools(OWNER_ID).get_setup.execute({ bike_id: HARDTAIL_ID });
 
     expect(page.rows).toEqual([]);
     expect(page.total_count).toBe(0);
@@ -272,7 +270,7 @@ describe('setupTools', () => {
       profile(),
     ]);
 
-    const archived = await tools(OWNER_ID).get_setup.execute({ bike_id: ARCHIVED_BIKE_ID }, CALL);
+    const archived = await tools(OWNER_ID).get_setup.execute({ bike_id: ARCHIVED_BIKE_ID });
 
     expect(archived.rows).toEqual([]);
     expect(archived.total_count).toBe(0);
@@ -281,7 +279,7 @@ describe('setupTools', () => {
   it('returns nothing for a stranger', async () => {
     database([profile()]);
 
-    const page = await tools(STRANGER_ID).get_setup.execute({ bike_id: BIKE_ID }, CALL);
+    const page = await tools(STRANGER_ID).get_setup.execute({ bike_id: BIKE_ID });
 
     expect(page.rows).toEqual([]);
     expect(page.total_count).toBe(0);

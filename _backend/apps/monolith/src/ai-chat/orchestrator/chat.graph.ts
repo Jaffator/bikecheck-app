@@ -1,0 +1,108 @@
+import { randomUUID } from 'node:crypto';
+import { Command, END, START, StateGraph, type BaseCheckpointSaver, type StateSnapshot } from '@langchain/langgraph';
+import type { RunnableConfig } from '@langchain/core/runnables';
+import { AIMessage, SystemMessage } from '@langchain/core/messages';
+import type { StructuredToolInterface } from '@langchain/core/tools';
+import { z } from 'zod';
+import { AGENT_MODELS, type AgentName } from '../../ai/ai.config';
+import { summary, tokenUsage, type AgentRunRecord, type ToolCallRecord } from '../../ai/agent-run';
+import type { ModelFactory } from '../../ai/model-factory';
+import type { EmitChatEvent } from '../ai-chat.types';
+import { runGarageAgent } from '../agents/garage/garage.agent';
+import { ChatState, type ChatStateValues } from './chat.state';
+
+// The chat as a graph: the orchestrator decides which agent takes the question, the agent
+// answers. Supervisor style - agents are offered to the orchestrator as tools.
+
+export interface ChatGraphDeps {
+  models: ModelFactory;
+  // The garage tools for this user, each reporting its calls to `onCall`.
+  garageTools: (onCall: (record: ToolCallRecord) => void) => StructuredToolInterface[];
+  emit: EmitChatEvent;
+  checkpointer: BaseCheckpointSaver;
+}
+
+// The agents the orchestrator can hand a question to, described for its model.
+const AGENTS = {
+  garage:
+    "Questions about the user's own bikes, mounted components, services, setup, costs and wear - " +
+    'and anything that fits no other agent, which the garage agent turns away itself.',
+} satisfies Partial<Record<AgentName, string>>;
+
+type CalledAgent = keyof typeof AGENTS;
+
+const ROUTES = Object.entries(AGENTS).map(([name, description]) => ({ name, description, schema: z.object({}) }));
+
+const ORCHESTRATOR_PROMPT = `
+You route the user's last message in a bike maintenance app to exactly one agent. Read the
+conversation for context and call the tool of the agent that should answer. Never answer yourself.
+`.trim();
+
+// The compiled graph as the service drives it.
+export interface ChatGraph {
+  invoke(input: Partial<ChatStateValues> | Command, config: RunnableConfig): Promise<unknown>;
+  getState(config: RunnableConfig): Promise<StateSnapshot>;
+}
+
+// ---------- The chat graph for one turn ----------
+// Compiled per turn: the tools close over the user and the stream, the structure never changes.
+export function buildChatGraph(deps: ChatGraphDeps): ChatGraph {
+  const orchestrator = async (state: ChatStateValues): Promise<Command> => {
+    const started = performance.now();
+    const router = deps.models.model('orchestrator').bindTools?.(ROUTES, { tool_choice: 'required' });
+    if (router === undefined) throw new Error('the orchestrator model cannot bind tools');
+
+    const reply = await router.invoke([new SystemMessage(ORCHESTRATOR_PROMPT), ...state.messages]);
+    const chosen = AIMessage.isInstance(reply) ? reply.tool_calls?.[0]?.name : undefined;
+    const agent: CalledAgent = chosen !== undefined && chosen in AGENTS ? (chosen as CalledAgent) : 'garage';
+
+    const run: AgentRunRecord = {
+      key: randomUUID(),
+      parentKey: null,
+      agent: 'orchestrator',
+      model: AGENT_MODELS.orchestrator,
+      status: 'completed',
+      input_summary: summary(state.question),
+      output_summary: agent,
+      ...tokenUsage([reply]),
+      duration_ms: Math.round(performance.now() - started),
+      calls: [],
+    };
+
+    return new Command({ goto: agent, update: { runs: [run] } });
+  };
+
+  const garage = async (state: ChatStateValues): Promise<Partial<ChatStateValues>> => {
+    const started = performance.now();
+    const calls: ToolCallRecord[] = [];
+    const result = await runGarageAgent({
+      model: deps.models.model('garage'),
+      tools: deps.garageTools((record) => calls.push(record)),
+      context: state.context,
+      messages: state.messages,
+      emit: deps.emit,
+    });
+
+    const run: AgentRunRecord = {
+      key: randomUUID(),
+      parentKey: state.runs.findLast((caller) => caller.agent === 'orchestrator')?.key ?? null,
+      agent: 'garage',
+      model: AGENT_MODELS.garage,
+      status: result.status,
+      input_summary: summary(state.question),
+      output_summary: summary(result.answer),
+      ...result.usage,
+      duration_ms: Math.round(performance.now() - started),
+      calls,
+    };
+
+    return { answer: result.answer, runs: [run] };
+  };
+
+  return new StateGraph(ChatState)
+    .addNode('orchestrator', orchestrator, { ends: Object.keys(AGENTS) })
+    .addNode('garage', garage)
+    .addEdge(START, 'orchestrator')
+    .addEdge('garage', END)
+    .compile({ checkpointer: deps.checkpointer });
+}

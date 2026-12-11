@@ -1,4 +1,4 @@
-import type { Tool, ToolCallOptions } from 'ai';
+import type { z } from 'zod';
 
 // The envelope every list tool hands the model. `total_count` is always there, so a figure can
 // be told truthfully without reading every row; no `next_cursor` means the end.
@@ -16,11 +16,13 @@ export interface ToolPage<Row> {
   next_cursor?: string;
 }
 
-// A tool of this domain at the type it actually has: it always executes and always answers with
-// a page. The narrow signature comes first on purpose - that is the one a call resolves to.
-export type PageTool<Input, Row> = {
-  execute: (input: Input, options: ToolCallOptions) => Promise<ToolPage<Row>>;
-} & Tool<Input, ToolPage<Row>>;
+// A tool of this domain: a description and a zod schema for the model, and an execute that always
+// answers with a page. Free of any AI framework; the LangChain wrapper adapts it.
+export interface PageTool<Input, Row> {
+  description: string;
+  inputSchema: z.ZodType<Input>;
+  execute: (input: Input) => Promise<ToolPage<Row>>;
+}
 
 // Whether the model narrowed the list at all. One rule for every tool; `cursor` is paging rather
 // than a filter, so it does not count.

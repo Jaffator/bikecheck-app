@@ -1,5 +1,3 @@
-import { validateTypes } from '@ai-sdk/provider-utils';
-import type { ToolCallOptions } from 'ai';
 import type { PrismaService } from '../../../prisma/prisma.service';
 import { servicesTools, type ListServicesInput, type ServiceRow, type ServicesToolSet } from './services.tools';
 
@@ -28,7 +26,6 @@ const DELETED_SERVICE_ID = 402;
 const SERVICE_DATE = new Date('2026-05-14T09:00:00.000Z');
 
 // What the model would send with a call. The tool reads only its input.
-const CALL: ToolCallOptions = { toolCallId: 'test-call', messages: [] };
 
 interface BikeFixture {
   user_id: number;
@@ -210,7 +207,7 @@ describe('servicesTools', () => {
   it('reads one occasion with its actions, the parts they touched and what each cost', async () => {
     database([service()]);
 
-    const page = await tools(OWNER_ID).list_services.execute({}, CALL);
+    const page = await tools(OWNER_ID).list_services.execute({});
 
     expect(page.total_count).toBe(1);
     expect(page.truncated).toBeUndefined();
@@ -260,7 +257,7 @@ describe('servicesTools', () => {
       }),
     ]);
 
-    const [row] = (await tools(OWNER_ID).list_services.execute({}, CALL)).rows;
+    const [row] = (await tools(OWNER_ID).list_services.execute({})).rows;
 
     expect(row.cost).toBeNull();
     expect(row.note).toBe('');
@@ -291,7 +288,7 @@ describe('servicesTools', () => {
       }),
     ]);
 
-    const [row] = (await tools(OWNER_ID).list_services.execute({}, CALL)).rows;
+    const [row] = (await tools(OWNER_ID).list_services.execute({})).rows;
 
     expect(row.actions[0].tags).toEqual(['Oil change', 'Můj vlastní']);
   });
@@ -301,21 +298,21 @@ describe('servicesTools', () => {
 
     const list = tools(OWNER_ID).list_services;
 
-    expect(ids((await list.execute({ replaced_only: true, component_type_id: CHAIN_TYPE_ID }, CALL)).rows)).toEqual([
+    expect(ids((await list.execute({ replaced_only: true, component_type_id: CHAIN_TYPE_ID })).rows)).toEqual([
       SERVICE_ID,
     ]);
     // The fork was serviced on that occasion, but nothing replaced it. What comes back is the
     // whole list marked as the swap it is, never an empty page that reads like a fact.
-    const noFork = await list.execute({ replaced_only: true, component_type_id: FORK_TYPE_ID }, CALL);
+    const noFork = await list.execute({ replaced_only: true, component_type_id: FORK_TYPE_ID });
     expect(noFork.filter_ignored).toBe(true);
     expect(ids(noFork.rows)).toEqual([OTHER_SERVICE_ID, SERVICE_ID]);
-    expect(ids((await list.execute({ replaced_only: true }, CALL)).rows)).toEqual([OTHER_SERVICE_ID, SERVICE_ID]);
+    expect(ids((await list.execute({ replaced_only: true })).rows)).toEqual([OTHER_SERVICE_ID, SERVICE_ID]);
   });
 
   it('hands back a matching occasion whole, not only the action that matched', async () => {
     database([service(), forkAndPads()]);
 
-    const page = await tools(OWNER_ID).list_services.execute({ mounted_component_id: FORK_ID }, CALL);
+    const page = await tools(OWNER_ID).list_services.execute({ mounted_component_id: FORK_ID });
 
     expect(ids(page.rows)).toEqual([OTHER_SERVICE_ID]);
     expect(page.rows[0].actions.map((done) => done.action_id)).toEqual([FORK_SERVICE_ID, PADS_REPLACEMENT_ID]);
@@ -326,17 +323,17 @@ describe('servicesTools', () => {
 
     const list = tools(OWNER_ID).list_services;
 
-    expect(ids((await list.execute({ from: '2026-06-01' }, CALL)).rows)).toEqual([OTHER_SERVICE_ID]);
-    expect(ids((await list.execute({ to: '2026-05-14' }, CALL)).rows)).toEqual([SERVICE_ID]);
+    expect(ids((await list.execute({ from: '2026-06-01' })).rows)).toEqual([OTHER_SERVICE_ID]);
+    expect(ids((await list.execute({ to: '2026-05-14' })).rows)).toEqual([SERVICE_ID]);
     // An archived bike is nobody's to read, so its filter matches nothing and the unnarrowed
     // list stands in.
-    expect((await list.execute({ bike_id: ARCHIVED_BIKE_ID }, CALL)).filter_ignored).toBe(true);
+    expect((await list.execute({ bike_id: ARCHIVED_BIKE_ID })).filter_ignored).toBe(true);
   });
 
   // What the model actually sends goes through the tool's own schema first, which is where a
   // filled-in argument is either kept or dropped. Calling execute() directly would walk past it.
   async function asked(input: unknown): Promise<ListServicesInput> {
-    return await validateTypes({ value: input, schema: tools(OWNER_ID).list_services.inputSchema });
+    return await tools(OWNER_ID).list_services.inputSchema.parseAsync(input);
   }
 
   it('drops the zeros a filling model sends instead of filtering by them', async () => {
@@ -351,7 +348,7 @@ describe('servicesTools', () => {
       replaced_only: false,
     });
 
-    expect(ids((await tools(OWNER_ID).list_services.execute(input, CALL)).rows)).toEqual([SERVICE_ID]);
+    expect(ids((await tools(OWNER_ID).list_services.execute(input)).rows)).toEqual([SERVICE_ID]);
   });
 
   it('reads an empty string from a filling model as no date filter', async () => {
@@ -359,7 +356,7 @@ describe('servicesTools', () => {
 
     const input = await asked({ from: '', to: '   ' });
 
-    expect(ids((await tools(OWNER_ID).list_services.execute(input, CALL)).rows)).toEqual([SERVICE_ID]);
+    expect(ids((await tools(OWNER_ID).list_services.execute(input)).rows)).toEqual([SERVICE_ID]);
   });
 
   // Words did not stop a model reading its own empty page as a fact - see the eval - so the
@@ -367,7 +364,7 @@ describe('servicesTools', () => {
   it('hands back the unnarrowed list when the filters matched nothing', async () => {
     database([service()]);
 
-    const page = await tools(OWNER_ID).list_services.execute({ mounted_component_id: FORK_ID }, CALL);
+    const page = await tools(OWNER_ID).list_services.execute({ mounted_component_id: FORK_ID });
 
     expect(ids(page.rows)).toEqual([SERVICE_ID]);
     expect(page.total_count).toBe(1);
@@ -378,7 +375,7 @@ describe('servicesTools', () => {
   it('says nothing is recorded only when the list is empty without the filters too', async () => {
     database([]);
 
-    const page = await tools(OWNER_ID).list_services.execute({ mounted_component_id: FORK_ID }, CALL);
+    const page = await tools(OWNER_ID).list_services.execute({ mounted_component_id: FORK_ID });
 
     expect(page.rows).toEqual([]);
     expect(page.unfiltered_count).toBe(0);
@@ -388,7 +385,7 @@ describe('servicesTools', () => {
   it('leaves unfiltered_count out when the answer is empty and nothing was narrowed', async () => {
     database([]);
 
-    const page = await tools(OWNER_ID).list_services.execute({}, CALL);
+    const page = await tools(OWNER_ID).list_services.execute({});
 
     expect(page.rows).toEqual([]);
     expect(page.unfiltered_count).toBeUndefined();
@@ -397,7 +394,7 @@ describe('servicesTools', () => {
   it('leaves unfiltered_count out when the filter found something', async () => {
     database([service(), forkAndPads()]);
 
-    const page = await tools(OWNER_ID).list_services.execute({ bike_id: BIKE_ID }, CALL);
+    const page = await tools(OWNER_ID).list_services.execute({ bike_id: BIKE_ID });
 
     expect(page.unfiltered_count).toBeUndefined();
   });
@@ -409,7 +406,7 @@ describe('servicesTools', () => {
       service({ id: 3, service_date: new Date('2026-06-01T00:00:00.000Z') }),
     ]);
 
-    const page = await tools(OWNER_ID).list_services.execute({}, CALL);
+    const page = await tools(OWNER_ID).list_services.execute({});
 
     expect(ids(page.rows)).toEqual([3, 1, 2]);
   });
@@ -421,14 +418,14 @@ describe('servicesTools', () => {
     database(together);
 
     const list = tools(OWNER_ID).list_services;
-    const first = await list.execute({}, CALL);
+    const first = await list.execute({});
 
     expect(first.rows).toHaveLength(25);
     expect(first.total_count).toBe(30);
     expect(first.truncated).toBe(true);
     expect(first.next_cursor).toEqual(expect.any(String));
 
-    const second = await list.execute({ cursor: first.next_cursor }, CALL);
+    const second = await list.execute({ cursor: first.next_cursor });
 
     expect(second.rows).toHaveLength(5);
     expect(second.total_count).toBe(30);
@@ -443,7 +440,7 @@ describe('servicesTools', () => {
   it('reads nonsense from the model as no cursor and starts from the beginning', async () => {
     database([service(), forkAndPads()]);
 
-    const page = await tools(OWNER_ID).list_services.execute({ cursor: 'not-a-cursor' }, CALL);
+    const page = await tools(OWNER_ID).list_services.execute({ cursor: 'not-a-cursor' });
 
     expect(page.total_count).toBe(2);
     expect(page.rows).toHaveLength(2);
@@ -456,7 +453,7 @@ describe('servicesTools', () => {
       service({ id: 403, bike_id: ARCHIVED_BIKE_ID, bikes: bike({ is_deleted: true }) }),
     ]);
 
-    const page = await tools(OWNER_ID).list_services.execute({}, CALL);
+    const page = await tools(OWNER_ID).list_services.execute({});
 
     expect(ids(page.rows)).toEqual([SERVICE_ID]);
     expect(page.total_count).toBe(1);
@@ -465,7 +462,7 @@ describe('servicesTools', () => {
   it('returns nothing for a stranger', async () => {
     database([service()]);
 
-    const page = await tools(STRANGER_ID).list_services.execute({ bike_id: BIKE_ID }, CALL);
+    const page = await tools(STRANGER_ID).list_services.execute({ bike_id: BIKE_ID });
 
     expect(page.rows).toEqual([]);
     expect(page.total_count).toBe(0);
