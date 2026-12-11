@@ -7,6 +7,7 @@ import { AGENT_MODELS, type AgentName } from './ai.config';
 @Injectable()
 export class ModelFactory {
   model(agent: AgentName): BaseChatModel {
-    return new ChatOpenAI({ model: AGENT_MODELS[agent] });
+    // Responses API: reasoning models refuse function tools on Chat Completions.
+    return new ChatOpenAI({ model: AGENT_MODELS[agent], useResponsesApi: true });
   }
 }
