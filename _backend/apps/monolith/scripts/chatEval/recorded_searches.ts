@@ -1,0 +1,83 @@
+import type { RecordedSearch } from '../../src/ai-core/recorded-web-search.mock';
+
+// What "the web" says in the compatibility eval: the eval garage's frames and the parts asked
+// about, in the shape Tavily returns. Hand-written for the eval, so the figures are the eval's
+// ground truth, not a claim about the real products. The Author Basic has nothing recorded on
+// purpose: an unknown frame is what the agent must call uncertain.
+export const RECORDED_SEARCHES: RecordedSearch[] = [
+  {
+    match: ['spectral'],
+    results: [
+      {
+        title: 'Canyon Spectral 2021 - geometry and specifications',
+        url: 'https://www.canyon.com/spectral-2021/specs',
+        content:
+          'Canyon Spectral (2021): 27.5" wheels, 150 mm rear travel, designed around a 160 mm fork ' +
+          '(170 mm approved), 44 mm fork offset. Head tube tapered 1 1/8" - 1.5". Rear axle Boost ' +
+          '148x12, front Boost 15x110. Rear shock 205x60 metric trunnion. Brakes post mount, ' +
+          '180 mm rotor rear, max 203 mm front. Seatpost 31.6 mm. BSA 73 mm bottom bracket.',
+      },
+    ],
+  },
+  {
+    match: ['nuroad'],
+    results: [
+      {
+        title: 'Cube Nuroad 2025 - technical data',
+        url: 'https://www.cube.eu/nuroad-2025',
+        content:
+          'Cube Nuroad (2025): 700c (28") wheels, tyre clearance up to 45 mm. Rear thru axle ' +
+          '12x142 mm, front thru axle 12x100 mm. Flat mount disc brakes, 160 mm rotors. Freehub ' +
+          'Shimano HG 11-speed. Seatpost 27.2 mm. Bottom bracket BSA 68 mm. Rigid fork, ' +
+          '1 1/8" - 1.5" tapered steerer.',
+      },
+    ],
+  },
+  {
+    match: ['fox', '36'],
+    results: [
+      {
+        title: 'Fox 36 Factory 27.5 - specifications',
+        url: 'https://www.ridefox.com/36',
+        content:
+          'Fox 36 Factory 27.5": travel 150-170 mm, offset 44 mm or 37 mm, tapered steerer, ' +
+          'Boost 15x110 axle, post mount 180 mm, max rotor 230 mm.',
+      },
+    ],
+  },
+  {
+    match: ['lyrik'],
+    results: [
+      {
+        title: 'RockShox Lyrik Ultimate - specifications',
+        url: 'https://www.sram.com/rockshox/lyrik',
+        content:
+          'RockShox Lyrik Ultimate: 27.5" and 29", travel 140-170 mm, offset 37 or 44 mm (27.5"), ' +
+          'tapered steerer, Boost 15x110 Maxle, post mount 180 mm, max rotor 220 mm.',
+      },
+    ],
+  },
+  {
+    match: ['gravel', 'wheel'],
+    results: [
+      {
+        title: 'Lightweight gravel wheelsets 2025',
+        url: 'https://www.bikeradar.com/gravel-wheels',
+        content:
+          'DT Swiss GRC 1400 Spline (1,420 g, 700c, 12x100 / 12x142, Center Lock, HG or XDR). ' +
+          'Hunt 4 Season Gravel Disc (1,585 g, 700c, 12x100 / 12x142, 6-bolt or Center Lock, HG). ' +
+          'Zipp 101 XPLR (1,540 g, 700c, 12x100 / 12x142, Center Lock, XDR).',
+      },
+    ],
+  },
+  {
+    match: ['xg-1275'],
+    results: [
+      {
+        title: 'SRAM XG-1275 Eagle cassette',
+        url: 'https://www.sram.com/xg-1275',
+        content: 'SRAM XG-1275 Eagle: 12-speed, 10-52 T, fits the XD driver body only.',
+      },
+    ],
+  },
+];

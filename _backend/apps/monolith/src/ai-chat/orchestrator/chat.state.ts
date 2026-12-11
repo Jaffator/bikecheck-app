@@ -1,6 +1,10 @@
 import { Annotation } from '@langchain/langgraph';
 import type { BaseMessage } from '@langchain/core/messages';
+import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
+import type { StructuredToolInterface } from '@langchain/core/tools';
 import type { AgentRunRecord } from '../../ai-core/agent-run';
+import type { EmitChatEvent } from '../ai-chat.types';
+import type { CompatibilityResult } from '../agents/compatibility/compatibility.agent';
 
 // What every agent knows about the turn besides the conversation.
 export interface TurnContext {
@@ -12,6 +16,19 @@ export interface TurnContext {
   stravaConnected: boolean; // users.strava_athlete_id
 }
 
+// What a chat agent is built with, once per turn.
+export interface AgentDeps {
+  model: BaseChatModel;
+  tools: StructuredToolInterface[];
+  emit: EmitChatEvent;
+}
+
+// What a chat agent is asked: the turn's context and the conversation ending in the question.
+export interface AgentInput {
+  context: TurnContext;
+  messages: BaseMessage[];
+}
+
 // The state of one chat turn. The checkpointer keeps it, so a paused turn resumes with its
 // question and the trace of the agents that already ran.
 export const ChatState = Annotation.Root({
@@ -21,6 +38,8 @@ export const ChatState = Annotation.Root({
   question: Annotation<string>,
   bike_id: Annotation<number | null>,
   answer: Annotation<string>,
+  // The parts the compatibility agent found to fit, for the agent the orchestrator calls next.
+  fitting_parts: Annotation<CompatibilityResult | undefined>,
   runs: Annotation<AgentRunRecord[]>({
     reducer: (all, added) => all.concat(added),
     default: () => [],

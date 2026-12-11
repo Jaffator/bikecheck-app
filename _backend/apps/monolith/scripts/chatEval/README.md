@@ -46,3 +46,20 @@ Nejdřív otevři experiment v LangSmith a přečti, co chat opravdu napsal. Zku
 většina červených jsou příliš přísná očekávání — chat řekl „jeden report" místo „1", nebo napsal
 opotřebení v kilometrech místo v procentech. Skutečné chyby chatu vypadají jinak: popře fakt,
 který v datech je, nebo si vymyslí argument toolu.
+
+## Compatibility eval
+
+```bash
+npm run chat:eval:compat                 # routing i agent
+npm run chat:eval:compat -- routing      # jen routing
+npm run chat:eval:compat -- agent C1 C4  # jen agent, jen tyhle položky
+```
+
+- **`compatibility_items.ts`** — routing položky (kterému agentovi orchestrátor otázku dal, čte se
+  z `agent_runs`) a položky compatibility agenta (`standards_checked`, `confidence`, odpověď, tooly).
+- **`recorded_searches.ts`** — „web" pro eval: web-search port nahrazený `RecordedWebSearch`, žádné
+  Tavily kredity. Ručně psané ve tvaru Tavily výsledků; Author Basic nemá nic schválně (musí říct
+  „nejisté").
+- Agent se volá přes společný vstup `compatibilityAgent(deps).invoke(input)`, bez orchestrátoru.
+- Terra vs Luna: přepni `AGENT_MODELS.compatibility` v `ai.config.ts` a porovnej experimenty
+  `compatibility-<model>` v LangSmith.

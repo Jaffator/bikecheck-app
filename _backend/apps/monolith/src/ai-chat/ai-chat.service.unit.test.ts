@@ -8,6 +8,8 @@ import { AiChatService } from './ai-chat.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ServiceTrackingService } from '../service-tracking/service-tracking.service';
 import { CHECKPOINTER } from '../ai-core/checkpointer';
+import { WEB_SEARCH } from '../ai-core/web-search';
+import { RecordedWebSearch, type RecordedSearch } from '../ai-core/recorded-web-search.mock';
 import { ModelFactory } from '../ai-core/model-factory';
 import type { AgentName } from '../ai-core/ai.config';
 import { FakeChatModel, callsTool, saysText, type FakeCall, type FakeScript } from '../ai-core/fake-chat-model.mock';
@@ -49,10 +51,39 @@ function storedTurn(index: number, answerChars: number): { role: string; content
   ];
 }
 
+// What the web says about the bike and the fork, recorded once and replayed.
+const RECORDED_SEARCHES: RecordedSearch[] = [
+  {
+    match: ['hightower'],
+    results: [
+      {
+        title: 'Hightower 3 specifications',
+        url: 'https://www.santacruzbicycles.com/hightower',
+        content: '29" wheels, 150 mm fork travel, 44 mm offset, Boost 15x110 front axle, 160 mm post mount.',
+      },
+    ],
+  },
+];
+
+// The compatibility agent's structured result, filled in by its last call.
+const FORK_RESULT = {
+  answer: 'Na Hightower sedí RockShox Pike 29 150 mm s offsetem 44 mm; ověřil jsem osu, zdvih a offset.',
+  standards_checked: ['wheel size: 29"', 'axle: Boost 15x110', 'travel: 150 mm', 'offset: 44 mm'],
+  parts: [{ part: 'RockShox Pike Ultimate 29 150 mm 44 mm', key_specs: ['axle: Boost 15x110'], confidence: 'fits' }],
+};
+
 function abortError(): Error {
   const error = new Error('Aborted');
   error.name = 'AbortError';
   return error;
+}
+
+// The tools a model was offered, by name: LangChain tools and raw function definitions alike.
+function toolNames(call: FakeCall): string[] {
+  return call.tools.map((tool) => {
+    const offered = tool as { name?: string; function?: { name: string } };
+    return offered.name ?? offered.function?.name ?? '';
+  });
 }
 
 // The last word is the one call with the tools switched off.
@@ -87,6 +118,7 @@ describe('AiChatService', () => {
   let service: AiChatService;
   let events: ChatStreamEvent[];
   let models: Partial<Record<AgentName, FakeChatModel>>;
+  let webSearch: RecordedWebSearch;
 
   const mockPrisma = {
     users: { findUnique: jest.fn() },
@@ -110,6 +142,14 @@ describe('AiChatService', () => {
     return models.garage;
   }
 
+  // The compatibility agent's script; the orchestrator hands it the question.
+  function stubCompatibility(compatibility: FakeScript): FakeChatModel {
+    models.orchestrator = new FakeChatModel(() => callsTool('compatibility', 'route-1'));
+    models.garage = new FakeChatModel([]);
+    models.compatibility = new FakeChatModel(compatibility);
+    return models.compatibility;
+  }
+
   function created(): CreateArg[] {
     return mockPrisma.chat_messages.create.mock.calls.map(([arg]: [CreateArg]) => arg);
   }
@@ -126,6 +166,7 @@ describe('AiChatService', () => {
     jest.clearAllMocks();
     events = [];
     models = {};
+    webSearch = new RecordedWebSearch(RECORDED_SEARCHES);
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -146,6 +187,8 @@ describe('AiChatService', () => {
           },
         },
         { provide: CHECKPOINTER, useValue: new MemorySaver() },
+        // The web, replayed from recordings.
+        { provide: WEB_SEARCH, useValue: webSearch },
       ],
     }).compile();
 
@@ -383,6 +426,71 @@ describe('AiChatService', () => {
       type: 'done',
       message: expect.objectContaining({ content: 'You have a Santa Cruz Hightower.' }),
     });
+  });
+
+  it('routes a fit question to the compatibility agent, which answers with the standards it checked', async () => {
+    const model = stubCompatibility([
+      callsTool('get_garage', 'call-1'),
+      callsTool('web_search', 'call-2', { query: 'Santa Cruz Hightower fork specifications' }),
+      callsTool('compatibility_result', 'call-3', FORK_RESULT),
+    ]);
+
+    await service.ask(OWNER_ID, { question: 'Jaká vidlice mi sedí na Hightower?' }, emit);
+
+    // The orchestrator offered both agents, and only the compatibility agent ran.
+    expect(toolNames(models.orchestrator?.calls[0] as FakeCall)).toEqual(['garage', 'compatibility']);
+    expect(models.garage?.calls).toHaveLength(0);
+    expect(toolNames(model.calls[0])).toEqual(['get_garage', 'list_parts', 'web_search', 'compatibility_result']);
+    expect(webSearch.queries).toEqual([{ query: 'Santa Cruz Hightower fork specifications' }]);
+
+    // Progress names the agent; the answer tool is not a step.
+    expect(events).toEqual([
+      { type: 'step', agent: 'compatibility', tool: 'get_garage' },
+      { type: 'step', agent: 'compatibility', tool: 'web_search' },
+      { type: 'done', message: expect.objectContaining({ content: FORK_RESULT.answer }) },
+    ]);
+
+    const [orchestrator, compatibility] = runsWritten();
+    expect(orchestrator.data.agent).toBe('orchestrator');
+    expect(compatibility.data).toEqual(
+      expect.objectContaining({
+        agent: 'compatibility',
+        model: 'gpt-6.1-terra',
+        status: 'completed',
+        parent_run_id: 100,
+        input_tokens: 30,
+        output_tokens: 15,
+      }),
+    );
+    expect(compatibility.data.chat_tool_calls.create.map((call) => (call as { tool_name: string }).tool_name)).toEqual([
+      'get_garage',
+      'web_search',
+    ]);
+    expect(billing.countAiQuestion).toHaveBeenCalledTimes(1);
+  });
+
+  it('makes the compatibility agent fill in its result when the rounds run out', async () => {
+    const model = stubCompatibility((call) =>
+      call.toolChoice === 'compatibility_result'
+        ? callsTool('compatibility_result', 'last', FORK_RESULT)
+        : callsTool('web_search', `call-${String(call.messages.length)}`, { query: 'Hightower fork' }),
+    );
+
+    await service.ask(OWNER_ID, { question: 'Jaká vidlice mi sedí?' }, emit);
+
+    expect(model.calls).toHaveLength(11);
+    expect(JSON.stringify(model.calls[10].messages)).toContain('no tools left');
+    expect(events.at(-1)).toEqual({ type: 'done', message: expect.objectContaining({ content: FORK_RESULT.answer }) });
+    expect(runsWritten()[1].data.status).toBe('stopped');
+  });
+
+  it('fails the turn when the compatibility agent never fills in its result', async () => {
+    stubCompatibility([saysText('Sedí ti Pike.')]);
+
+    await service.ask(OWNER_ID, { question: 'Jaká vidlice mi sedí?' }, emit);
+
+    expect(events).toEqual([{ type: 'error', reason: 'failed' }]);
+    expect(mockPrisma.chat_messages.create).not.toHaveBeenCalled();
   });
 
   it('refuses to resume a run that is not paused for this user', async () => {

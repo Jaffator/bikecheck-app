@@ -16,7 +16,7 @@ export function langChainTool<Input, Row>(
       const page = await pageTool.execute(input);
       onCall({
         tool_name: name,
-        // The tool's own arguments, which are ids, dates and a cursor - never free text.
+        // The tool's own arguments: ids, dates, a cursor or a web query - never the user's text.
         arguments: { ...input } as Prisma.InputJsonObject,
         row_count: page.rows.length,
         truncated: page.truncated === true,

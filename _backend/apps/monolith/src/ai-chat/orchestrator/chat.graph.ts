@@ -5,19 +5,27 @@ import { AIMessage, SystemMessage } from '@langchain/core/messages';
 import type { StructuredToolInterface } from '@langchain/core/tools';
 import { z } from 'zod';
 import { AGENT_MODELS, type AgentName } from '../../ai-core/ai.config';
-import { summary, tokenUsage, type AgentRunRecord, type ToolCallRecord } from '../../ai-core/agent-run';
+import {
+  summary,
+  tokenUsage,
+  type AgentRunRecord,
+  type TokenUsage,
+  type ToolCallRecord,
+} from '../../ai-core/agent-run';
 import type { ModelFactory } from '../../ai-core/model-factory';
+import type { AgentEntry } from '../../ai-core/agent-loop';
 import type { EmitChatEvent } from '../ai-chat.types';
-import { runGarageAgent } from '../agents/garage/garage.agent';
-import { ChatState, type ChatStateValues } from './chat.state';
+import { garageAgent } from '../agents/garage/garage.agent';
+import { compatibilityAgent } from '../agents/compatibility/compatibility.agent';
+import { ChatState, type AgentDeps, type AgentInput, type ChatStateValues } from './chat.state';
 
 // The chat as a graph: the orchestrator decides which agent takes the question, the agent
 // answers. Supervisor style - agents are offered to the orchestrator as tools.
 
 export interface ChatGraphDeps {
   models: ModelFactory;
-  // The garage tools for this user, each reporting its calls to `onCall`.
-  garageTools: (onCall: (record: ToolCallRecord) => void) => StructuredToolInterface[];
+  // The tools of one agent for this user, each reporting its calls to `onCall`.
+  tools: (agent: CalledAgent, onCall: (record: ToolCallRecord) => void) => StructuredToolInterface[];
   emit: EmitChatEvent;
   checkpointer: BaseCheckpointSaver;
 }
@@ -27,9 +35,12 @@ const AGENTS = {
   garage:
     "Questions about the user's own bikes, mounted components, services, setup, costs and wear - " +
     'and anything that fits no other agent, which the garage agent turns away itself.',
+  compatibility:
+    'Which part fits the user\'s bike, and upgrades: "what fork fits my bike", "I want lighter ' +
+    'wheels", "will this cassette work". Questions about parts the user does not have yet.',
 } satisfies Partial<Record<AgentName, string>>;
 
-type CalledAgent = keyof typeof AGENTS;
+export type CalledAgent = keyof typeof AGENTS;
 
 const ROUTES = Object.entries(AGENTS).map(([name, description]) => ({ name, description, schema: z.object({}) }));
 
@@ -42,6 +53,13 @@ conversation for context and call the tool of the agent that should answer. Neve
 export interface ChatGraph {
   invoke(input: Partial<ChatStateValues> | Command, config: RunnableConfig): Promise<unknown>;
   getState(config: RunnableConfig): Promise<StateSnapshot>;
+}
+
+// What a called agent's node needs from the agent's answer.
+interface CalledAgentResult {
+  answer: string;
+  status: AgentRunRecord['status'];
+  usage: TokenUsage;
 }
 
 // ---------- The chat graph for one turn ----------
@@ -72,37 +90,48 @@ export function buildChatGraph(deps: ChatGraphDeps): ChatGraph {
     return new Command({ goto: agent, update: { runs: [run] } });
   };
 
-  const garage = async (state: ChatStateValues): Promise<Partial<ChatStateValues>> => {
-    const started = performance.now();
-    const calls: ToolCallRecord[] = [];
-    const result = await runGarageAgent({
-      model: deps.models.model('garage'),
-      tools: deps.garageTools((record) => calls.push(record)),
-      context: state.context,
-      messages: state.messages,
-      emit: deps.emit,
-    });
+  // ---------- A node for an agent the orchestrator calls ----------
+  // Runs the agent with its model and tools, and traces it under the orchestrator.
+  const calledAgentNode =
+    <Result extends CalledAgentResult>(
+      agent: CalledAgent,
+      build: (agentDeps: AgentDeps) => AgentEntry<AgentInput, Result>,
+      update: (result: Result) => Partial<ChatStateValues> = () => ({}),
+    ): ((state: ChatStateValues) => Promise<Partial<ChatStateValues>>) =>
+    async (state: ChatStateValues): Promise<Partial<ChatStateValues>> => {
+      const started = performance.now();
+      const calls: ToolCallRecord[] = [];
+      const result = await build({
+        model: deps.models.model(agent),
+        tools: deps.tools(agent, (record) => calls.push(record)),
+        emit: deps.emit,
+      }).invoke({ context: state.context, messages: state.messages });
 
-    const run: AgentRunRecord = {
-      key: randomUUID(),
-      parentKey: state.runs.findLast((caller) => caller.agent === 'orchestrator')?.key ?? null,
-      agent: 'garage',
-      model: AGENT_MODELS.garage,
-      status: result.status,
-      input_summary: summary(state.question),
-      output_summary: summary(result.answer),
-      ...result.usage,
-      duration_ms: Math.round(performance.now() - started),
-      calls,
+      const record: AgentRunRecord = {
+        key: randomUUID(),
+        parentKey: state.runs.findLast((caller) => caller.agent === 'orchestrator')?.key ?? null,
+        agent,
+        model: AGENT_MODELS[agent],
+        status: result.status,
+        input_summary: summary(state.question),
+        output_summary: summary(result.answer),
+        ...result.usage,
+        duration_ms: Math.round(performance.now() - started),
+        calls,
+      };
+
+      return { answer: result.answer, runs: [record], ...update(result) };
     };
-
-    return { answer: result.answer, runs: [run] };
-  };
 
   return new StateGraph(ChatState)
     .addNode('orchestrator', orchestrator, { ends: Object.keys(AGENTS) })
-    .addNode('garage', garage)
+    .addNode('garage', calledAgentNode('garage', garageAgent))
+    .addNode(
+      'compatibility',
+      calledAgentNode('compatibility', compatibilityAgent, (result) => ({ fitting_parts: result.result })),
+    )
     .addEdge(START, 'orchestrator')
     .addEdge('garage', END)
+    .addEdge('compatibility', END)
     .compile({ checkpointer: deps.checkpointer });
 }

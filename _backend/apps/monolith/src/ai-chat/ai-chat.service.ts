@@ -9,6 +9,7 @@ import { BillingService } from '../billing/billing.service';
 import { ServiceTrackingService } from '../service-tracking/service-tracking.service';
 import { CHECKPOINTER } from '../ai-core/checkpointer';
 import { ModelFactory } from '../ai-core/model-factory';
+import { WEB_SEARCH, type WebSearch } from '../ai-core/web-search';
 import { costCzk, type ToolCallRecord } from '../ai-core/agent-run';
 import { AskChatDto } from './dto/ask-chat.dto';
 import { ResponseChatMessageDto } from './dto/response-chat-message.dto';
@@ -23,6 +24,7 @@ import { reportsTools } from './tools/reports.tools';
 import { servicesTools } from './tools/services.tools';
 import { setupTools } from './tools/setup.tools';
 import { trackedActionTools } from './tools/tracked-actions.tools';
+import { webSearchTools } from './tools/web-search.tools';
 
 const DEFAULT_LANGUAGE = 'cs';
 const DEFAULT_CURRENCY = 'CZK';
@@ -91,6 +93,7 @@ export class AiChatService {
     private readonly billing: BillingService,
     private readonly models: ModelFactory,
     @Inject(CHECKPOINTER) private readonly checkpointer: BaseCheckpointSaver,
+    @Inject(WEB_SEARCH) private readonly webSearch: WebSearch,
   ) {}
 
   // The whole thread of the logged-in user, oldest first. There is no thread in the path
@@ -216,7 +219,7 @@ export class AiChatService {
   private async runGraph(userId: number, run: GraphRun, emit: EmitChatEvent): Promise<void> {
     const graph = buildChatGraph({
       models: this.models,
-      garageTools: await this.garageTools(userId),
+      tools: await this.agentTools(userId),
       emit,
       checkpointer: this.checkpointer,
     });
@@ -250,9 +253,9 @@ export class AiChatService {
     emit({ type: 'done', message: saved });
   }
 
-  // The garage tools for this user as LangChain tools, each call logged as metadata only -
+  // Each agent's tools for this user as LangChain tools, each call logged as metadata only -
   // nothing of the conversation, and nothing the tool returned.
-  private async garageTools(userId: number): Promise<ChatGraphDeps['garageTools']> {
+  private async agentTools(userId: number): Promise<ChatGraphDeps['tools']> {
     const lockedBikeIds = await this.billing.lockedBikeIds(userId);
     const garage = garageTools(this.prisma, userId, lockedBikeIds);
     const parts = partsTools(this.prisma, userId, lockedBikeIds);
@@ -260,13 +263,23 @@ export class AiChatService {
     const setup = setupTools(this.prisma, userId, lockedBikeIds);
     const reports = reportsTools(this.prisma, userId);
     const tracked = trackedActionTools(this.serviceTracking, this.prisma, userId);
+    const web = webSearchTools(this.webSearch);
 
-    return (onCall) => {
+    return (agent, onCall) => {
       const logged = (record: ToolCallRecord): void => {
         const { tool_name: tool, row_count, truncated, duration_ms } = record;
         this.logger.info({ custom: true, tool, row_count, truncated, duration_ms }, 'ai-chat tool call');
         onCall(record);
       };
+
+      // The bike's build is what a part has to fit; the web knows the specs the garage does not.
+      if (agent === 'compatibility') {
+        return [
+          langChainTool('get_garage', garage.get_garage, logged),
+          langChainTool('list_parts', parts.list_parts, logged),
+          langChainTool('web_search', web.web_search, logged),
+        ];
+      }
 
       return [
         langChainTool('get_garage', garage.get_garage, logged),

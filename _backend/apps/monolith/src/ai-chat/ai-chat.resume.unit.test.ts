@@ -7,6 +7,8 @@ import { AiChatService } from './ai-chat.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ServiceTrackingService } from '../service-tracking/service-tracking.service';
 import { CHECKPOINTER } from '../ai-core/checkpointer';
+import { WEB_SEARCH } from '../ai-core/web-search';
+import { RecordedWebSearch } from '../ai-core/recorded-web-search.mock';
 import { ModelFactory } from '../ai-core/model-factory';
 import { FakeChatModel, callsTool } from '../ai-core/fake-chat-model.mock';
 import type { ChatStreamEvent } from './ai-chat.types';
@@ -14,14 +16,16 @@ import type { ChatStreamEvent } from './ai-chat.types';
 // No agent pauses yet (the Shopper will), so the garage agent stands in for one: it asks the
 // owner through interrupt() and answers with what they said.
 jest.mock('./agents/garage/garage.agent', () => ({
-  runGarageAgent: jest.fn(() => {
-    const said = interrupt<string, string>('Search bazaars?');
-    return Promise.resolve({
-      answer: `You said ${said}.`,
-      status: 'completed',
-      usage: { input_tokens: 10, cached_tokens: 0, output_tokens: 5 },
-    });
-  }),
+  garageAgent: jest.fn(() => ({
+    invoke: jest.fn(() => {
+      const said = interrupt<string, string>('Search bazaars?');
+      return Promise.resolve({
+        answer: `You said ${said}.`,
+        status: 'completed',
+        usage: { input_tokens: 10, cached_tokens: 0, output_tokens: 5 },
+      });
+    }),
+  })),
 }));
 
 const OWNER_ID = 7;
@@ -62,6 +66,7 @@ describe('AiChatService interrupt and resume', () => {
         { provide: getLoggerToken(AiChatService.name), useValue: { info: jest.fn(), warn: jest.fn() } },
         { provide: ModelFactory, useValue: { model: () => new FakeChatModel(() => callsTool('garage', 'route-1')) } },
         { provide: CHECKPOINTER, useValue: new MemorySaver() },
+        { provide: WEB_SEARCH, useValue: new RecordedWebSearch([]) },
       ],
     }).compile();
 

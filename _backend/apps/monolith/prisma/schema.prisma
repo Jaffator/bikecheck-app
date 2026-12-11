@@ -811,7 +811,7 @@ model agent_runs {
   id             Int      @id @default(autoincrement())
   message_id     Int
   parent_run_id  Int?
-  agent          String   @db.VarChar // orchestrator | garage
+  agent          String   @db.VarChar // orchestrator | garage | compatibility
   model          String   @db.VarChar
   status         String   @db.VarChar // completed | stopped
   input_summary  String?
