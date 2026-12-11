@@ -1,10 +1,78 @@
 import type { RecordedSearch } from '../../src/ai-core/recorded-web-search.mock';
 
-// What "the web" says in the compatibility eval: the eval garage's frames and the parts asked
-// about, in the shape Tavily returns. Hand-written for the eval, so the figures are the eval's
-// ground truth, not a claim about the real products. The Author Basic has nothing recorded on
-// purpose: an unknown frame is what the agent must call uncertain.
+// What "the web" says in the compatibility and diagnostic evals: the usual causes of the symptoms
+// asked about, the eval garage's frames and the parts asked about, in the shape Tavily returns.
+// Hand-written for the eval, so the figures are the eval's ground truth, not a claim about the
+// real products. The Author Basic has nothing recorded on purpose: an unknown frame is what the
+// agent must call uncertain.
+// Symptoms come first: a query is answered by the first recording whose words it contains, and a
+// symptom query usually names the bike too.
 export const RECORDED_SEARCHES: RecordedSearch[] = [
+  {
+    match: ['skip'],
+    results: [
+      {
+        title: 'Why does my chain skip? - drivetrain troubleshooting',
+        url: 'https://www.parktool.com/blog/repair-help/chain-skipping',
+        content:
+          'A chain that skips under load is most often worn: past 0.5% elongation (11/12-speed) it ' +
+          'no longer sits in the cassette teeth. A worn cassette skips with a new chain. Less often: ' +
+          'a stiff link, a bent derailleur hanger or cable tension out of adjustment.',
+      },
+    ],
+  },
+  {
+    match: ['rub'],
+    results: [
+      {
+        title: 'Disc brake rub after a wheel change',
+        url: 'https://www.shimano.com/en/support/disc-brake-rub',
+        content:
+          'Rotor rub after refitting a wheel is usually a caliper out of line: loosen the two mounting ' +
+          'bolts, squeeze the lever, tighten the bolts again. Check the thru axle is fully seated. ' +
+          'A bent rotor can be trued; replace it only when it cannot.',
+      },
+    ],
+  },
+  {
+    match: ['headset'],
+    results: [
+      {
+        title: 'Headset knock under braking',
+        url: 'https://www.parktool.com/blog/repair-help/headset-adjustment',
+        content:
+          'A knock felt through the bars when braking with the front brake is a loose headset: loosen ' +
+          'the stem bolts, tighten the top cap until the play is gone, tighten the stem. Replace the ' +
+          'bearings only when they are rough or notchy once adjusted.',
+      },
+    ],
+  },
+  {
+    match: ['click'],
+    results: [
+      {
+        title: 'Bike clicking noises - where they come from',
+        url: 'https://www.bikeradar.com/advice/clicking-noises',
+        content:
+          'Clicking while pedalling: pedals, crank bolts, bottom bracket, chainring bolts, a dry chain. ' +
+          'Clicking when coasting too: wheel quick release or thru axle, spokes, saddle rails, ' +
+          'headset. Find out whether it follows the pedal stroke before taking anything apart.',
+      },
+    ],
+  },
+  {
+    match: ['chain', '11'],
+    results: [
+      {
+        title: 'Shimano 11-speed chains - compatibility',
+        url: 'https://bike.shimano.com/chains-11-speed',
+        content:
+          '11-speed HG chains: CN-HG601-11, CN-HG701-11, CN-HG901-11, all for 11-speed HG ' +
+          'cassettes, 116 links, ' +
+          'joined with a quick link SM-CN900-11.',
+      },
+    ],
+  },
   {
     match: ['spectral'],
     results: [

@@ -1,12 +1,13 @@
 // Which model each agent runs on, and what the models cost. Moving an agent to another model is
 // one line here; the model factory and the cost read both follow it.
 
-export type AgentName = 'orchestrator' | 'garage' | 'compatibility';
+export type AgentName = 'orchestrator' | 'garage' | 'compatibility' | 'diagnostic';
 
 export const AGENT_MODELS: Record<AgentName, string> = {
   orchestrator: 'gpt-6-luna',
   garage: 'gpt-6-luna',
   compatibility: 'gpt-6.1-terra',
+  diagnostic: 'gpt-6.1-terra',
 };
 
 // USD per 1M tokens, from the OpenAI pricing page (December 2026).

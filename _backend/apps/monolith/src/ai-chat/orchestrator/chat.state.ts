@@ -5,6 +5,7 @@ import type { StructuredToolInterface } from '@langchain/core/tools';
 import type { AgentRunRecord } from '../../ai-core/agent-run';
 import type { EmitChatEvent } from '../ai-chat.types';
 import type { CompatibilityResult } from '../agents/compatibility/compatibility.agent';
+import type { DiagnosticResult } from '../agents/diagnostic/diagnostic.agent';
 
 // What every agent knows about the turn besides the conversation.
 export interface TurnContext {
@@ -27,6 +28,8 @@ export interface AgentDeps {
 export interface AgentInput {
   context: TurnContext;
   messages: BaseMessage[];
+  // What the agent before it found, when the orchestrator chains one agent after another.
+  handoff?: string;
 }
 
 // The state of one chat turn. The checkpointer keeps it, so a paused turn resumes with its
@@ -37,7 +40,13 @@ export const ChatState = Annotation.Root({
   context: Annotation<TurnContext>,
   question: Annotation<string>,
   bike_id: Annotation<number | null>,
-  answer: Annotation<string>,
+  // Every agent that answers in the turn adds its part, in order: a diagnosis, then the parts that fit.
+  answer: Annotation<string>({
+    reducer: (all, added) => (all === '' ? added : `${all}\n\n${added}`),
+    default: () => '',
+  }),
+  // The diagnostic agent's finding; a needed part sends the turn on to the compatibility agent.
+  diagnosis: Annotation<DiagnosticResult | undefined>,
   // The parts the compatibility agent found to fit, for the agent the orchestrator calls next.
   fitting_parts: Annotation<CompatibilityResult | undefined>,
   runs: Annotation<AgentRunRecord[]>({

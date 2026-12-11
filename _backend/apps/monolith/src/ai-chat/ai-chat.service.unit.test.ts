@@ -72,6 +72,37 @@ const FORK_RESULT = {
   parts: [{ part: 'RockShox Pike Ultimate 29 150 mm 44 mm', key_specs: ['axle: Boost 15x110'], confidence: 'fits' }],
 };
 
+// The diagnostic agent's structured results: nothing to buy, a question back, and a worn part.
+const LOOSE_THRU_AXLE = {
+  answer: 'Nejspíš povolená přední osa. Dotáhni ji, nic kupovat nemusíš.',
+  needs_follow_up: false,
+  likely_cause: 'loose front thru axle',
+  confidence: 'medium',
+  part: null,
+};
+
+const FOLLOW_UP = {
+  answer: 'Cvaká to při šlapání, nebo i když jen jedeš z kopce bez šlapání?',
+  needs_follow_up: true,
+  likely_cause: '',
+  confidence: 'low',
+  part: null,
+};
+
+const WORN_CHAIN = {
+  answer: 'Řetěz je na 132 % intervalu, přeskakuje kvůli opotřebení.',
+  needs_follow_up: false,
+  likely_cause: 'worn chain, 132% of its replacement interval',
+  confidence: 'high',
+  part: 'chain, 11-speed, Shimano HG',
+};
+
+const CHAIN_RESULT = {
+  answer: 'Sedí Shimano XT CN-M8100, 11 rychlostí.',
+  standards_checked: ['speeds: 11'],
+  parts: [{ part: 'Shimano CN-HG701-11', key_specs: ['speeds: 11'], confidence: 'fits' }],
+};
+
 function abortError(): Error {
   const error = new Error('Aborted');
   error.name = 'AbortError';
@@ -148,6 +179,15 @@ describe('AiChatService', () => {
     models.garage = new FakeChatModel([]);
     models.compatibility = new FakeChatModel(compatibility);
     return models.compatibility;
+  }
+
+  // The diagnostic agent's script; the orchestrator hands it the symptom.
+  function stubDiagnostic(diagnostic: FakeScript): FakeChatModel {
+    models.orchestrator = new FakeChatModel(() => callsTool('diagnostic', 'route-1'));
+    models.garage = new FakeChatModel([]);
+    models.compatibility = new FakeChatModel([]);
+    models.diagnostic = new FakeChatModel(diagnostic);
+    return models.diagnostic;
   }
 
   function created(): CreateArg[] {
@@ -437,8 +477,8 @@ describe('AiChatService', () => {
 
     await service.ask(OWNER_ID, { question: 'Jaká vidlice mi sedí na Hightower?' }, emit);
 
-    // The orchestrator offered both agents, and only the compatibility agent ran.
-    expect(toolNames(models.orchestrator?.calls[0] as FakeCall)).toEqual(['garage', 'compatibility']);
+    // The orchestrator offered every agent, and only the compatibility agent ran.
+    expect(toolNames(models.orchestrator?.calls[0] as FakeCall)).toEqual(['garage', 'compatibility', 'diagnostic']);
     expect(models.garage?.calls).toHaveLength(0);
     expect(toolNames(model.calls[0])).toEqual(['get_garage', 'list_parts', 'web_search', 'compatibility_result']);
     expect(webSearch.queries).toEqual([{ query: 'Santa Cruz Hightower fork specifications' }]);
@@ -491,6 +531,73 @@ describe('AiChatService', () => {
 
     expect(events).toEqual([{ type: 'error', reason: 'failed' }]);
     expect(mockPrisma.chat_messages.create).not.toHaveBeenCalled();
+  });
+
+  it('routes a symptom to the diagnostic agent, which ends the run when nothing needs buying', async () => {
+    const model = stubDiagnostic([
+      callsTool('get_garage', 'call-1'),
+      callsTool('list_tracked_actions', 'call-2'),
+      callsTool('diagnostic_result', 'call-3', LOOSE_THRU_AXLE),
+    ]);
+
+    await service.ask(OWNER_ID, { question: 'Při brzdění mi cvaká přední kolo.' }, emit);
+
+    expect(toolNames(models.orchestrator?.calls[0] as FakeCall)).toEqual(['garage', 'compatibility', 'diagnostic']);
+    // Bike data, wear and the web - and nothing that reads rides (ADR 0047).
+    expect(toolNames(model.calls[0])).toEqual([
+      'get_garage',
+      'list_parts',
+      'list_services',
+      'list_tracked_actions',
+      'web_search',
+      'diagnostic_result',
+    ]);
+    expect(models.compatibility?.calls).toHaveLength(0);
+    expect(events).toEqual([
+      { type: 'step', agent: 'diagnostic', tool: 'get_garage' },
+      { type: 'step', agent: 'diagnostic', tool: 'list_tracked_actions' },
+      { type: 'done', message: expect.objectContaining({ content: LOOSE_THRU_AXLE.answer }) },
+    ]);
+
+    const [orchestrator, diagnostic] = runsWritten();
+    expect(runsWritten()).toHaveLength(2);
+    expect(orchestrator.data.agent).toBe('orchestrator');
+    expect(diagnostic.data).toEqual(
+      expect.objectContaining({ agent: 'diagnostic', model: 'gpt-6.1-terra', status: 'completed', parent_run_id: 100 }),
+    );
+  });
+
+  it('ends the run with a follow-up question when the symptom is ambiguous', async () => {
+    // A part named alongside the question is not a diagnosis yet, so nothing goes on.
+    stubDiagnostic([callsTool('diagnostic_result', 'call-1', { ...FOLLOW_UP, part: 'chain' })]);
+
+    await service.ask(OWNER_ID, { question: 'Něco mi cvaká.' }, emit);
+
+    expect(models.compatibility?.calls).toHaveLength(0);
+    expect(events).toEqual([{ type: 'done', message: expect.objectContaining({ content: FOLLOW_UP.answer }) }]);
+  });
+
+  it('hands a needed part on to the compatibility agent and answers with both', async () => {
+    stubDiagnostic([callsTool('diagnostic_result', 'call-1', WORN_CHAIN)]);
+    models.compatibility = new FakeChatModel([callsTool('compatibility_result', 'call-2', CHAIN_RESULT)]);
+
+    await service.ask(OWNER_ID, { question: 'Přeskakuje mi řetěz.' }, emit);
+
+    // The compatibility agent is told what the diagnosis found, without the owner asking again.
+    const compatibilityPrompt = JSON.stringify(models.compatibility.calls[0].messages);
+    expect(compatibilityPrompt).toContain(WORN_CHAIN.likely_cause);
+    expect(compatibilityPrompt).toContain(WORN_CHAIN.part);
+
+    expect(events.at(-1)).toEqual({
+      type: 'done',
+      message: expect.objectContaining({ content: `${WORN_CHAIN.answer}\n\n${CHAIN_RESULT.answer}` }),
+    });
+    expect(runsWritten().map((run) => [run.data.agent, run.data.parent_run_id])).toEqual([
+      ['orchestrator', null],
+      ['diagnostic', 100],
+      ['compatibility', 100],
+    ]);
+    expect(billing.countAiQuestion).toHaveBeenCalledTimes(1);
   });
 
   it('refuses to resume a run that is not paused for this user', async () => {

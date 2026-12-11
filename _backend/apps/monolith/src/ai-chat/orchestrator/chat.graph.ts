@@ -17,6 +17,7 @@ import type { AgentEntry } from '../../ai-core/agent-loop';
 import type { EmitChatEvent } from '../ai-chat.types';
 import { garageAgent } from '../agents/garage/garage.agent';
 import { compatibilityAgent } from '../agents/compatibility/compatibility.agent';
+import { diagnosticAgent, type DiagnosticResult } from '../agents/diagnostic/diagnostic.agent';
 import { ChatState, type AgentDeps, type AgentInput, type ChatStateValues } from './chat.state';
 
 // The chat as a graph: the orchestrator decides which agent takes the question, the agent
@@ -38,6 +39,9 @@ const AGENTS = {
   compatibility:
     'Which part fits the user\'s bike, and upgrades: "what fork fits my bike", "I want lighter ' +
     'wheels", "will this cassette work". Questions about parts the user does not have yet.',
+  diagnostic:
+    'A symptom or a problem on the bike to find the cause of: "it clicks when I pedal", "the brake ' +
+    'rubs", "the chain skips" - and the user\'s answer to a question the diagnostic agent asked back.',
 } satisfies Partial<Record<AgentName, string>>;
 
 export type CalledAgent = keyof typeof AGENTS;
@@ -60,6 +64,17 @@ interface CalledAgentResult {
   answer: string;
   status: AgentRunRecord['status'];
   usage: TokenUsage;
+}
+
+// How a called agent's node feeds the state and, when chained, what it is told from before.
+interface CalledAgentOptions<Result> {
+  update?: (result: Result) => Partial<ChatStateValues>;
+  handoff?: (state: ChatStateValues) => string | undefined;
+}
+
+// A diagnosis that names a part, and is not still waiting on the owner's answer.
+function partNeeded(diagnosis: DiagnosticResult | undefined): diagnosis is DiagnosticResult & { part: string } {
+  return diagnosis !== undefined && !diagnosis.needs_follow_up && diagnosis.part !== null;
 }
 
 // ---------- The chat graph for one turn ----------
@@ -96,7 +111,7 @@ export function buildChatGraph(deps: ChatGraphDeps): ChatGraph {
     <Result extends CalledAgentResult>(
       agent: CalledAgent,
       build: (agentDeps: AgentDeps) => AgentEntry<AgentInput, Result>,
-      update: (result: Result) => Partial<ChatStateValues> = () => ({}),
+      options: CalledAgentOptions<Result> = {},
     ): ((state: ChatStateValues) => Promise<Partial<ChatStateValues>>) =>
     async (state: ChatStateValues): Promise<Partial<ChatStateValues>> => {
       const started = performance.now();
@@ -105,7 +120,7 @@ export function buildChatGraph(deps: ChatGraphDeps): ChatGraph {
         model: deps.models.model(agent),
         tools: deps.tools(agent, (record) => calls.push(record)),
         emit: deps.emit,
-      }).invoke({ context: state.context, messages: state.messages });
+      }).invoke({ context: state.context, messages: state.messages, handoff: options.handoff?.(state) });
 
       const record: AgentRunRecord = {
         key: randomUUID(),
@@ -120,18 +135,35 @@ export function buildChatGraph(deps: ChatGraphDeps): ChatGraph {
         calls,
       };
 
-      return { answer: result.answer, runs: [record], ...update(result) };
+      return { answer: result.answer, runs: [record], ...options.update?.(result) };
     };
 
-  return new StateGraph(ChatState)
-    .addNode('orchestrator', orchestrator, { ends: Object.keys(AGENTS) })
-    .addNode('garage', calledAgentNode('garage', garageAgent))
-    .addNode(
-      'compatibility',
-      calledAgentNode('compatibility', compatibilityAgent, (result) => ({ fitting_parts: result.result })),
-    )
-    .addEdge(START, 'orchestrator')
-    .addEdge('garage', END)
-    .addEdge('compatibility', END)
-    .compile({ checkpointer: deps.checkpointer });
+  return (
+    new StateGraph(ChatState)
+      .addNode('orchestrator', orchestrator, { ends: Object.keys(AGENTS) })
+      .addNode('garage', calledAgentNode('garage', garageAgent))
+      .addNode(
+        'compatibility',
+        calledAgentNode('compatibility', compatibilityAgent, {
+          update: (result) => ({ fitting_parts: result.result }),
+          handoff: ({ diagnosis }) =>
+            partNeeded(diagnosis)
+              ? `likely cause: ${diagnosis.likely_cause}; part needed: ${diagnosis.part}.`
+              : undefined,
+        }),
+      )
+      .addNode(
+        'diagnostic',
+        calledAgentNode('diagnostic', diagnosticAgent, { update: (result) => ({ diagnosis: result.result }) }),
+      )
+      .addEdge(START, 'orchestrator')
+      .addEdge('garage', END)
+      .addEdge('compatibility', END)
+      // A diagnosis that ends in a part goes on to find one that fits; anything else ends the turn.
+      .addConditionalEdges('diagnostic', ({ diagnosis }) => (partNeeded(diagnosis) ? 'compatibility' : END), [
+        'compatibility',
+        END,
+      ])
+      .compile({ checkpointer: deps.checkpointer })
+  );
 }

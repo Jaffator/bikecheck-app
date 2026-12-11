@@ -63,3 +63,19 @@ npm run chat:eval:compat -- agent C1 C4  # jen agent, jen tyhle položky
 - Agent se volá přes společný vstup `compatibilityAgent(deps).invoke(input)`, bez orchestrátoru.
 - Terra vs Luna: přepni `AGENT_MODELS.compatibility` v `ai.config.ts` a porovnej experimenty
   `compatibility-<model>` v LangSmith.
+
+## Diagnostic eval
+
+```bash
+npm run chat:eval:diagnostic                  # routing, agent i scénář
+npm run chat:eval:diagnostic -- agent D1 D3   # jen agent, jen tyhle položky
+npm run chat:eval:diagnostic -- scenario      # jen end-to-end scénář
+```
+
+- **`diagnostic_items.ts`** — routing položky se symptomy, položky diagnostic agenta (příčina,
+  doplňující otázka, díl ano/ne) a scénář symptom → díl přes celý chat.
+- Scénář E1: přeskakující řetěz na Nuroadu → diagnostic (řetěz na 132 %) → compatibility
+  (11rychlostní HG řetěz) na nahraném hledání z `recorded_searches.ts`.
+- Sdílené věci (aplikace, datasety, experiment, routing) jsou v **`eval_harness.ts`**.
+- Terra vs Luna: přepni `AGENT_MODELS.diagnostic` v `ai.config.ts` a porovnej experimenty
+  `diagnostic-<model>` v LangSmith.

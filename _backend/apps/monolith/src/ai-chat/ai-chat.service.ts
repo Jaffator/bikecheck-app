@@ -281,6 +281,17 @@ export class AiChatService {
         ];
       }
 
+      // A symptom is read against the build, its wear and its history; the web knows the usual causes.
+      if (agent === 'diagnostic') {
+        return [
+          langChainTool('get_garage', garage.get_garage, logged),
+          langChainTool('list_parts', parts.list_parts, logged),
+          langChainTool('list_services', services.list_services, logged),
+          langChainTool('list_tracked_actions', tracked.list_tracked_actions, logged),
+          langChainTool('web_search', web.web_search, logged),
+        ];
+      }
+
       return [
         langChainTool('get_garage', garage.get_garage, logged),
         langChainTool('list_parts', parts.list_parts, logged),

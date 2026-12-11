@@ -53,7 +53,7 @@ export function compatibilityAgent(deps: AgentDeps): AgentEntry<AgentInput, Comp
       const result = await runAgentLoop({
         model: deps.model,
         tools: deps.tools,
-        systemPrompt: compatibilityPrompt(input.context),
+        systemPrompt: compatibilityPrompt(input.context, input.handoff),
         messages: input.messages,
         onRound: (tool) => deps.emit({ type: 'step', agent: 'compatibility', tool }),
         output: compatibilityResultSchema,

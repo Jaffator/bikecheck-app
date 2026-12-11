@@ -1,15 +1,9 @@
 import type { BikeKey } from './fixture';
 import type { Needle } from './questions';
+import type { RoutingItem } from './eval_harness';
 
 // The compatibility eval: which agent the orchestrator picks, and what the compatibility agent
 // answers on its own. Checks are blunt substrings on normalised text, like the chat eval's.
-
-export interface RoutingItem {
-  id: string;
-  question: string;
-  bike?: BikeKey;
-  agent: 'garage' | 'compatibility';
-}
 
 export const ROUTING_ITEMS: RoutingItem[] = [
   { id: 'R1', question: 'Jaká vidlice mi sedí na Spectral?', agent: 'compatibility' },

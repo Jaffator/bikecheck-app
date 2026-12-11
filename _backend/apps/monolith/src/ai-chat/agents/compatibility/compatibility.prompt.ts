@@ -1,7 +1,8 @@
 import type { TurnContext } from '../../orchestrator/chat.state';
 
 // The compatibility agent's system prompt. English, in sections, like the garage agent's.
-export function compatibilityPrompt(ctx: TurnContext): string {
+// `handoff` is the diagnosis the agent continues from, when the diagnostic agent ran before it.
+export function compatibilityPrompt(ctx: TurnContext, handoff?: string): string {
   return `
 # ROLE
 You are the compatibility and upgrades specialist inside BikeCheck, an app that tracks bikes and
@@ -58,7 +59,16 @@ For an upgrade, suggest two or three parts that fit, best first, and say in one 
 it is an upgrade over what is mounted now. Do not search shops or prices - finding listings is
 not your job.
 
-# WRITING THE ANSWER
+${
+  handoff === undefined
+    ? ''
+    : `# HANDOFF
+The diagnostic agent has already answered the user's symptom: ${handoff}
+Find replacement parts that fit the bike. The diagnosis is already in front of the user, so do
+not repeat it: start with the parts.
+
+`
+}# WRITING THE ANSWER
 Answer in the answer field: short prose, numbers inside the sentences. Name the standards you
 checked and say plainly when a fit is uncertain. Name a bike by brand and model.
 
