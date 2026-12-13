@@ -6,6 +6,7 @@ import {
   Hourglass,
   Lock,
   LockOpen,
+  MessageCircle,
   TriangleAlert,
   Unplug,
   UserCheck,
@@ -32,6 +33,7 @@ export const NOTIFICATION_ICONS: Partial<Record<NotificationType, IconType>> = {
   pro_payment_failed: CreditCard,
   pro_bikes_locked: Lock,
   pro_bikes_unlocked: LockOpen,
+  ai_answer_ready: MessageCircle,
 };
 
 // Where each level begins, so the reminder wears the same colour the row on the card does.

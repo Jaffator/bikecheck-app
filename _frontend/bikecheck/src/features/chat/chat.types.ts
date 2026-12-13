@@ -3,6 +3,17 @@
 
 export type ChatRole = "user" | "assistant";
 
+// Where an answer's run is. The answer is written empty when its run starts, so a page opened
+// mid-run finds it `running`; a question is always `done`.
+export type ChatMessageStatus = "running" | "paused" | "done" | "failed";
+
+// A paused run's "search bazaars?" (Pro) or the Pro offer (Free), as the thread reads it back.
+export interface ChatPause {
+  thread_id: string;
+  kind: "search_bazaars" | "pro_offer";
+  part: string;
+}
+
 // One turn of the thread as GET /ai-chat/thread returns it. What the model did to answer is
 // never returned: the thread is what was said, not how it was found out.
 export interface ChatMessage {
@@ -13,6 +24,9 @@ export interface ChatMessage {
   // turns is where the thread draws its divider. Null is all bikes.
   bike_id: number | null;
   created_at: string;
+  status: ChatMessageStatus;
+  // Only on a paused answer.
+  pause?: ChatPause;
 }
 
 // What deleting the thread answers with: how many messages it reached. The count is the
@@ -27,9 +41,10 @@ export type ChatErrorReason = "timeout" | "failed" | "budget";
 // the tool the round started with; the sentence is composed here, in the user's language. A
 // `ping` carries nothing and is only proof the line is still alive - a round runs for a long
 // time without a step of its own. `retry_at` comes with `budget` alone: the moment the token
-// window frees up, ISO.
+// window frees up, ISO. `interrupt` is the run pausing for the owner, with the answer already saved.
 export type ChatStreamEvent =
-  | { type: "step"; tool: string }
+  | { type: "step"; agent: string; tool: string; source?: string }
   | { type: "ping" }
+  | { type: "interrupt"; thread_id: string; value: { kind: ChatPause["kind"]; part: string; message: ChatMessage } }
   | { type: "done"; message: ChatMessage }
   | { type: "error"; reason: ChatErrorReason; retry_at?: string };

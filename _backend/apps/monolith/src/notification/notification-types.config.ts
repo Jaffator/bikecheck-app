@@ -20,7 +20,8 @@ export type NotificationType =
   | 'pro_key_ending'
   | 'pro_payment_failed'
   | 'pro_bikes_locked'
-  | 'pro_bikes_unlocked';
+  | 'pro_bikes_unlocked'
+  | 'ai_answer_ready';
 
 export interface NotificationTypeConfig {
   channels: NotificationChannel[];
@@ -129,6 +130,12 @@ export const NOTIFICATION_CONFIG: Record<NotificationType, NotificationTypeConfi
     channels: ['push', 'inApp'],
     route: '/bikes',
     pushEmoji: '🔓',
+  },
+  // A chat run that finished (or paused for "search bazaars?") while the owner was off /chat.
+  ai_answer_ready: {
+    channels: ['push', 'inApp'],
+    route: '/chat',
+    pushEmoji: '💬',
   },
 };
 

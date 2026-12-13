@@ -1,4 +1,4 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Inject, Injectable, NotFoundException, type OnModuleInit } from '@nestjs/common';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { Command, type BaseCheckpointSaver } from '@langchain/langgraph';
 import { AIMessage, HumanMessage, type BaseMessage } from '@langchain/core/messages';
@@ -6,15 +6,17 @@ import { randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BillingService } from '../billing/billing.service';
+import { NotificationService } from '../notification/notification.service';
 import { ServiceTrackingService } from '../service-tracking/service-tracking.service';
 import { CHECKPOINTER } from '../ai-core/checkpointer';
 import { ModelFactory } from '../ai-core/model-factory';
 import { WEB_SEARCH, type WebSearch } from '../ai-core/web-search';
 import { costCzk, type ToolCallRecord } from '../ai-core/agent-run';
 import { AskChatDto } from './dto/ask-chat.dto';
-import { ResponseChatMessageDto } from './dto/response-chat-message.dto';
+import { ResponseChatMessageDto, type ChatMessageStatus, type ChatPauseDto } from './dto/response-chat-message.dto';
 import { ResponseAnswerCostDto, type AgentCostDto } from './dto/response-answer-cost.dto';
-import type { ChatErrorReason, EmitChatEvent, ShopperAnswer, ShopperPause } from './ai-chat.types';
+import type { ChatErrorReason, ChatStreamEvent, EmitChatEvent, ShopperAnswer, ShopperPause } from './ai-chat.types';
+import { ChatRunRegistry } from './chat-run.registry';
 import { buildChatGraph, type ChatGraphDeps } from './orchestrator/chat.graph';
 import type { ChatStateValues, SavedTurn, TurnContext } from './orchestrator/chat.state';
 import { langChainTool } from './tools/langchain-tool';
@@ -53,10 +55,11 @@ const HISTORY_READ_MESSAGES = 200;
 type SelectedBike = { id: number; bike_brand: string; bike_model: string | null };
 
 // What a turn starts the graph with; a resumed turn starts it with a Command instead.
-type ChatGraphInput = Pick<ChatStateValues, 'messages' | 'context' | 'question' | 'bike_id'>;
+type ChatGraphInput = Pick<ChatStateValues, 'messages' | 'context' | 'question' | 'bike_id' | 'answer_id'>;
 
 interface GraphRun {
   threadId: string;
+  answerId: number;
   input: ChatGraphInput | Command;
 }
 
@@ -65,13 +68,18 @@ const MESSAGE_SELECT = {
   role: true,
   content: true,
   bike_id: true,
+  status: true,
+  thread_id: true,
   created_at: true,
 } satisfies Prisma.chat_messagesSelect;
 
 type ChatMessage = Prisma.chat_messagesGetPayload<{ select: typeof MESSAGE_SELECT }>;
 
 // All a past turn is worth replaying: what was said. Never the tool calls that found it out.
-const HISTORY_SELECT = { role: true, content: true } satisfies Prisma.chat_messagesSelect;
+const HISTORY_SELECT = { role: true, content: true, status: true } satisfies Prisma.chat_messagesSelect;
+
+// Answers worth replaying: a failed or still running one has nothing said yet.
+const ANSWERED: string[] = ['done', 'paused'] satisfies ChatMessageStatus[];
 
 type HistoryRow = Prisma.chat_messagesGetPayload<{ select: typeof HISTORY_SELECT }>;
 
@@ -85,19 +93,31 @@ interface HistoryTurn {
 // The chat: one thread per user, read-only over their own data. The thread, the budget and the
 // trace live here; who answers is the orchestrator graph's, the queries are the tool sets'.
 @Injectable()
-export class AiChatService {
+export class AiChatService implements OnModuleInit {
   constructor(
     @InjectPinoLogger(AiChatService.name) private readonly logger: PinoLogger,
     private readonly prisma: PrismaService,
     private readonly serviceTracking: ServiceTrackingService,
     private readonly billing: BillingService,
+    private readonly notifications: NotificationService,
     private readonly models: ModelFactory,
+    private readonly runs: ChatRunRegistry,
     @Inject(CHECKPOINTER) private readonly checkpointer: BaseCheckpointSaver,
     @Inject(WEB_SEARCH) private readonly webSearch: WebSearch,
   ) {}
 
+  // A run still `running` at boot died with the last server. A resumed one has its answer and
+  // checkpoint from the pause, so it goes back to paused.
+  async onModuleInit(): Promise<void> {
+    await this.prisma.chat_messages.updateMany({
+      where: { status: 'running', content: '' },
+      data: { status: 'failed' },
+    });
+    await this.prisma.chat_messages.updateMany({ where: { status: 'running' }, data: { status: 'paused' } });
+  }
+
   // The whole thread of the logged-in user, oldest first. There is no thread in the path
-  // because there is only ever one.
+  // because there is only ever one. A paused answer carries its pause, read from the checkpointer.
   async getThread(userId: number): Promise<ResponseChatMessageDto[]> {
     const messages = await this.prisma.chat_messages.findMany({
       where: { user_id: userId },
@@ -105,7 +125,9 @@ export class AiChatService {
       select: MESSAGE_SELECT,
     });
 
-    return messages.map(toMessageDto);
+    return await Promise.all(
+      messages.map(async (message) => ({ ...toMessageDto(message), ...(await this.pauseOf(userId, message)) })),
+    );
   }
 
   // The whole thread of the logged-in user, gone for good - hard, not soft, because "delete my
@@ -121,11 +143,49 @@ export class AiChatService {
     await this.billing.refuseOverAiLimit(userId);
   }
 
-  // One question, answered while the caller holds the line. Progress is handed to `emit` and never
-  // awaited, so a dropped connection takes nothing with it - the turn is finished and saved.
+  // One run per owner; checked before the line opens, so the refusal is a plain 409.
+  refuseRunInProgress(userId: number): void {
+    if (this.runs.isRunning(userId)) throw new ConflictException('RUN_IN_PROGRESS');
+  }
+
+  // A reattaching client: the steps of the run in progress, then its further events. Ends at once with none.
+  async attach(userId: number, emit: EmitChatEvent): Promise<void> {
+    await this.runs.attach(userId, emit);
+  }
+
+  // One question. The run does not depend on the caller's line: `emit` is only its first listener,
+  // the question and an empty answer are saved at once, and a client can reattach later.
   async ask(userId: number, dto: AskChatDto, emit: EmitChatEvent): Promise<void> {
+    await this.ownedRun(userId, emit, async () => await this.askRun(userId, dto));
+  }
+
+  // The owner's answer to a paused run ("search bazaars?"), continuing it where it stopped.
+  // Only the user whose turn it is may resume it; the whole turn is counted once.
+  async resume(userId: number, threadId: string, answer: ShopperAnswer, emit: EmitChatEvent): Promise<void> {
+    await this.ownedRun(userId, emit, async () => await this.resumeRun(userId, threadId, answer));
+  }
+
+  // ---------- A run held in the registry from start to its last event ----------
+  // Synchronous up to start(), so the controller's 409 check right before it cannot be raced.
+  private async ownedRun(userId: number, emit: EmitChatEvent, run: () => Promise<ChatStreamEvent>): Promise<void> {
+    if (!this.runs.start(userId, emit)) {
+      emit({ type: 'error', reason: 'failed' });
+      return;
+    }
+
+    try {
+      await this.finishRun(userId, await run());
+    } catch (error) {
+      this.logger.warn({ custom: true, reason: 'failed' }, `ai-chat run failed: ${message(error)}`);
+      await this.finishRun(userId, { type: 'error', reason: 'failed' });
+    }
+  }
+
+  // ---------- A new turn, up to its last event ----------
+  private async askRun(userId: number, dto: AskChatDto): Promise<ChatStreamEvent> {
     const question = dto.question.trim();
-    if (await this.refusedOverBudget(userId, emit)) return;
+    const refusal = await this.budgetRefusal(userId);
+    if (refusal !== null) return refusal;
 
     const [user, selectedBike, history] = await Promise.all([
       this.prisma.users.findUnique({
@@ -147,30 +207,88 @@ export class AiChatService {
       stravaConnected: user?.strava_athlete_id != null,
     };
 
+    // A new question ends any pause before it: its "search bazaars?" is no longer on offer.
+    const ended = await this.prisma.chat_messages.updateManyAndReturn({
+      where: { user_id: userId, status: 'paused' },
+      data: { status: 'done' },
+      select: { thread_id: true },
+    });
+    for (const { thread_id } of ended) {
+      if (thread_id !== null) await this.checkpointer.deleteThread(thread_id);
+    }
+
+    // Saved before the run, so the thread shows the question and a running answer to a returning client.
+    const threadId = randomUUID();
+    const bikeId = selectedBike?.id ?? null;
+    const answerId = await this.prisma.$transaction(async (tx) => {
+      await tx.chat_messages.create({ data: { user_id: userId, role: 'user', content: question, bike_id: bikeId } });
+      const answer = await tx.chat_messages.create({
+        data: {
+          user_id: userId,
+          role: 'assistant',
+          content: '',
+          bike_id: bikeId,
+          status: 'running',
+          thread_id: threadId,
+        },
+        select: { id: true },
+      });
+      return answer.id;
+    });
+
     // The question goes in after the history, which is what keeps it from ever being cut: the
     // budget is spent on past turns only.
     const input: ChatGraphInput = {
       messages: [...history, new HumanMessage(question)],
       context,
       question,
-      bike_id: selectedBike?.id ?? null,
+      bike_id: bikeId,
+      answer_id: answerId,
     };
 
-    await this.runGraph(userId, { threadId: randomUUID(), input }, emit);
+    return await this.runGraph(userId, { threadId, answerId, input });
   }
 
-  // The owner's answer to a paused run ("search bazaars?"), continuing it where it stopped.
-  // Only the user whose turn it is may resume it; the whole turn is saved and counted once, at its end.
-  async resume(userId: number, threadId: string, answer: ShopperAnswer, emit: EmitChatEvent): Promise<void> {
-    const saved = await this.checkpointer.getTuple({ configurable: { thread_id: threadId } });
-    const context = saved?.checkpoint.channel_values.context as TurnContext | undefined;
-    if (context?.userId !== userId) {
-      emit({ type: 'error', reason: 'failed' });
-      return;
-    }
-    if (await this.refusedOverBudget(userId, emit)) return;
+  // ---------- A resumed turn, up to its last event ----------
+  private async resumeRun(userId: number, threadId: string, answer: ShopperAnswer): Promise<ChatStreamEvent> {
+    const paused = await this.prisma.chat_messages.findFirst({
+      where: { user_id: userId, thread_id: threadId, status: 'paused' },
+      select: { id: true },
+    });
+    if (paused === null) return { type: 'error', reason: 'failed' };
 
-    await this.runGraph(userId, { threadId, input: new Command({ resume: answer }) }, emit);
+    const refusal = await this.budgetRefusal(userId);
+    if (refusal !== null) return refusal;
+
+    await this.prisma.chat_messages.update({ where: { id: paused.id }, data: { status: 'running' } });
+    return await this.runGraph(userId, { threadId, answerId: paused.id, input: new Command({ resume: answer }) });
+  }
+
+  // ---------- The run's last event, and a push when nobody read it ----------
+  // Done or paused while the owner was away from /chat: "Odpověď je hotová", opening /chat.
+  private async finishRun(userId: number, event: ChatStreamEvent): Promise<void> {
+    const read = this.runs.end(userId, event);
+    if (read || (event.type !== 'done' && event.type !== 'interrupt')) return;
+
+    try {
+      await this.notifications.create({ userId, type: 'ai_answer_ready' });
+    } catch (error) {
+      this.logger.warn({ custom: true }, `ai-chat push failed: ${message(error)}`);
+    }
+  }
+
+  // ---------- The pause of a paused answer ----------
+  // Pro is read now, so an owner who got Pro since the pause is offered the search.
+  private async pauseOf(userId: number, answer: ChatMessage): Promise<{ pause?: ChatPauseDto }> {
+    if (answer.status !== 'paused' || answer.thread_id === null) return {};
+
+    const saved = await this.checkpointer.getTuple({ configurable: { thread_id: answer.thread_id } });
+    const fitting = saved?.checkpoint.channel_values.fitting_parts as ChatStateValues['fitting_parts'];
+    const part = fitting?.parts[0]?.part;
+    if (part === undefined) return {};
+
+    const kind = (await this.billing.isPro(userId)) ? 'search_bazaars' : 'pro_offer';
+    return { pause: { thread_id: answer.thread_id, kind, part } };
   }
 
   // Admins only (the controller guards it): what one answer cost, per agent and model, priced
@@ -215,45 +333,48 @@ export class AiChatService {
   }
 
   // ---------- One run of the chat graph, started or resumed ----------
-  // A finished run is saved as a whole turn; a paused one stays in the checkpointer until resumed.
-  private async runGraph(userId: number, run: GraphRun, emit: EmitChatEvent): Promise<void> {
-    const graph = buildChatGraph({
-      models: this.models,
-      tools: await this.agentTools(userId),
-      emit,
-      checkpointer: this.checkpointer,
-      isPro: async () => await this.billing.isPro(userId),
-      webSearch: this.webSearch,
-      saveTurn: async (state) => await this.saveTurn(userId, state),
-    });
+  // A finished run fills in its answer; a paused one stays in the checkpointer until resumed.
+  // Returns the run's last event rather than sending it, so the registry ends the run with it.
+  private async runGraph(userId: number, run: GraphRun): Promise<ChatStreamEvent> {
     const config = { configurable: { thread_id: run.threadId } };
 
     let saved: ResponseChatMessageDto;
     try {
+      // Inside the try, so a failure building it still marks the answer instead of leaving it running.
+      const graph = buildChatGraph({
+        models: this.models,
+        tools: await this.agentTools(userId),
+        emit: (event) => this.runs.emit(userId, event),
+        checkpointer: this.checkpointer,
+        isPro: async () => await this.billing.isPro(userId),
+        webSearch: this.webSearch,
+        saveTurn: async (state) => await this.saveTurn(userId, state, 'paused'),
+      });
       await graph.invoke(run.input, config);
 
       const snapshot = await graph.getState(config);
       const pause = snapshot.tasks.flatMap((task) => task.interrupts)[0];
-      if (pause !== undefined) {
-        emit({ type: 'interrupt', thread_id: run.threadId, value: pause.value as ShopperPause });
-        return;
-      }
+      if (pause !== undefined)
+        return { type: 'interrupt', thread_id: run.threadId, value: pause.value as ShopperPause };
 
-      saved = (await this.saveTurn(userId, snapshot.values as ChatStateValues)).message;
+      saved = (await this.saveTurn(userId, snapshot.values as ChatStateValues, 'done')).message;
     } catch (error) {
-      // Half a turn is no turn: nothing is written, so the question goes back to the input
-      // instead of sitting in the thread without an answer. A turn saved at its pause stays.
+      // The question stays in the thread with a failed answer, so an owner who was away sees it.
+      // A failed resume keeps its paused state instead, so the owner can answer again.
       const reason: ChatErrorReason = isTimeout(error) ? 'timeout' : 'failed';
       this.logger.warn({ custom: true, reason }, `ai-chat turn failed: ${message(error)}`);
-      // A failed resume keeps its paused state, so the owner can answer again.
-      if (!(run.input instanceof Command)) await this.checkpointer.deleteThread(run.threadId);
-      emit({ type: 'error', reason });
-      return;
+      const resumed = run.input instanceof Command;
+      await this.prisma.chat_messages.update({
+        where: { id: run.answerId },
+        data: { status: resumed ? 'paused' : 'failed' },
+      });
+      if (!resumed) await this.checkpointer.deleteThread(run.threadId);
+      return { type: 'error', reason };
     }
 
     // Only paused runs are worth keeping in the checkpointer.
     await this.checkpointer.deleteThread(run.threadId);
-    emit({ type: 'done', message: saved });
+    return { type: 'done', message: saved };
   }
 
   // Each agent's tools for this user as LangChain tools, each call logged as metadata only -
@@ -319,14 +440,13 @@ export class AiChatService {
     return trimmedHistory(rows.reverse());
   }
 
-  // Over the cap the model is not called at all, so the refusal costs nothing but one sum.
-  private async refusedOverBudget(userId: number, emit: EmitChatEvent): Promise<boolean> {
+  // Over the cap the model is not called at all and nothing is saved, so the refusal costs one sum.
+  private async budgetRefusal(userId: number): Promise<ChatStreamEvent | null> {
     const freesUpAt = await this.overBudgetUntil(userId);
-    if (freesUpAt === null) return false;
+    if (freesUpAt === null) return null;
 
     this.logger.warn({ custom: true, reason: 'budget' }, 'ai-chat turn refused: the daily budget is spent');
-    emit({ type: 'error', reason: 'budget', retry_at: freesUpAt.toISOString() });
-    return true;
+    return { type: 'error', reason: 'budget', retry_at: freesUpAt.toISOString() };
   }
 
   // Whether this user is over the cap, and when the window frees up. Checked before the turn, so
@@ -359,39 +479,20 @@ export class AiChatService {
     });
   }
 
-  // ---------- The turn written, whole or nothing ----------
-  // Both messages, one AI question counted however many agents ran, and an agent_runs row per agent
-  // with its tool calls. A turn saved at its pause is finished here: the answer message takes the
-  // rest of the answer and the runs after the pause are added, without counting again.
-  private async saveTurn(userId: number, state: ChatStateValues): Promise<SavedTurn> {
+  // ---------- The answer filled in, whole or nothing ----------
+  // One AI question counted however many agents ran, once; runs after a pause are added to it.
+  private async saveTurn(userId: number, state: ChatStateValues, status: ChatMessageStatus): Promise<SavedTurn> {
     const totalTokens = state.runs.reduce((sum, run) => sum + run.input_tokens + run.output_tokens, 0);
     const { saved } = state;
 
     return await this.prisma.$transaction(async (tx) => {
-      let answer: ChatMessage;
-      if (saved === undefined) {
-        await tx.chat_messages.create({
-          data: { user_id: userId, role: 'user', content: state.question, bike_id: state.bike_id },
-        });
-        await this.billing.countAiQuestion(tx, userId);
+      if (saved === undefined) await this.billing.countAiQuestion(tx, userId);
 
-        answer = await tx.chat_messages.create({
-          data: {
-            user_id: userId,
-            role: 'assistant',
-            content: state.answer,
-            bike_id: state.bike_id,
-            total_tokens: totalTokens,
-          },
-          select: MESSAGE_SELECT,
-        });
-      } else {
-        answer = await tx.chat_messages.update({
-          where: { id: saved.message.id },
-          data: { content: state.answer, total_tokens: totalTokens },
-          select: MESSAGE_SELECT,
-        });
-      }
+      const answer = await tx.chat_messages.update({
+        where: { id: state.answer_id },
+        data: { content: state.answer, total_tokens: totalTokens, status },
+        select: MESSAGE_SELECT,
+      });
 
       // Callers run before the agents they call, so a parent's id is always known by its child.
       const runIds = new Map<string, number>(Object.entries(saved?.run_ids ?? {}));
@@ -446,8 +547,7 @@ function trimmedHistory(rows: HistoryRow[]): BaseMessage[] {
   return kept.flatMap((turn) => turn.messages);
 }
 
-// The thread paired into turns. A row that pairs with nothing is skipped - a failed turn
-// writes neither message, so this only guards against a thread no turn should have left.
+// The thread paired into turns; a row that pairs with nothing is skipped, a failed turn dropped.
 function wholeTurns(rows: HistoryRow[]): HistoryTurn[] {
   const turns: HistoryTurn[] = [];
   let index = 0;
@@ -458,6 +558,11 @@ function wholeTurns(rows: HistoryRow[]): HistoryTurn[] {
 
     if (question.role !== 'user' || answer.role !== 'assistant') {
       index += 1;
+      continue;
+    }
+    // A failed answer said nothing; its question is not replayed alone.
+    if (!ANSWERED.includes(answer.status)) {
+      index += 2;
       continue;
     }
 
@@ -483,6 +588,7 @@ function toMessageDto(message: ChatMessage): ResponseChatMessageDto {
     content: message.content,
     bike_id: message.bike_id,
     created_at: message.created_at.toISOString(),
+    status: message.status as ChatMessageStatus,
   };
 }
 

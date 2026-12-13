@@ -1,42 +1,41 @@
-// One question on the wire, and the thread's view of it while it is there.
+// A run on the wire. It lives on the server (#424), so a page that loses the line - or is opened
+// mid-run - reattaches to it instead of waiting blind.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { ApiError, NetworkError } from "@/api/client";
 import { BILLING_ME_QUERY_KEY } from "@/features/billing/billing.queries";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import { isAiLimitError } from "./aiLimit";
-import { askChat, getChatThread } from "./chat.api";
+import { askChat, attachChatRun } from "./chat.api";
 import { CHAT_THREAD_KEY } from "./chat.queries";
 import type { ChatErrorReason, ChatMessage, ChatStreamEvent } from "./chat.types";
 
 // How long the line may say nothing at all before it is taken for dead. The server sends a
-// keepalive every ten seconds, so this is two of them missed - the gap between two tool rounds
-// says nothing on its own, which is why the keepalive exists.
+// keepalive every ten seconds, so this is two of them missed.
 const SILENCE_LIMIT_MS = 25_000;
 
-// How long the answer is waited for after the connection is gone, and how often the thread is
-// asked for it. The loop kept running on the server, so the answer usually lands after the
-// socket died: the window covers the minute the loop is allowed and the write at the end of it.
+// How long a dropped line is reattached for, and how often. The run goes on on the server either
+// way; past the window the thread is simply read again.
 const RECOVERY_WINDOW_MS = 75_000;
 const RECOVERY_INTERVAL_MS = 3_000;
 
-// The turn being answered right now. It is in the thread but not yet in the database, so it
-// is held here instead of in the query cache.
+// The owner's own question before the thread holds it.
 export interface PendingTurn {
   question: string;
-  // The bike the picker had bound when the question went out; null is all bikes. The thread
-  // reads it to know whether this turn changed the subject.
+  // The bike the picker had bound when the question went out; null is all bikes.
   bikeId: number | null;
-  // The tool the current round started with; null until the first step arrives.
-  tool: string | null;
-  // The answer as it arrived, shown while the saved thread is fetched back.
-  answer: string | null;
-  // The connection is gone and the thread is being read for the answer it may already hold.
-  // What the round was doing stops being news at that point, so the line says this instead.
-  recovering: boolean;
 }
 
-// Why the last turn produced nothing, so the page can say so beside the send button. A
-// refusal on the daily budget carries the moment the window frees up; nothing else does.
+// What the run being watched is doing.
+export interface RunProgress {
+  // The tool the current round started with; null until the first step arrives.
+  tool: string | null;
+  // The line dropped and the run is being reattached to.
+  reconnecting: boolean;
+}
+
+// Why a question produced nothing at all, so the page can say so beside the send button. Only a
+// refusal saves nothing; a run that failed is in the thread as a failed answer.
 export interface ChatFailure {
   reason: ChatErrorReason;
   retryAt: string | null;
@@ -44,25 +43,35 @@ export interface ChatFailure {
 
 export interface ChatTurn {
   pending: PendingTurn | null;
+  progress: RunProgress | null;
   failed: ChatFailure | null;
   ask: (question: string, bikeId: number | null) => void;
 }
 
-// A turn is started, watched and settled here. `onFailed` hands the question back, because a
-// half turn is no turn: nothing was saved, so it belongs in the input rather than the thread.
-export function useChatTurn(onFailed: (question: string) => void): ChatTurn {
+type OpenStream = (onEvent: (event: ChatStreamEvent) => void, signal: AbortSignal) => Promise<void>;
+
+// How one stream ended.
+interface StreamEnd {
+  last: ChatStreamEvent | null;
+  heard: boolean;
+  error: unknown;
+}
+
+// `onFailed` hands a refused question back to the input: nothing of it was saved. `messages` is
+// the thread, read for an answer still running - which is what a page opened mid-run reattaches to.
+export function useChatTurn(onFailed: (question: string) => void, messages: ChatMessage[] | undefined): ChatTurn {
   const queryClient = useQueryClient();
   const [pending, setPending] = useState<PendingTurn | null>(null);
+  const [progress, setProgress] = useState<RunProgress | null>(null);
   const [failed, setFailed] = useState<ChatFailure | null>(null);
   // Read synchronously, so mashing send cannot put a second question on the wire.
   const running = useRef(false);
   const connection = useRef<AbortController | null>(null);
-  // Whether there is still a page to tell anything to. It is what separates a connection
-  // dropped by leaving the page from one dropped under a page that is still open.
+  // Whether there is still a page to tell anything to.
   const alive = useRef(true);
   const { isOnline } = useNetworkStatus();
 
-  // Leaving the page drops the connection. The turn is saved either way.
+  // Leaving the page drops the line; the run goes on and is reattached to on return.
   useEffect(() => {
     alive.current = true;
 
@@ -73,136 +82,124 @@ export function useChatTurn(onFailed: (question: string) => void): ChatTurn {
   }, []);
 
   // Losing the network does not fail the read, it hangs it - measured on the device, see #76.
-  // So the status is what ends the wait; the read itself would never come back.
   useEffect(() => {
     if (!isOnline) connection.current?.abort();
   }, [isOnline]);
 
+  // ---------- One stream, until its last event or its line goes ----------
+  const stream = useCallback(async (open: OpenStream): Promise<StreamEnd> => {
+    const controller = new AbortController();
+    connection.current = controller;
+    const end: StreamEnd = { last: null, heard: false, error: null };
+    let silence: ReturnType<typeof setTimeout> | undefined;
+
+    // Anything at all on the line - a step, a keepalive - is proof it is still there.
+    function heard(): void {
+      clearTimeout(silence);
+      silence = setTimeout(() => controller.abort(), SILENCE_LIMIT_MS);
+    }
+
+    heard();
+    try {
+      await open((event) => {
+        heard();
+        end.heard = true;
+        if (event.type === "ping") return;
+        if (event.type === "step") {
+          setProgress({ tool: event.tool, reconnecting: false });
+          return;
+        }
+        end.last = event;
+      }, controller.signal);
+    } catch (error: unknown) {
+      end.error = error;
+    }
+    clearTimeout(silence);
+    return end;
+  }, []);
+
+  // ---------- A run watched to its end: asked here, or reattached to ----------
+  const watch = useCallback(
+    async (first: OpenStream, question: string | null): Promise<void> => {
+      running.current = true;
+      setProgress({ tool: null, reconnecting: false });
+
+      let open = first;
+      let until = Date.now() + RECOVERY_WINDOW_MS;
+      let end: StreamEnd;
+      for (;;) {
+        end = await stream(open);
+        if (!alive.current) {
+          running.current = false;
+          return;
+        }
+
+        const reattaching = open === attachChatRun;
+        // An attach that ends without a word: the run finished meanwhile, its answer is in the thread.
+        const nothingRunning = reattaching && !end.heard && end.error === null;
+        // A question whose request never left: nothing reached the server.
+        const neverSent = !reattaching && end.error instanceof NetworkError;
+        const refused = end.error instanceof ApiError;
+        if (end.last !== null || refused || nothingRunning || neverSent || Date.now() >= until) break;
+
+        // The line went, not the run: reattach to it.
+        if (end.heard) until = Date.now() + RECOVERY_WINDOW_MS;
+        setProgress((now) => ({ tool: now?.tool ?? null, reconnecting: true }));
+        await wait(RECOVERY_INTERVAL_MS);
+        if (!alive.current) {
+          running.current = false;
+          return;
+        }
+        open = attachChatRun;
+      }
+
+      const { last, error } = end;
+      if (question !== null && isAiLimitError(error)) {
+        // Refused before anything ran; the limit card takes the composer's place.
+        await queryClient.invalidateQueries({ queryKey: BILLING_ME_QUERY_KEY });
+        onFailed(question);
+      } else if (question !== null && last?.type === "error" && last.reason === "budget") {
+        setFailed({ reason: last.reason, retryAt: last.retry_at ?? null });
+        onFailed(question);
+      } else if (question !== null && (error instanceof NetworkError || error instanceof ApiError)) {
+        // Never reached the run (offline, or one already running): the question goes back.
+        if (error instanceof NetworkError) setFailed({ reason: "failed", retryAt: null });
+        onFailed(question);
+        await queryClient.invalidateQueries({ queryKey: CHAT_THREAD_KEY });
+      } else {
+        // The run's answer - done, paused or failed - is in the thread; read it before the local
+        // question goes, so nothing blinks out between the two.
+        await queryClient.invalidateQueries({ queryKey: CHAT_THREAD_KEY });
+        void queryClient.invalidateQueries({ queryKey: BILLING_ME_QUERY_KEY });
+      }
+
+      if (alive.current) {
+        setPending(null);
+        setProgress(null);
+      }
+      running.current = false;
+    },
+    [queryClient, onFailed, stream],
+  );
+
   const ask = useCallback(
     (question: string, bikeId: number | null): void => {
       if (running.current) return;
-      running.current = true;
       setFailed(null);
-      setPending({ question, bikeId, tool: null, answer: null, recovering: false });
-
-      const controller = new AbortController();
-      connection.current = controller;
-      // The newest message before the question went out, which is how a turn that reached the
-      // thread without us is recognised afterwards.
-      const before = newestMessageId(queryClient.getQueryData<ChatMessage[]>(CHAT_THREAD_KEY));
-
-      let failure: ChatFailure | null = null;
-      let answered = false;
-      let overLimit = false;
-      let silence: ReturnType<typeof setTimeout> | undefined;
-
-      // Anything at all on the line - a step, a keepalive - is proof it is still there.
-      function heard(): void {
-        clearTimeout(silence);
-        silence = setTimeout(() => controller.abort(), SILENCE_LIMIT_MS);
-      }
-
-      function onEvent(event: ChatStreamEvent): void {
-        heard();
-        if (event.type === "ping") return;
-        if (event.type === "step") {
-          setPending((turn) => (turn === null ? turn : { ...turn, tool: event.tool }));
-          return;
-        }
-        if (event.type === "error") {
-          failure = { reason: event.reason, retryAt: event.retry_at ?? null };
-          return;
-        }
-        answered = true;
-        setPending((turn) => (turn === null ? turn : { ...turn, answer: event.message.content }));
-      }
-
-      heard();
-
-      void askChat(question, bikeId, onEvent, controller.signal)
-        // A read that fails is the connection, not the turn: what the turn did is in `failure`.
-        .catch((error: unknown) => {
-          overLimit = isAiLimitError(error);
-        })
-        .then(async () => {
-          clearTimeout(silence);
-          // The page is gone; there is nothing left to tell.
-          if (!alive.current) {
-            running.current = false;
-            return;
-          }
-
-          if (answered) {
-            // The saved pair replaces the local one, and only once it is here: the answer must
-            // not blink out between the stream and the thread.
-            await queryClient.invalidateQueries({ queryKey: CHAT_THREAD_KEY });
-            // The month's count moved, and the limit card may be due.
-            void queryClient.invalidateQueries({ queryKey: BILLING_ME_QUERY_KEY });
-          } else if (overLimit) {
-            // Refused before anything ran; the limit card takes the composer's place.
-            await queryClient.invalidateQueries({ queryKey: BILLING_ME_QUERY_KEY });
-            onFailed(question);
-          } else if (failure !== null) {
-            // The server said why. It wrote nothing, so there is nothing to look for.
-            setFailed(failure);
-            onFailed(question);
-          } else {
-            // Nothing said why, so the line went rather than the turn: the loop is still
-            // running on the server and the answer may reach the thread on its own.
-            setPending((turn) => (turn === null ? turn : { ...turn, recovering: true }));
-            const thread = await recoverThread(before, alive);
-            if (thread !== null) {
-              queryClient.setQueryData(CHAT_THREAD_KEY, thread);
-            } else if (alive.current) {
-              setFailed({ reason: "failed", retryAt: null });
-              onFailed(question);
-            }
-          }
-
-          if (alive.current) setPending(null);
-          running.current = false;
-        });
+      setPending({ question, bikeId });
+      void watch((onEvent, signal) => askChat(question, bikeId, onEvent, signal), question);
     },
-    [queryClient, onFailed],
+    [watch],
   );
 
-  return { pending, failed, ask };
-}
+  // A page opened mid-run - or back from the background - finds a running answer and reattaches.
+  const last = messages?.[messages.length - 1];
+  const runningAnswer = last?.role === "assistant" && last.status === "running";
+  useEffect(() => {
+    if (runningAnswer && !running.current) void watch(attachChatRun, null);
+  }, [runningAnswer, last?.id, watch]);
 
-// The thread, read again until the turn the connection dropped on shows up in it - the whole
-// turn is one write, so a newer message than the last one seen is the answer having landed. A
-// read that comes back without it is not a verdict: the loop was still running when it was
-// asked. Only the window closing is, and then the question goes back to the input.
-async function recoverThread(before: number, alive: { current: boolean }): Promise<ChatMessage[] | null> {
-  const until = Date.now() + RECOVERY_WINDOW_MS;
-
-  for (;;) {
-    await wait(RECOVERY_INTERVAL_MS);
-    if (!alive.current) return null;
-
-    // Offline is not "the answer is not there", so a read that fails only spends the window.
-    const thread = await getChatThread().catch(() => null);
-    if (thread !== null && landed(thread, before)) return thread;
-
-    if (Date.now() >= until) return null;
-  }
-}
-
-// Whether the thread now ends in an answer newer than what was there before the question. Both
-// messages of a turn are written together, so the assistant one being newest is the whole turn.
-function landed(thread: ChatMessage[], before: number): boolean {
-  if (thread.length === 0) return false;
-  const newest = thread[thread.length - 1];
-
-  return newest.id > before && newest.role === "assistant";
-}
-
-// The newest message the thread holds, or nothing at all. Ids only grow, so the newest one is
-// the whole state a turn that landed later is compared against.
-function newestMessageId(thread: ChatMessage[] | undefined): number {
-  if (thread === undefined || thread.length === 0) return 0;
-
-  return thread[thread.length - 1].id;
+  return { pending, progress, failed, ask };
 }
 
 function wait(ms: number): Promise<void> {

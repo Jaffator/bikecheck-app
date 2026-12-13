@@ -30,6 +30,18 @@ export async function askChat(
     body: JSON.stringify(bikeId === null ? { question } : { question, bike_id: bikeId }),
     signal,
   });
+  await readEvents(response, onEvent);
+}
+
+// GET /ai-chat/run - back on the page during a run: the steps so far, then the rest live. The
+// body ends at once, with no event, when nothing is running.
+export async function attachChatRun(onEvent: (event: ChatStreamEvent) => void, signal: AbortSignal): Promise<void> {
+  const response = await apiFetchStream("/ai-chat/run", { signal });
+  await readEvents(response, onEvent);
+}
+
+// The NDJSON body, one event per line as it arrives.
+async function readEvents(response: Response, onEvent: (event: ChatStreamEvent) => void): Promise<void> {
   if (response.body === null) return;
 
   const reader = response.body.getReader();

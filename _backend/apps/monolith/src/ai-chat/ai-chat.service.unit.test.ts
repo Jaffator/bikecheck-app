@@ -7,6 +7,8 @@ import { unlockedBilling } from '../billing/unlocked-billing.mock';
 import { AiChatService } from './ai-chat.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ServiceTrackingService } from '../service-tracking/service-tracking.service';
+import { NotificationService } from '../notification/notification.service';
+import { ChatRunRegistry } from './chat-run.registry';
 import { CHECKPOINTER } from '../ai-core/checkpointer';
 import { WEB_SEARCH } from '../ai-core/web-search';
 import { RecordedWebSearch, type RecordedSearch } from '../ai-core/recorded-web-search.mock';
@@ -44,10 +46,10 @@ const GARAGE = [
 
 // One past turn as the thread stores it, newest message first - the order the history is read
 // in. `answerChars` is what makes a turn expensive enough to be cut.
-function storedTurn(index: number, answerChars: number): { role: string; content: string }[] {
+function storedTurn(index: number, answerChars: number): { role: string; content: string; status: string }[] {
   return [
-    { role: 'assistant', content: `answer-${String(index)} ${'a'.repeat(answerChars)}` },
-    { role: 'user', content: `question-${String(index)}` },
+    { role: 'assistant', content: `answer-${String(index)} ${'a'.repeat(answerChars)}`, status: 'done' },
+    { role: 'user', content: `question-${String(index)}`, status: 'done' },
   ];
 }
 
@@ -128,8 +130,14 @@ interface CreateArg {
     role: string;
     content: string;
     bike_id: number | null;
-    total_tokens?: number;
+    status?: string;
   };
+}
+
+// How the answer written at the start was filled in.
+interface UpdateArg {
+  where: { id: number };
+  data: { content?: string; total_tokens?: number; status: string };
 }
 
 // What one agent_runs write was asked to store.
@@ -157,6 +165,8 @@ describe('AiChatService', () => {
     chat_messages: {
       create: jest.fn(),
       update: jest.fn(),
+      updateManyAndReturn: jest.fn(),
+      findFirst: jest.fn(),
       findMany: jest.fn(),
       aggregate: jest.fn(),
       deleteMany: jest.fn(),
@@ -171,6 +181,8 @@ describe('AiChatService', () => {
   const mockLogger = { info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn() };
 
   const billing = unlockedBilling();
+
+  const mockNotifications = { create: jest.fn() };
 
   // The garage agent's script; the orchestrator always hands the question to the garage.
   function stub(garage: FakeScript): FakeChatModel {
@@ -200,6 +212,10 @@ describe('AiChatService', () => {
     return mockPrisma.chat_messages.create.mock.calls.map(([arg]: [CreateArg]) => arg);
   }
 
+  function updated(): UpdateArg[] {
+    return mockPrisma.chat_messages.update.mock.calls.map(([arg]: [UpdateArg]) => arg);
+  }
+
   function runsWritten(): AgentRunArg[] {
     return mockPrisma.agent_runs.create.mock.calls.map(([arg]: [AgentRunArg]) => arg);
   }
@@ -226,6 +242,8 @@ describe('AiChatService', () => {
         AiChatService,
         { provide: PrismaService, useValue: mockPrisma },
         { provide: BillingService, useValue: billing },
+        { provide: NotificationService, useValue: mockNotifications },
+        ChatRunRegistry,
         { provide: ServiceTrackingService, useValue: mockServiceTracking },
         { provide: getLoggerToken(AiChatService.name), useValue: mockLogger },
         // The seam the agents are tested through: each gets its scripted fake.
@@ -263,9 +281,20 @@ describe('AiChatService', () => {
         created_at: CREATED_AT,
       }),
     );
-    mockPrisma.chat_messages.update.mockImplementation(({ data }: { data: { content: string } }) =>
-      Promise.resolve({ id: 2, role: 'assistant', content: data.content, bike_id: null, created_at: CREATED_AT }),
+    mockPrisma.chat_messages.update.mockImplementation(({ data }: UpdateArg) =>
+      Promise.resolve({
+        id: 2,
+        role: 'assistant',
+        content: data.content ?? '',
+        bike_id: null,
+        status: data.status,
+        thread_id: null,
+        created_at: CREATED_AT,
+      }),
     );
+    mockPrisma.chat_messages.updateManyAndReturn.mockResolvedValue([]);
+    // The paused answer a resume continues.
+    mockPrisma.chat_messages.findFirst.mockResolvedValue({ id: 2 });
     mockPrisma.agent_runs.create.mockImplementation(({ data }: AgentRunArg) =>
       Promise.resolve({ id: data.agent === 'orchestrator' ? 100 : 101 }),
     );
@@ -290,15 +319,23 @@ describe('AiChatService', () => {
           content: 'You have a Santa Cruz Hightower.',
           bike_id: null,
           created_at: CREATED_AT.toISOString(),
+          status: 'done',
         },
       },
     ]);
 
+    // The question and an empty, running answer at the start; the answer filled in at the end.
     const writes = created();
-    expect(writes.map((write) => write.data.role)).toEqual(['user', 'assistant']);
-    expect(writes[0].data.content).toBe('Jaká mám kola?');
+    expect(writes.map((write) => [write.data.role, write.data.content, write.data.status])).toEqual([
+      ['user', 'Jaká mám kola?', undefined],
+      ['assistant', '', 'running'],
+    ]);
     // Orchestrator 15, garage two rounds of 15.
-    expect(writes[1].data.total_tokens).toBe(45);
+    expect(updated().at(-1)?.data).toEqual({
+      content: 'You have a Santa Cruz Hightower.',
+      total_tokens: 45,
+      status: 'done',
+    });
 
     const [orchestrator, garage] = runsWritten();
     expect(orchestrator.data).toEqual(
@@ -389,14 +426,30 @@ describe('AiChatService', () => {
     expect(created().map((write) => write.data.role)).toEqual(['user', 'assistant']);
   });
 
-  it('writes nothing at all when the turn fails, not even the question', async () => {
+  it('keeps the question with a failed answer when the turn fails, and counts nothing', async () => {
     stub(() => Promise.reject(new Error('the provider is down')));
 
     await service.ask(OWNER_ID, { question: 'Jaká mám kola?' }, emit);
 
     expect(events).toEqual([{ type: 'error', reason: 'failed' }]);
-    expect(mockPrisma.chat_messages.create).not.toHaveBeenCalled();
-    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+    expect(created().map((write) => write.data.role)).toEqual(['user', 'assistant']);
+    expect(updated()).toEqual([{ where: { id: 2 }, data: { status: 'failed' } }]);
+    expect(billing.countAiQuestion).not.toHaveBeenCalled();
+  });
+
+  it('does not replay a failed turn to the model', async () => {
+    mockPrisma.chat_messages.findMany.mockResolvedValue([
+      { role: 'assistant', content: '', status: 'failed' },
+      { role: 'user', content: 'question-failed', status: 'done' },
+      ...storedTurn(1, 10),
+    ]);
+    const model = stub([saysText('One bike.')]);
+
+    await service.ask(OWNER_ID, { question: 'Jaká mám kola?' }, emit);
+
+    const sent = JSON.stringify(model.calls[0].messages);
+    expect(sent).toContain('question-1');
+    expect(sent).not.toContain('question-failed');
   });
 
   it('does not call the model at all over the daily budget, and says when the window frees up', async () => {
@@ -549,7 +602,7 @@ describe('AiChatService', () => {
     await service.ask(OWNER_ID, { question: 'Jaká vidlice mi sedí?' }, emit);
 
     expect(events).toEqual([{ type: 'error', reason: 'failed' }]);
-    expect(mockPrisma.chat_messages.create).not.toHaveBeenCalled();
+    expect(updated().at(-1)?.data).toEqual({ status: 'failed' });
   });
 
   it('routes a symptom to the diagnostic agent, which ends the run when nothing needs buying', async () => {
@@ -622,6 +675,7 @@ describe('AiChatService', () => {
 
   it('refuses to resume a run that is not paused for this user', async () => {
     stub([saysText('Never asked.')]);
+    mockPrisma.chat_messages.findFirst.mockResolvedValue(null);
 
     await service.resume(OWNER_ID, 'no-such-thread', 'search', emit);
 
@@ -657,8 +711,24 @@ describe('AiChatService', () => {
 
   it('reads the thread of the logged-in user, oldest first', async () => {
     mockPrisma.chat_messages.findMany.mockResolvedValue([
-      { id: 1, role: 'user', content: 'Jaká mám kola?', bike_id: BIKE_ID, created_at: CREATED_AT },
-      { id: 2, role: 'assistant', content: 'One.', bike_id: BIKE_ID, created_at: CREATED_AT },
+      {
+        id: 1,
+        role: 'user',
+        content: 'Jaká mám kola?',
+        bike_id: BIKE_ID,
+        status: 'done',
+        thread_id: null,
+        created_at: CREATED_AT,
+      },
+      {
+        id: 2,
+        role: 'assistant',
+        content: 'One.',
+        bike_id: BIKE_ID,
+        status: 'done',
+        thread_id: null,
+        created_at: CREATED_AT,
+      },
     ]);
 
     const thread = await service.getThread(OWNER_ID);

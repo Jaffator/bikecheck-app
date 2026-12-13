@@ -16,6 +16,8 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { AiCoreModule } from '../../src/ai-core/ai-core.module';
 import { AGENT_MODELS } from '../../src/ai-core/ai.config';
 import { AiChatService } from '../../src/ai-chat/ai-chat.service';
+import { ChatRunRegistry } from '../../src/ai-chat/chat-run.registry';
+import { NotificationModule } from '../../src/notification/notification.module';
 import { BillingModule } from '../../src/billing/billing.module';
 import { ServiceTrackingModule } from '../../src/service-tracking/service-tracking.module';
 import { ServiceTrackingService } from '../../src/service-tracking/service-tracking.service';
@@ -39,9 +41,10 @@ const RUNS_TO_PASS = 2;
     PrismaModule,
     ServiceTrackingModule,
     BillingModule,
+    NotificationModule,
     AiCoreModule,
   ],
-  providers: [AiChatService],
+  providers: [AiChatService, ChatRunRegistry],
 })
 class ChatEvalModule {}
 

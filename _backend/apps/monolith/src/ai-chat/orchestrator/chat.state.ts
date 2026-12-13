@@ -47,6 +47,8 @@ export const ChatState = Annotation.Root({
   context: Annotation<TurnContext>,
   question: Annotation<string>,
   bike_id: Annotation<number | null>,
+  // The answer message, written empty when the run starts; the end of the turn fills it in.
+  answer_id: Annotation<number>,
   // Every agent that answers in the turn adds its part, in order: a diagnosis, then the parts that fit.
   answer: Annotation<string>({
     reducer: (all, added) => (all === '' ? added : `${all}\n\n${added}`),

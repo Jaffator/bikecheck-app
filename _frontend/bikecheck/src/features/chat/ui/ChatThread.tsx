@@ -9,7 +9,7 @@ import type { Bike } from "@/features/bikes/bikes.types";
 import { bikeTitle } from "@/features/bikes/bikeTitle";
 import { toolStepKey } from "../toolStepLabels";
 import type { ChatMessage } from "../chat.types";
-import type { PendingTurn } from "../useChatTurn";
+import type { PendingTurn, RunProgress } from "../useChatTurn";
 
 const MARK_SIZE = 24;
 
@@ -17,15 +17,20 @@ interface ChatThreadProps {
   messages: ChatMessage[];
   // The garage, so the bike a turn was asked about can be read back as a name.
   bikes: Bike[];
-  // The turn on the wire, drawn after the saved ones.
+  // The owner's question before the thread holds it, drawn after the saved ones.
   pending: PendingTurn | null;
+  // What the run being watched is doing, drawn on its running answer.
+  progress: RunProgress | null;
 }
 
-export function ChatThread({ messages, bikes, pending }: ChatThreadProps): ReactElement {
+export function ChatThread({ messages, bikes, pending, progress }: ChatThreadProps): ReactElement {
   const { t } = useTranslation();
+  const last = messages.length === 0 ? null : messages[messages.length - 1];
   // What the thread was about when the last saved message was written, which is what the turn
   // on the wire is compared against.
-  const subject = messages.length === 0 ? null : messages[messages.length - 1].bike_id;
+  const subject = last === null ? null : last.bike_id;
+  // Once the thread holds the run's running answer, the local question would be a second copy.
+  const showPending = pending !== null && !(last?.role === "assistant" && last.status === "running");
 
   return (
     <Stack gap={20}>
@@ -36,21 +41,25 @@ export function ChatThread({ messages, bikes, pending }: ChatThreadProps): React
         return (
           <Fragment key={message.id}>
             {changed && <SubjectDivider label={bikeLabel(bikes, message.bike_id, t)} />}
-            {message.role === "user" ? <Question text={message.content} /> : <Answer text={message.content} />}
+            {message.role === "user" ? (
+              <Question text={message.content} />
+            ) : message.status === "running" ? (
+              <ProgressLine progress={progress} />
+            ) : message.status === "failed" ? (
+              <FailedAnswer />
+            ) : (
+              <Answer text={message.content} />
+            )}
           </Fragment>
         );
       })}
-      {pending !== null && (
+      {showPending && (
         <>
           {messages.length > 0 && pending.bikeId !== subject && (
             <SubjectDivider label={bikeLabel(bikes, pending.bikeId, t)} />
           )}
           <Question text={pending.question} />
-          {pending.answer === null ? (
-            <ProgressLine tool={pending.tool} recovering={pending.recovering} />
-          ) : (
-            <Answer text={pending.answer} />
-          )}
+          <ProgressLine progress={progress} />
         </>
       )}
     </Stack>
@@ -123,10 +132,8 @@ function AssistantTurn({ children }: { children: ReactNode }): ReactElement {
   );
 }
 
-// One line, not a checklist and not a skeleton: what the round started with, nothing else -
-// or, once the connection is gone, that the thread is being read for the answer instead. The
-// loader stays either way: the turn is still being waited for, only somewhere else.
-function ProgressLine({ tool, recovering }: { tool: string | null; recovering: boolean }): ReactElement {
+// One line, not a checklist: what the round started with, or that the run is being reattached to.
+function ProgressLine({ progress }: { progress: RunProgress | null }): ReactElement {
   const { t } = useTranslation();
 
   return (
@@ -134,9 +141,22 @@ function ProgressLine({ tool, recovering }: { tool: string | null; recovering: b
       <Group gap={8} wrap="nowrap">
         <Loader size={12} color="var(--color-text-dim)" />
         <Text size="xs" c="var(--color-text-dim)">
-          {recovering ? t("chat.reconnecting") : t(toolStepKey(tool))}
+          {progress?.reconnecting === true ? t("chat.reconnecting") : t(toolStepKey(progress?.tool ?? null))}
         </Text>
       </Group>
+    </AssistantTurn>
+  );
+}
+
+// A run that failed - or died with the server - while the question stayed in the thread.
+function FailedAnswer(): ReactElement {
+  const { t } = useTranslation();
+
+  return (
+    <AssistantTurn>
+      <Text size="xs" c="var(--color-text-dim)">
+        {t("chat.answerFailed")}
+      </Text>
     </AssistantTurn>
   );
 }

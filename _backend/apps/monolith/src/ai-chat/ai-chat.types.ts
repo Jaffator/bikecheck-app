@@ -19,8 +19,9 @@ export type ChatStreamEvent =
 export type ChatErrorReason = 'timeout' | 'failed' | 'budget';
 
 // How the loop reports progress. It never waits for the line to be taken: a dropped
-// connection must not kill a turn the tool rounds have already been paid for.
-export type EmitChatEvent = (event: ChatStreamEvent) => void;
+// connection must not kill a turn the tool rounds have already been paid for. A listener
+// returns false once its line is gone, so the run knows the owner left.
+export type EmitChatEvent = (event: ChatStreamEvent) => boolean | void;
 
 // The pause before the Shopper, with the answer already saved. search_bazaars: Pro, the owner
 // confirms or declines. pro_offer: Free, the Pro offer in place of the confirm action.

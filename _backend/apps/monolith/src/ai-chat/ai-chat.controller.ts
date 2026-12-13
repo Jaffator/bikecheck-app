@@ -68,8 +68,11 @@ export class AiChatController {
     description: 'NDJSON stream, one JSON per line: {"type":"step"|"ping"|"interrupt"|"done"|"error", ...}',
   })
   @ApiResponse({ status: 403, description: "AI_MONTHLY_LIMIT: the month's Free questions are used up" })
+  @ApiResponse({ status: 409, description: 'RUN_IN_PROGRESS: the owner already has a run going' })
   async ask(@CurrentUser('userId') userId: string, @Body() dto: AskChatDto, @Res() res: Response): Promise<void> {
     await this.aiChatService.refuseOverMonthlyLimit(Number(userId));
+    // Right before the stream with no await between, so start() in ask cannot be raced.
+    this.aiChatService.refuseRunInProgress(Number(userId));
 
     await streamEvents(res, async (emit) => await this.aiChatService.ask(Number(userId), dto, emit));
   }
@@ -80,11 +83,21 @@ export class AiChatController {
   @Post('resume')
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @ApiResponse({ status: 200, description: 'NDJSON stream, as POST /ai-chat' })
+  @ApiResponse({ status: 409, description: 'RUN_IN_PROGRESS: the owner already has a run going' })
   async resume(@CurrentUser('userId') userId: string, @Body() dto: ResumeChatDto, @Res() res: Response): Promise<void> {
+    this.aiChatService.refuseRunInProgress(Number(userId));
     await streamEvents(
       res,
       async (emit) => await this.aiChatService.resume(Number(userId), dto.thread_id, dto.answer, emit),
     );
+  }
+
+  // ---------- GET the run in progress, for a client coming back to /chat ----------
+  // The same NDJSON stream: the steps done so far, then the rest live. Ends at once with no run.
+  @Get('run')
+  @ApiResponse({ status: 200, description: 'NDJSON stream, as POST /ai-chat; empty when nothing runs' })
+  async run(@CurrentUser('userId') userId: string, @Res() res: Response): Promise<void> {
+    await streamEvents(res, async (emit) => await this.aiChatService.attach(Number(userId), emit));
   }
 }
 
@@ -108,9 +121,10 @@ async function streamEvents(res: Response, run: (emit: EmitChatEvent) => Promise
 }
 
 // A dead socket is not an error: the turn was paid for in tool rounds and is saved either way,
-// so a write nobody can read is dropped rather than raised.
-function writeEvent(res: Response, event: ChatStreamEvent): void {
-  if (res.writableEnded || res.destroyed) return;
+// so a write nobody can read is dropped rather than raised. False tells the run its owner left.
+function writeEvent(res: Response, event: ChatStreamEvent): boolean {
+  if (res.writableEnded || res.destroyed) return false;
 
   res.write(`${JSON.stringify(event)}\n`, () => undefined);
+  return true;
 }

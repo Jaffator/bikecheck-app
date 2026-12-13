@@ -32,7 +32,7 @@ export function Chat(): ReactElement {
 
 function ChatPhone(): ReactElement {
   const page = useChatPage();
-  const { isLoading, isError, turnCount, pending } = page;
+  const { isLoading, isError, turnCount, running, progress } = page;
   // A page with no turns on it takes its height from the viewport rather than its content.
   const empty = !isLoading && !isError && turnCount === 0;
 
@@ -40,7 +40,7 @@ function ChatPhone(): ReactElement {
   useEffect(() => {
     if (turnCount === 0) return;
     window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
-  }, [turnCount, pending?.answer]);
+  }, [turnCount, progress?.tool]);
 
   return (
     <Box
@@ -70,9 +70,9 @@ function ChatPhone(): ReactElement {
           value={page.draft}
           onChange={page.setDraft}
           onSend={page.send}
-          running={pending !== null}
+          running={running}
           failed={page.failed}
-          actions={<ChatActionsMenu canClear={page.storedCount > 0} disabled={pending !== null} />}
+          actions={<ChatActionsMenu canClear={page.storedCount > 0} disabled={running} />}
           chips={page.garage.length === 0 ? undefined : <ChatBikeChips page={page} />}
         />
       )}

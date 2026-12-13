@@ -774,6 +774,10 @@ model chat_messages {
   bike_id      Int?
   // What the turn cost, which is what a token budget is summed over.
   total_tokens Int?
+  // Where the answer's run is: running | paused | done | failed. A question is always done.
+  status       String   @default("done") @db.VarChar
+  // The graph thread of the run, kept so a paused run can be resumed after leaving the page.
+  thread_id    String?  @db.Uuid
   created_at   DateTime @default(now()) @db.Timestamptz(6)
 
   users           users             @relation(fields: [user_id], references: [id], onDelete: Cascade)

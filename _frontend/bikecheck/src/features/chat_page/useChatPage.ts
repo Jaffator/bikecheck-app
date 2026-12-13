@@ -8,7 +8,7 @@ import { isAtAiLimit } from "@/features/chat/aiLimit";
 import type { Bike } from "@/features/bikes/bikes.types";
 import { useChatThread } from "@/features/chat/chat.queries";
 import type { ChatMessage } from "@/features/chat/chat.types";
-import { useChatTurn, type ChatFailure, type PendingTurn } from "@/features/chat/useChatTurn";
+import { useChatTurn, type ChatFailure, type PendingTurn, type RunProgress } from "@/features/chat/useChatTurn";
 
 export interface ChatPage {
   garage: Bike[];
@@ -18,6 +18,9 @@ export interface ChatPage {
   draft: string;
   setDraft: (draft: string) => void;
   pending: PendingTurn | null;
+  progress: RunProgress | null;
+  // A run is being watched - asked here or reattached to - so nothing else may be sent.
+  running: boolean;
   failed: ChatFailure | null;
   selectedBikeId: number | null;
   selectBike: (next: number | null) => void;
@@ -45,7 +48,7 @@ export function useChatPage(): ChatPage {
   const [draft, setDraft] = useState("");
   // A turn that produced nothing puts its question back where it was typed.
   const restoreQuestion = useCallback((question: string): void => setDraft(question), []);
-  const { pending, failed, ask } = useChatTurn(restoreQuestion);
+  const { pending, progress, failed, ask } = useChatTurn(restoreQuestion, messages);
 
   const garage = bikes ?? [];
   // The selection lives in the URL alone, as it does in the history: /chat?bike=12 is the way
@@ -89,6 +92,8 @@ export function useChatPage(): ChatPage {
     draft,
     setDraft,
     pending,
+    progress,
+    running: pending !== null || progress !== null,
     failed,
     selectedBikeId,
     selectBike,

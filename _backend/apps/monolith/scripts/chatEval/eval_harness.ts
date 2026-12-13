@@ -15,6 +15,8 @@ import { ModelFactory } from '../../src/ai-core/model-factory';
 import { WEB_SEARCH } from '../../src/ai-core/web-search';
 import { RecordedWebSearch } from '../../src/ai-core/recorded-web-search.mock';
 import { AiChatService } from '../../src/ai-chat/ai-chat.service';
+import { ChatRunRegistry } from '../../src/ai-chat/chat-run.registry';
+import { NotificationModule } from '../../src/notification/notification.module';
 import type { ChatStreamEvent, ShopperAnswer, ShopperPause } from '../../src/ai-chat/ai-chat.types';
 import type { CalledAgent } from '../../src/ai-chat/orchestrator/chat.graph';
 import type { TurnContext } from '../../src/ai-chat/orchestrator/chat.state';
@@ -41,9 +43,10 @@ export const evalWebSearch = new RecordedWebSearch([...RECORDED_SEARCHES, ...LIS
     PrismaModule,
     ServiceTrackingModule,
     BillingModule,
+    NotificationModule,
     AiCoreModule,
   ],
-  providers: [AiChatService, { provide: WEB_SEARCH, useValue: evalWebSearch }],
+  providers: [AiChatService, ChatRunRegistry, { provide: WEB_SEARCH, useValue: evalWebSearch }],
 })
 class ChatEvalModule {}
 

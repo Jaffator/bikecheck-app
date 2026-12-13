@@ -397,7 +397,8 @@
     "stepSetup": "Čtu nastavení kola…",
     "stepReports": "Prohlížím reporty…",
     "stepTrackedActions": "Kontroluju opotřebení…",
-    "reconnecting": "Ztratil jsem spojení, kouknu, jestli to doběhlo…",
+    "reconnecting": "Ztratil jsem spojení, připojuji se zpátky…",
+    "answerFailed": "Na tohle se odpověď nepovedla. Zeptej se prosím znovu.",
     "failed": "Odpověď se nepodařilo získat. Zkus to prosím znovu.",
     "timeout": "Odpověď trvala moc dlouho. Zkus otázku zjednodušit.",
     "budget": "Dnešní limit pro dotazy je vyčerpaný. Zkus to znovu v {{time}}.",
@@ -1293,6 +1294,7 @@
     "actionViewRide": "Zobrazit jízdu",
     "actionView": "Zobrazit",
     "actionOpenGarage": "Otevřít garáž",
+    "actionOpenChat": "Otevřít chat",
     "waitingForBike": "Čeká na kolo"
   },
   "pendingRides": {

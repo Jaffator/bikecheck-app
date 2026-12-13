@@ -24,7 +24,7 @@ export function ChatBody({ page }: { page: ChatPage }): ReactElement {
       {isError && <Text c="red">{t("chat.loadFailed")}</Text>}
       {!isLoading && !isError && turnCount === 0 && <EmptyChat />}
       {!isLoading && !isError && turnCount > 0 && (
-        <ChatThread messages={page.messages ?? []} bikes={page.garage} pending={page.pending} />
+        <ChatThread messages={page.messages ?? []} bikes={page.garage} pending={page.pending} progress={page.progress} />
       )}
     </>
   );

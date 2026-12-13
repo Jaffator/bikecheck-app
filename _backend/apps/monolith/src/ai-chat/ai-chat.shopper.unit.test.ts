@@ -6,6 +6,8 @@ import { unlockedBilling } from '../billing/unlocked-billing.mock';
 import { AiChatService } from './ai-chat.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ServiceTrackingService } from '../service-tracking/service-tracking.service';
+import { NotificationService } from '../notification/notification.service';
+import { ChatRunRegistry } from './chat-run.registry';
 import { CHECKPOINTER } from '../ai-core/checkpointer';
 import { WEB_SEARCH } from '../ai-core/web-search';
 import { RecordedWebSearch } from '../ai-core/recorded-web-search.mock';
@@ -122,10 +124,20 @@ describe('AiChatService - Shopper', () => {
       create: jest.fn(({ data }: { data: { role: string; content: string } }) =>
         Promise.resolve({ id: 2, role: data.role, content: data.content, bike_id: null, created_at: new Date() }),
       ),
-      // A turn saved at the pause is finished by updating its answer.
-      update: jest.fn(({ data }: { data: { content: string } }) =>
-        Promise.resolve({ id: 2, role: 'assistant', content: data.content, bike_id: null, created_at: new Date() }),
+      // The answer written at the start is filled in at the pause and finished at the end.
+      update: jest.fn(({ data }: { data: { content: string; status: string } }) =>
+        Promise.resolve({
+          id: 2,
+          role: 'assistant',
+          content: data.content,
+          bike_id: null,
+          status: data.status,
+          thread_id: null,
+          created_at: new Date(),
+        }),
       ),
+      updateManyAndReturn: jest.fn().mockResolvedValue([]),
+      findFirst: jest.fn().mockResolvedValue({ id: 2 }),
       findMany: jest.fn().mockResolvedValue([]),
       aggregate: jest.fn().mockResolvedValue({ _sum: { total_tokens: 0 }, _min: { created_at: null } }),
     },
@@ -165,6 +177,8 @@ describe('AiChatService - Shopper', () => {
         AiChatService,
         { provide: PrismaService, useValue: mockPrisma },
         { provide: BillingService, useValue: billing },
+        { provide: NotificationService, useValue: { create: jest.fn() } },
+        ChatRunRegistry,
         { provide: ServiceTrackingService, useValue: {} },
         { provide: getLoggerToken(AiChatService.name), useValue: { info: jest.fn(), warn: jest.fn() } },
         {
@@ -201,10 +215,10 @@ describe('AiChatService - Shopper', () => {
     ]);
     expect(models.search_worker?.calls).toHaveLength(0);
     // An owner who never answers still has the question and its answer in the thread.
-    expect(mockPrisma.chat_messages.create.mock.calls.map(([arg]) => arg.data.content)).toEqual([
-      QUESTION,
-      FORK_RESULT.answer,
-    ]);
+    expect(mockPrisma.chat_messages.create.mock.calls.map(([arg]) => arg.data.content)).toEqual([QUESTION, '']);
+    expect(mockPrisma.chat_messages.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ content: FORK_RESULT.answer, status: 'paused' }) }),
+    );
     expect(billing.countAiQuestion).toHaveBeenCalledTimes(1);
     expect(runsWritten().map((run) => run.agent)).toEqual(['orchestrator', 'compatibility']);
   });

@@ -243,6 +243,10 @@ const TEXTS: Record<NotificationType, NotificationTexts> = {
         ),
     },
   },
+  ai_answer_ready: {
+    cs: { title: () => 'Odpověď je hotová', body: () => 'Mrkni do chatu.' },
+    en: { title: () => 'Your answer is ready', body: () => 'Take a look in the chat.' },
+  },
 };
 
 type CzechForms = [one: string, few: string, many: string];

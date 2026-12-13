@@ -6,6 +6,8 @@ import { unlockedBilling } from '../billing/unlocked-billing.mock';
 import { AiChatService } from './ai-chat.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ServiceTrackingService } from '../service-tracking/service-tracking.service';
+import { NotificationService } from '../notification/notification.service';
+import { ChatRunRegistry } from './chat-run.registry';
 import { CHECKPOINTER } from '../ai-core/checkpointer';
 import { WEB_SEARCH } from '../ai-core/web-search';
 import { RecordedWebSearch } from '../ai-core/recorded-web-search.mock';
@@ -42,6 +44,22 @@ describe('AiChatService interrupt and resume', () => {
       create: jest.fn(({ data }: { data: { role: string; content: string } }) =>
         Promise.resolve({ id: 2, role: data.role, content: data.content, bike_id: null, created_at: new Date() }),
       ),
+      update: jest.fn(({ data }: { data: { content?: string; status: string } }) =>
+        Promise.resolve({
+          id: 2,
+          role: 'assistant',
+          content: data.content ?? '',
+          bike_id: null,
+          status: data.status,
+          thread_id: null,
+          created_at: new Date(),
+        }),
+      ),
+      updateManyAndReturn: jest.fn().mockResolvedValue([]),
+      // Only the owner's paused answer is found by its thread.
+      findFirst: jest.fn(({ where }: { where: { user_id: number } }) =>
+        Promise.resolve(where.user_id === OWNER_ID ? { id: 2 } : null),
+      ),
       findMany: jest.fn().mockResolvedValue([]),
       aggregate: jest.fn().mockResolvedValue({ _sum: { total_tokens: 0 }, _min: { created_at: null } }),
     },
@@ -62,6 +80,8 @@ describe('AiChatService interrupt and resume', () => {
         AiChatService,
         { provide: PrismaService, useValue: mockPrisma },
         { provide: BillingService, useValue: billing },
+        { provide: NotificationService, useValue: { create: jest.fn() } },
+        ChatRunRegistry,
         { provide: ServiceTrackingService, useValue: {} },
         { provide: getLoggerToken(AiChatService.name), useValue: { info: jest.fn(), warn: jest.fn() } },
         { provide: ModelFactory, useValue: { model: () => new FakeChatModel(() => callsTool('garage', 'route-1')) } },
@@ -80,19 +100,21 @@ describe('AiChatService interrupt and resume', () => {
     return pause.thread_id;
   }
 
-  it('pauses without writing anything, then finishes the turn on resume and counts it once', async () => {
+  it('pauses with the question and a running answer, then finishes the turn on resume and counts it once', async () => {
     await service.ask(OWNER_ID, { question: 'Najdi mi vidlici.' }, emit);
 
     expect(events).toEqual([{ type: 'interrupt', thread_id: expect.any(String) as string, value: 'Search bazaars?' }]);
-    expect(mockPrisma.chat_messages.create).not.toHaveBeenCalled();
+    expect(mockPrisma.chat_messages.create.mock.calls.map(([arg]) => arg.data.content)).toEqual([
+      'Najdi mi vidlici.',
+      '',
+    ]);
 
     await service.resume(OWNER_ID, pausedThread(), 'search', emit);
 
     expect(events.at(-1)).toEqual({ type: 'done', message: expect.objectContaining({ content: 'You said search.' }) });
-    expect(mockPrisma.chat_messages.create.mock.calls.map(([arg]) => arg.data.content)).toEqual([
-      'Najdi mi vidlici.',
-      'You said search.',
-    ]);
+    expect(mockPrisma.chat_messages.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ content: 'You said search.', status: 'done' }) }),
+    );
     expect(billing.countAiQuestion).toHaveBeenCalledTimes(1);
     // The orchestrator from before the pause and the garage after it.
     expect(mockPrisma.agent_runs.create).toHaveBeenCalledTimes(2);
@@ -104,6 +126,6 @@ describe('AiChatService interrupt and resume', () => {
     await service.resume(STRANGER_ID, pausedThread(), 'search', emit);
 
     expect(events.at(-1)).toEqual({ type: 'error', reason: 'failed' });
-    expect(mockPrisma.chat_messages.create).not.toHaveBeenCalled();
+    expect(mockPrisma.chat_messages.update).not.toHaveBeenCalled();
   });
 });
