@@ -13,8 +13,8 @@ import { ModelFactory } from '../ai-core/model-factory';
 import { FakeChatModel, callsTool } from '../ai-core/fake-chat-model.mock';
 import type { ChatStreamEvent } from './ai-chat.types';
 
-// No agent pauses yet (the Shopper will), so the garage agent stands in for one: it asks the
-// owner through interrupt() and answers with what they said.
+// Pause and resume on their own, apart from the Shopper: the garage agent stands in for a pausing
+// agent, asks the owner through interrupt() and answers with what they said.
 jest.mock('./agents/garage/garage.agent', () => ({
   garageAgent: jest.fn(() => ({
     invoke: jest.fn(() => {

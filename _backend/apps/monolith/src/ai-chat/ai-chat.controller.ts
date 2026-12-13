@@ -6,10 +6,11 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { AdminGuard } from '../auth/guards/admin.guard';
 import { AiChatService } from './ai-chat.service';
 import { AskChatDto } from './dto/ask-chat.dto';
+import { ResumeChatDto } from './dto/resume-chat.dto';
 import { ResponseAnswerCostDto } from './dto/response-answer-cost.dto';
 import { ResponseChatDeletedDto } from './dto/response-chat-deleted.dto';
 import { ResponseChatMessageDto } from './dto/response-chat-message.dto';
-import type { ChatStreamEvent } from './ai-chat.types';
+import type { ChatStreamEvent, EmitChatEvent } from './ai-chat.types';
 
 // How often a line is sent while the loop has nothing to say. Between two tool rounds the loop
 // is quiet for a long time, so without a heartbeat the client cannot tell a dead connection from
@@ -70,22 +71,40 @@ export class AiChatController {
   async ask(@CurrentUser('userId') userId: string, @Body() dto: AskChatDto, @Res() res: Response): Promise<void> {
     await this.aiChatService.refuseOverMonthlyLimit(Number(userId));
 
-    res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
-    // No buffering anywhere on the way: a progress line that arrives at the end is not progress.
-    res.setHeader('Cache-Control', 'no-cache, no-transform');
-    res.flushHeaders();
-
-    // Runs beside the loop rather than inside it: how often the line has to be heard from is a
-    // property of the connection, which the loop knows nothing about.
-    const keepalive = setInterval(() => writeEvent(res, { type: 'ping' }), KEEPALIVE_MS);
-    try {
-      await this.aiChatService.ask(Number(userId), dto, (event) => writeEvent(res, event));
-    } finally {
-      clearInterval(keepalive);
-    }
-
-    if (!res.writableEnded) res.end();
+    await streamEvents(res, async (emit) => await this.aiChatService.ask(Number(userId), dto, emit));
   }
+
+  // ---------- POST the owner's answer to a paused run ----------
+  // The same NDJSON stream as a question, continuing the run the `interrupt` event named. Not
+  // refused over the monthly limit: the question was let in when it was asked.
+  @Post('resume')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiResponse({ status: 200, description: 'NDJSON stream, as POST /ai-chat' })
+  async resume(@CurrentUser('userId') userId: string, @Body() dto: ResumeChatDto, @Res() res: Response): Promise<void> {
+    await streamEvents(
+      res,
+      async (emit) => await this.aiChatService.resume(Number(userId), dto.thread_id, dto.answer, emit),
+    );
+  }
+}
+
+// ---------- A held connection the run's events are written to ----------
+async function streamEvents(res: Response, run: (emit: EmitChatEvent) => Promise<void>): Promise<void> {
+  res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+  // No buffering anywhere on the way: a progress line that arrives at the end is not progress.
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.flushHeaders();
+
+  // Runs beside the loop rather than inside it: how often the line has to be heard from is a
+  // property of the connection, which the loop knows nothing about.
+  const keepalive = setInterval(() => writeEvent(res, { type: 'ping' }), KEEPALIVE_MS);
+  try {
+    await run((event) => writeEvent(res, event));
+  } finally {
+    clearInterval(keepalive);
+  }
+
+  if (!res.writableEnded) res.end();
 }
 
 // A dead socket is not an error: the turn was paid for in tool rounds and is saved either way,

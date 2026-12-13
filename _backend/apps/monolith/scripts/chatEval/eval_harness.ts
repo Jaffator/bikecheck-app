@@ -15,7 +15,7 @@ import { ModelFactory } from '../../src/ai-core/model-factory';
 import { WEB_SEARCH } from '../../src/ai-core/web-search';
 import { RecordedWebSearch } from '../../src/ai-core/recorded-web-search.mock';
 import { AiChatService } from '../../src/ai-chat/ai-chat.service';
-import type { ChatStreamEvent } from '../../src/ai-chat/ai-chat.types';
+import type { ChatStreamEvent, ShopperAnswer, ShopperPause } from '../../src/ai-chat/ai-chat.types';
 import type { CalledAgent } from '../../src/ai-chat/orchestrator/chat.graph';
 import type { TurnContext } from '../../src/ai-chat/orchestrator/chat.state';
 import { BillingModule } from '../../src/billing/billing.module';
@@ -25,12 +25,13 @@ import { EVAL_CURRENCY, EVAL_LANGUAGE, bike, type BikeKey } from './fixture';
 import type { Needle } from './questions';
 import { evalPrisma, seedEvalGarage, type SeededGarage } from './seed_eval';
 import { RECORDED_SEARCHES } from './recorded_searches';
+import { LISTING_PAGES, LISTING_SEARCHES } from './recorded_listings';
 
 // Three runs of each item, so one bad draw does not read as a break; two of three is a pass.
 const REPETITIONS = 3;
 const RUNS_TO_PASS = 2;
 
-export const evalWebSearch = new RecordedWebSearch(RECORDED_SEARCHES);
+export const evalWebSearch = new RecordedWebSearch([...RECORDED_SEARCHES, ...LISTING_SEARCHES], LISTING_PAGES);
 
 // AiChatService with the web replayed: the module's own WEB_SEARCH shadows the one AiCoreModule exports.
 @Module({
@@ -229,22 +230,27 @@ export async function experiment<Output>(options: {
 
 // ---------- One question through the whole chat ----------
 // The agents that ran under the orchestrator, in order, read from agent_runs, and the stored answer.
+// A pause before the Shopper is answered with `pauseAnswer`: declined unless an eval searches.
 export async function askChat(
   app: AppContext,
   question: string,
-  bikeKey?: BikeKey,
-): Promise<{ agents: string[]; answer: string }> {
+  { bikeKey, pauseAnswer = 'decline' }: { bikeKey?: BikeKey; pauseAnswer?: ShopperAnswer } = {},
+): Promise<{ agents: string[]; answer: string; paused: ShopperPause['kind'] | null }> {
   await app.chat.deleteThread(app.garage.userId);
 
-  const saved: { answer?: { id: number; content: string } } = {};
+  const saved: { answer?: { id: number; content: string }; pause?: { thread: string; kind: ShopperPause['kind'] } } =
+    {};
   const emit = (event: ChatStreamEvent): void => {
     if (event.type === 'done') saved.answer = event.message;
+    if (event.type === 'interrupt') saved.pause = { thread: event.thread_id, kind: event.value.kind };
   };
   const bikeId = bikeKey === undefined ? undefined : app.garage.bikeIds.get(bikeKey);
   await app.chat.ask(app.garage.userId, { question, bike_id: bikeId }, emit);
+  if (saved.pause !== undefined) await app.chat.resume(app.garage.userId, saved.pause.thread, pauseAnswer, emit);
 
   const { answer } = saved;
-  if (answer === undefined) return { agents: ['failed'], answer: '' };
+  const paused = saved.pause?.kind ?? null;
+  if (answer === undefined) return { agents: ['failed'], answer: '', paused };
 
   const runs = await app.prisma.agent_runs.findMany({
     where: { message_id: answer.id, parent_run_id: { not: null } },
@@ -252,7 +258,7 @@ export async function askChat(
     select: { agent: true },
   });
 
-  return { agents: runs.map((run) => run.agent), answer: answer.content };
+  return { agents: runs.map((run) => run.agent), answer: answer.content, paused };
 }
 
 // ---------- Routing: which agent took the question ----------
@@ -268,7 +274,7 @@ export async function routingExperiment(app: AppContext, name: string, items: Ro
     run: async (id) => {
       const item = byId(items, id);
       // The first agent is the one the orchestrator picked; a chained one follows it.
-      return { agent: (await askChat(app, item.question, item.bike)).agents[0] ?? 'none' };
+      return { agent: (await askChat(app, item.question, { bikeKey: item.bike })).agents[0] ?? 'none' };
     },
     check: (id, output: { agent: string }) => {
       const expected = byId(items, id).agent;

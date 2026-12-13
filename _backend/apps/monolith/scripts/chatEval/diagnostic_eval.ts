@@ -106,7 +106,7 @@ function checkAgent(item: DiagnosticItem, output: AgentOutput): string[] {
 // ---------- A symptom through the whole chat ----------
 async function runScenario(app: AppContext, item: ScenarioItem): Promise<ScenarioOutput> {
   const asked = evalWebSearch.queries.length;
-  const { agents, answer } = await askChat(app, item.question, item.bike);
+  const { agents, answer } = await askChat(app, item.question, { bikeKey: item.bike });
 
   return { agents, answer, searched: evalWebSearch.queries.length > asked };
 }

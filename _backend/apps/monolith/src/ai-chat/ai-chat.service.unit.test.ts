@@ -202,6 +202,13 @@ describe('AiChatService', () => {
     events.push(event);
   }
 
+  // Parts that fit pause the turn before the Shopper; declining finishes it as before.
+  async function declineSearch(): Promise<void> {
+    const pause = events.find((event) => event.type === 'interrupt');
+    if (pause?.type !== 'interrupt') throw new Error('the run did not pause');
+    await service.resume(OWNER_ID, pause.thread_id, 'decline', emit);
+  }
+
   beforeEach(async () => {
     jest.clearAllMocks();
     events = [];
@@ -476,6 +483,7 @@ describe('AiChatService', () => {
     ]);
 
     await service.ask(OWNER_ID, { question: 'Jaká vidlice mi sedí na Hightower?' }, emit);
+    await declineSearch();
 
     // The orchestrator offered every agent, and only the compatibility agent ran.
     expect(toolNames(models.orchestrator?.calls[0] as FakeCall)).toEqual(['garage', 'compatibility', 'diagnostic']);
@@ -487,6 +495,7 @@ describe('AiChatService', () => {
     expect(events).toEqual([
       { type: 'step', agent: 'compatibility', tool: 'get_garage' },
       { type: 'step', agent: 'compatibility', tool: 'web_search' },
+      { type: 'interrupt', thread_id: expect.any(String) as string, value: expect.any(Object) as object },
       { type: 'done', message: expect.objectContaining({ content: FORK_RESULT.answer }) },
     ]);
 
@@ -517,6 +526,7 @@ describe('AiChatService', () => {
     );
 
     await service.ask(OWNER_ID, { question: 'Jaká vidlice mi sedí?' }, emit);
+    await declineSearch();
 
     expect(model.calls).toHaveLength(11);
     expect(JSON.stringify(model.calls[10].messages)).toContain('no tools left');
@@ -582,6 +592,7 @@ describe('AiChatService', () => {
     models.compatibility = new FakeChatModel([callsTool('compatibility_result', 'call-2', CHAIN_RESULT)]);
 
     await service.ask(OWNER_ID, { question: 'Přeskakuje mi řetěz.' }, emit);
+    await declineSearch();
 
     // The compatibility agent is told what the diagnosis found, without the owner asking again.
     const compatibilityPrompt = JSON.stringify(models.compatibility.calls[0].messages);

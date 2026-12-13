@@ -10,8 +10,9 @@ export interface AgentRunRecord extends TokenUsage {
   parentKey: string | null;
   agent: AgentName;
   model: string;
-  // stopped: out of rounds or time, and answered from what it had read.
-  status: 'completed' | 'stopped';
+  // stopped: out of rounds or time, and answered from what it had read; failed: a Search Worker
+  // whose source broke, skipped so the others still answer.
+  status: 'completed' | 'stopped' | 'failed';
   input_summary: string;
   output_summary: string;
   duration_ms: number;

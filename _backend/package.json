@@ -19,6 +19,7 @@
     "chat:eval:seed": "ts-node apps/monolith/scripts/chatEval/seed_eval.ts",
     "chat:eval:compat": "ts-node apps/monolith/scripts/chatEval/compatibility_eval.ts",
     "chat:eval:diagnostic": "ts-node apps/monolith/scripts/chatEval/diagnostic_eval.ts",
+    "chat:eval:shopper": "ts-node apps/monolith/scripts/chatEval/shopper_eval.ts",
     "db:evalaccount": "ts-node apps/monolith/scripts/eval/main_eval_account.ts",
     "db:mockriders": "ts-node apps/monolith/scripts/mockRiders/main_mock_riders.ts",
     "eval:chat": "ts-node apps/monolith/scripts/eval/main_eval_chat.ts",

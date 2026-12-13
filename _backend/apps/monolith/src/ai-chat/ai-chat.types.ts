@@ -7,11 +7,12 @@ import type { ResponseChatMessageDto } from './dto/response-chat-message.dto';
 // without it a silent line and a thinking model read the same. `done` carries the saved answer;
 // `error` says why there is none. `retry_at` is ISO and belongs to `budget` alone: the refusal
 // names the moment the window frees up, and the sentence around that moment is the frontend's.
-// `interrupt` says the run paused for the owner; `resume` continues it by `thread_id`.
+// `interrupt` says the run paused for the owner; `resume` continues it by `thread_id`. A Search
+// Worker's `step` also names its `source`, so progress can be shown per source.
 export type ChatStreamEvent =
-  | { type: 'step'; agent: AgentName; tool: string }
+  | { type: 'step'; agent: AgentName; tool: string; source?: string }
   | { type: 'ping' }
-  | { type: 'interrupt'; thread_id: string; value: unknown }
+  | { type: 'interrupt'; thread_id: string; value: ShopperPause }
   | { type: 'done'; message: ResponseChatMessageDto }
   | { type: 'error'; reason: ChatErrorReason; retry_at?: string };
 
@@ -20,3 +21,15 @@ export type ChatErrorReason = 'timeout' | 'failed' | 'budget';
 // How the loop reports progress. It never waits for the line to be taken: a dropped
 // connection must not kill a turn the tool rounds have already been paid for.
 export type EmitChatEvent = (event: ChatStreamEvent) => void;
+
+// The pause before the Shopper, with the answer so far. search_bazaars: Pro, the owner confirms
+// or declines. pro_offer: Free, the Pro offer in place of the confirm action; nothing searches.
+export interface ShopperPause {
+  kind: 'search_bazaars' | 'pro_offer';
+  part: string;
+  answer: string;
+}
+
+// The owner's answer to the pause; anything but `search` from a Pro account ends the turn.
+export const SHOPPER_ANSWERS = ['search', 'decline'] as const;
+export type ShopperAnswer = (typeof SHOPPER_ANSWERS)[number];

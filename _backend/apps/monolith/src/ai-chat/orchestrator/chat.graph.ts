@@ -1,5 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { Command, END, START, StateGraph, type BaseCheckpointSaver, type StateSnapshot } from '@langchain/langgraph';
+import {
+  Command,
+  END,
+  START,
+  StateGraph,
+  interrupt,
+  type BaseCheckpointSaver,
+  type StateSnapshot,
+} from '@langchain/langgraph';
 import type { RunnableConfig } from '@langchain/core/runnables';
 import { AIMessage, SystemMessage } from '@langchain/core/messages';
 import type { StructuredToolInterface } from '@langchain/core/tools';
@@ -14,14 +22,18 @@ import {
 } from '../../ai-core/agent-run';
 import type { ModelFactory } from '../../ai-core/model-factory';
 import type { AgentEntry } from '../../ai-core/agent-loop';
-import type { EmitChatEvent } from '../ai-chat.types';
+import type { WebSearch } from '../../ai-core/web-search';
+import type { EmitChatEvent, ShopperAnswer, ShopperPause } from '../ai-chat.types';
 import { garageAgent } from '../agents/garage/garage.agent';
 import { compatibilityAgent } from '../agents/compatibility/compatibility.agent';
 import { diagnosticAgent, type DiagnosticResult } from '../agents/diagnostic/diagnostic.agent';
+import { shopperAgent } from '../agents/shopper/shopper.agent';
+import type { ShoppedPart } from '../agents/search-worker/search-worker.agent';
 import { ChatState, type AgentDeps, type AgentInput, type ChatStateValues } from './chat.state';
 
 // The chat as a graph: the orchestrator decides which agent takes the question, the agent
-// answers. Supervisor style - agents are offered to the orchestrator as tools.
+// answers. Supervisor style - agents are offered to the orchestrator as tools. Parts that fit
+// pause the turn for the owner's "search bazaars?" before the Shopper runs.
 
 export interface ChatGraphDeps {
   models: ModelFactory;
@@ -29,6 +41,10 @@ export interface ChatGraphDeps {
   tools: (agent: CalledAgent, onCall: (record: ToolCallRecord) => void) => StructuredToolInterface[];
   emit: EmitChatEvent;
   checkpointer: BaseCheckpointSaver;
+  // The Shopper's bazaar search is Pro only, read when it would start.
+  isPro: () => Promise<boolean>;
+  // The Search Workers' only window outside the app.
+  webSearch: WebSearch;
 }
 
 // The agents the orchestrator can hand a question to, described for its model.
@@ -75,6 +91,15 @@ interface CalledAgentOptions<Result> {
 // A diagnosis that names a part, and is not still waiting on the owner's answer.
 function partNeeded(diagnosis: DiagnosticResult | undefined): diagnosis is DiagnosticResult & { part: string } {
   return diagnosis !== undefined && !diagnosis.needs_follow_up && diagnosis.part !== null;
+}
+
+// ---------- The part the Shopper looks for ----------
+// The compatibility agent's best; the gate is only reached with one.
+function shoppedPart(state: ChatStateValues): ShoppedPart {
+  const part = state.fitting_parts?.parts[0];
+  if (part === undefined) throw new Error('the shopper has no part to look for');
+
+  return part;
 }
 
 // ---------- The chat graph for one turn ----------
@@ -138,6 +163,55 @@ export function buildChatGraph(deps: ChatGraphDeps): ChatGraph {
       return { answer: result.answer, runs: [record], ...options.update?.(result) };
     };
 
+  // ---------- The pause before the Shopper ----------
+  // A node rerun from its top on resume, so Pro is read again when the search would start.
+  const shopperGate = async (state: ChatStateValues): Promise<Command> => {
+    const pro = await deps.isPro();
+    const said = interrupt<ShopperPause, ShopperAnswer>({
+      kind: pro ? 'search_bazaars' : 'pro_offer',
+      part: shoppedPart(state).part,
+      answer: state.answer,
+    });
+
+    return new Command({ goto: pro && said === 'search' ? 'shopper' : END });
+  };
+
+  // ---------- The Shopper and its Search Workers ----------
+  // Traced as the Shopper under the orchestrator, and each worker under the Shopper.
+  const shopper = async (state: ChatStateValues): Promise<Partial<ChatStateValues>> => {
+    const started = performance.now();
+    const part = shoppedPart(state);
+    const result = await shopperAgent({
+      model: deps.models.model('shopper'),
+      workerModel: () => deps.models.model('search_worker'),
+      webSearch: deps.webSearch,
+      emit: deps.emit,
+    }).invoke({ context: state.context, part });
+
+    const run: AgentRunRecord = {
+      key: randomUUID(),
+      parentKey: state.runs.findLast((caller) => caller.agent === 'orchestrator')?.key ?? null,
+      agent: 'shopper',
+      model: AGENT_MODELS.shopper,
+      status: result.status,
+      input_summary: summary(part.part),
+      output_summary: summary(result.answer),
+      ...result.usage,
+      duration_ms: Math.round(performance.now() - started),
+      calls: [],
+    };
+    const workers: AgentRunRecord[] = result.workers.map(({ source, ...worker }) => ({
+      ...worker,
+      key: randomUUID(),
+      parentKey: run.key,
+      agent: 'search_worker',
+      model: AGENT_MODELS.search_worker,
+      input_summary: summary(`${source}: ${part.part}`),
+    }));
+
+    return { answer: result.answer, runs: [run, ...workers] };
+  };
+
   return (
     new StateGraph(ChatState)
       .addNode('orchestrator', orchestrator, { ends: Object.keys(AGENTS) })
@@ -156,9 +230,17 @@ export function buildChatGraph(deps: ChatGraphDeps): ChatGraph {
         'diagnostic',
         calledAgentNode('diagnostic', diagnosticAgent, { update: (result) => ({ diagnosis: result.result }) }),
       )
+      .addNode('shopper_gate', shopperGate, { ends: ['shopper', END] })
+      .addNode('shopper', shopper)
       .addEdge(START, 'orchestrator')
       .addEdge('garage', END)
-      .addEdge('compatibility', END)
+      // Parts that fit are worth searching for; none ends the turn.
+      .addConditionalEdges(
+        'compatibility',
+        ({ fitting_parts }) => ((fitting_parts?.parts.length ?? 0) > 0 ? 'shopper_gate' : END),
+        ['shopper_gate', END],
+      )
+      .addEdge('shopper', END)
       // A diagnosis that ends in a part goes on to find one that fits; anything else ends the turn.
       .addConditionalEdges('diagnostic', ({ diagnosis }) => (partNeeded(diagnosis) ? 'compatibility' : END), [
         'compatibility',

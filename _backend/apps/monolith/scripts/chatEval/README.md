@@ -79,3 +79,17 @@ npm run chat:eval:diagnostic -- scenario      # jen end-to-end scénář
 - Sdílené věci (aplikace, datasety, experiment, routing) jsou v **`eval_harness.ts`**.
 - Terra vs Luna: přepni `AGENT_MODELS.diagnostic` v `ai.config.ts` a porovnej experimenty
   `diagnostic-<model>` v LangSmith.
+
+## Shopper eval
+
+```bash
+npm run chat:eval:shopper   # end-to-end scénář S1
+```
+
+- Scénář S1: „Sedí mi na Spectral Lyrik 170 mm?" → compatibility → pauza `search_bazaars` →
+  resume `search` → 7 Search Workerů paralelně → Shopper. Eval uživatel dostane na běh Pro (key) a po
+  něm ho zase ztratí.
+- **`recorded_listings.ts`** — nahrané výsledky bazarů a stránky inzerátů (`extract`): dva živé
+  inzeráty, nový díl na zbozi.cz, a tři které nesmí projít (smazaný na Bazoši, smazaný na
+  cyklobazaru, 29" vidlice na mtbikeru).
+- `askChat` v harnessu na pauzu odpovídá `decline`, takže ostatní evaly končí jako dřív.

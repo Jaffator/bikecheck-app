@@ -14,7 +14,7 @@ import { costCzk, type ToolCallRecord } from '../ai-core/agent-run';
 import { AskChatDto } from './dto/ask-chat.dto';
 import { ResponseChatMessageDto } from './dto/response-chat-message.dto';
 import { ResponseAnswerCostDto, type AgentCostDto } from './dto/response-answer-cost.dto';
-import type { ChatErrorReason, EmitChatEvent } from './ai-chat.types';
+import type { ChatErrorReason, EmitChatEvent, ShopperAnswer, ShopperPause } from './ai-chat.types';
 import { buildChatGraph, type ChatGraphDeps } from './orchestrator/chat.graph';
 import type { ChatStateValues, TurnContext } from './orchestrator/chat.state';
 import { langChainTool } from './tools/langchain-tool';
@@ -159,9 +159,9 @@ export class AiChatService {
     await this.runGraph(userId, { threadId: randomUUID(), input }, emit);
   }
 
-  // The owner's answer to a paused run (e.g. "search bazaars"), continuing it where it stopped.
-  // Only the user whose turn it is may resume it.
-  async resume(userId: number, threadId: string, answer: unknown, emit: EmitChatEvent): Promise<void> {
+  // The owner's answer to a paused run ("search bazaars?"), continuing it where it stopped.
+  // Only the user whose turn it is may resume it; the whole turn is saved and counted once, at its end.
+  async resume(userId: number, threadId: string, answer: ShopperAnswer, emit: EmitChatEvent): Promise<void> {
     const saved = await this.checkpointer.getTuple({ configurable: { thread_id: threadId } });
     const context = saved?.checkpoint.channel_values.context as TurnContext | undefined;
     if (context?.userId !== userId) {
@@ -222,6 +222,8 @@ export class AiChatService {
       tools: await this.agentTools(userId),
       emit,
       checkpointer: this.checkpointer,
+      isPro: async () => await this.billing.isPro(userId),
+      webSearch: this.webSearch,
     });
     const config = { configurable: { thread_id: run.threadId } };
 
@@ -232,7 +234,7 @@ export class AiChatService {
       const snapshot = await graph.getState(config);
       const pause = snapshot.tasks.flatMap((task) => task.interrupts)[0];
       if (pause !== undefined) {
-        emit({ type: 'interrupt', thread_id: run.threadId, value: pause.value });
+        emit({ type: 'interrupt', thread_id: run.threadId, value: pause.value as ShopperPause });
         return;
       }
 
