@@ -13,6 +13,8 @@ export interface AgentRunRecord extends TokenUsage {
   // stopped: out of rounds or time, and answered from what it had read; failed: a Search Worker
   // whose source broke, skipped so the others still answer.
   status: 'completed' | 'stopped' | 'failed';
+  // A Search Worker's source; absent on every other agent.
+  source?: string;
   input_summary: string;
   output_summary: string;
   duration_ms: number;

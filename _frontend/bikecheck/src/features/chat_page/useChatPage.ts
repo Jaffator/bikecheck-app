@@ -7,7 +7,7 @@ import { useCountedBikes } from "@/features/billing/useLockedBikes";
 import { isAtAiLimit } from "@/features/chat/aiLimit";
 import type { Bike } from "@/features/bikes/bikes.types";
 import { useChatThread } from "@/features/chat/chat.queries";
-import type { ChatMessage } from "@/features/chat/chat.types";
+import type { ChatMessage, ShopperAnswer } from "@/features/chat/chat.types";
 import { useChatTurn, type ChatFailure, type PendingTurn, type RunProgress } from "@/features/chat/useChatTurn";
 
 export interface ChatPage {
@@ -25,6 +25,8 @@ export interface ChatPage {
   selectedBikeId: number | null;
   selectBike: (next: number | null) => void;
   send: () => void;
+  // The owner's answer to a paused run's "search bazaars?".
+  resume: (threadId: string, answer: ShopperAnswer) => void;
   // What is actually stored, which is the only thing deleting the thread can reach.
   storedCount: number;
   turnCount: number;
@@ -48,7 +50,7 @@ export function useChatPage(): ChatPage {
   const [draft, setDraft] = useState("");
   // A turn that produced nothing puts its question back where it was typed.
   const restoreQuestion = useCallback((question: string): void => setDraft(question), []);
-  const { pending, progress, failed, ask } = useChatTurn(restoreQuestion, messages);
+  const { pending, progress, failed, ask, resume } = useChatTurn(restoreQuestion, messages);
 
   const garage = bikes ?? [];
   // The selection lives in the URL alone, as it does in the history: /chat?bike=12 is the way
@@ -98,6 +100,7 @@ export function useChatPage(): ChatPage {
     selectedBikeId,
     selectBike,
     send,
+    resume,
     storedCount,
     turnCount,
     atLimit: billing !== undefined && isAtAiLimit(billing) ? billing : null,

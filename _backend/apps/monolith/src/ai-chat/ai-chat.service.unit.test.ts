@@ -709,6 +709,32 @@ describe('AiChatService', () => {
     expect(cost.input_tokens).toBe(2_000_000);
   });
 
+  it('traces an answer for its owner: the agents in order, without the routing', async () => {
+    mockPrisma.agent_runs.findMany.mockResolvedValue([
+      { agent: 'shopper', source: null, status: 'completed', output_summary: 'Pike for 9 500–12 000 Kč.' },
+      { agent: 'search_worker', source: 'sbazar.cz', status: 'failed', output_summary: 'sbazar is down' },
+    ]);
+
+    const trace = await service.getAnswerTrace(OWNER_ID, 2);
+
+    expect(mockPrisma.agent_runs.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { message_id: 2, chat_messages: { user_id: OWNER_ID }, agent: { not: 'orchestrator' } },
+        orderBy: { id: 'asc' },
+      }),
+    );
+    expect(trace.agents).toEqual([
+      { agent: 'shopper', source: null, status: 'completed', summary: 'Pike for 9 500–12 000 Kč.' },
+      { agent: 'search_worker', source: 'sbazar.cz', status: 'failed', summary: 'sbazar is down' },
+    ]);
+  });
+
+  it("refuses the trace of an answer that is not the owner's", async () => {
+    mockPrisma.agent_runs.findMany.mockResolvedValue([]);
+
+    await expect(service.getAnswerTrace(OWNER_ID, 99)).rejects.toThrow('No agent runs for this answer');
+  });
+
   it('reads the thread of the logged-in user, oldest first', async () => {
     mockPrisma.chat_messages.findMany.mockResolvedValue([
       {

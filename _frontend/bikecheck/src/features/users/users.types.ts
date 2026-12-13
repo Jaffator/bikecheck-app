@@ -75,6 +75,8 @@ export interface User {
   // Never null: the account defaults to bar.
   tire_pressure_unit: TirePressureUnit;
   is_active: boolean;
+  // Admins see tokens and approximate CZK under each AI answer.
+  is_admin: boolean;
   // Whether a local password exists; false for a Google account, which has none to change.
   has_password: boolean;
   // Push only; null means never chosen, which the backend reads as on.

@@ -9,10 +9,30 @@ const TOOL_STEP_KEYS: Record<string, string> = {
   list_tracked_actions: "chat.stepTrackedActions",
 };
 
+// Agents other than the garage say who is working, not which table they read.
+const AGENT_STEP_KEYS: Record<string, string> = {
+  diagnostic: "chat.stepDiagnostic",
+  compatibility: "chat.stepCompatibility",
+  shopper: "chat.stepShopper",
+  search_worker: "chat.stepShopper",
+};
+
+// A Search Worker's latest tool, as its source's state.
+const SOURCE_STEP_KEYS: Record<string, string> = {
+  search: "chat.sourceSearching",
+  extract: "chat.sourceOpening",
+  search_worker_result: "chat.sourceDone",
+};
+
 // A round not yet announced, and a tool this build does not know, both read as work in
 // progress - never as a raw tool name.
-export function toolStepKey(tool: string | null): string {
+export function stepKey(agent: string | null, tool: string | null): string {
+  if (agent !== null && agent in AGENT_STEP_KEYS) return AGENT_STEP_KEYS[agent];
   if (tool === null) return "chat.thinking";
 
   return TOOL_STEP_KEYS[tool] ?? "chat.thinking";
+}
+
+export function sourceStepKey(tool: string): string {
+  return SOURCE_STEP_KEYS[tool] ?? "chat.sourceSearching";
 }

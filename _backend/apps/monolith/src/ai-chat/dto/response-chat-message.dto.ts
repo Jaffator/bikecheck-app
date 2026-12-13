@@ -17,6 +17,30 @@ export class ChatPauseDto {
   part!: string;
 }
 
+// One listing the Shopper found, as a card under its answer.
+export class ChatListingDto {
+  @ApiProperty({ example: 'RockShox Pike Ultimate 29 150 mm' })
+  part!: string;
+
+  @ApiProperty({ example: 9500 })
+  price!: number;
+
+  @ApiProperty({ enum: ['CZK', 'EUR'], example: 'CZK' })
+  currency!: 'CZK' | 'EUR';
+
+  @ApiProperty({ example: 'used, one season' })
+  condition!: string;
+
+  @ApiProperty({ type: String, nullable: true, example: 'Brno' })
+  location!: string | null;
+
+  @ApiProperty({ example: 'https://sport.bazos.cz/inzerat/190001/rockshox-pike-29.php' })
+  link!: string;
+
+  @ApiProperty({ example: 'bazos.cz' })
+  source!: string;
+}
+
 // One turn of the thread as it is read back. What the model did to answer is stored beside it
 // and never returned: the thread is what was said, not how it was found out.
 export class ResponseChatMessageDto {
@@ -49,4 +73,7 @@ export class ResponseChatMessageDto {
 
   @ApiProperty({ type: ChatPauseDto, required: false, description: 'Only on a paused answer' })
   pause?: ChatPauseDto;
+
+  @ApiProperty({ type: ChatListingDto, isArray: true, required: false, description: "Only on the Shopper's answer" })
+  listings?: ChatListingDto[];
 }

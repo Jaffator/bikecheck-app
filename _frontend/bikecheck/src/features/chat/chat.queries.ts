@@ -7,8 +7,8 @@ import {
   type UseMutationResult,
   type UseQueryResult,
 } from "@tanstack/react-query";
-import { deleteChatThread, getChatThread } from "./chat.api";
-import type { ChatMessage, ChatThreadDeleted } from "./chat.types";
+import { deleteChatThread, getAnswerCost, getAnswerTrace, getChatThread } from "./chat.api";
+import type { AnswerCost, AnswerTrace, ChatMessage, ChatMessageStatus, ChatThreadDeleted } from "./chat.types";
 
 export const CHAT_THREAD_KEY = ["ai-chat", "thread"];
 
@@ -30,5 +30,27 @@ export function useDeleteChatThread(): UseMutationResult<ChatThreadDeleted, Erro
     onSuccess: () => {
       queryClient.setQueryData<ChatMessage[]>(CHAT_THREAD_KEY, []);
     },
+  });
+}
+
+// "How I got there", read only once the owner expands it. Keyed by status: a resumed answer gains agents.
+export function useAnswerTrace(messageId: number, status: ChatMessageStatus, enabled: boolean): UseQueryResult<AnswerTrace> {
+  return useQuery({
+    queryKey: ["ai-chat", "trace", messageId, status],
+    queryFn: () => getAnswerTrace(messageId),
+    enabled,
+    staleTime: Infinity,
+    retry: false,
+  });
+}
+
+// Admins only; an answer from before costs were traced has none, and is not asked again.
+export function useAnswerCost(messageId: number, status: ChatMessageStatus, enabled: boolean): UseQueryResult<AnswerCost> {
+  return useQuery({
+    queryKey: ["ai-chat", "cost", messageId, status],
+    queryFn: () => getAnswerCost(messageId),
+    enabled,
+    staleTime: Infinity,
+    retry: false,
   });
 }

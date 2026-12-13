@@ -207,6 +207,7 @@ export function buildChatGraph(deps: ChatGraphDeps): ChatGraph {
     };
     const workers: AgentRunRecord[] = result.workers.map(({ source, ...worker }) => ({
       ...worker,
+      source,
       key: randomUUID(),
       parentKey: run.key,
       agent: 'search_worker',
@@ -214,7 +215,7 @@ export function buildChatGraph(deps: ChatGraphDeps): ChatGraph {
       input_summary: summary(`${source}: ${part.part}`),
     }));
 
-    return { answer: result.answer, runs: [run, ...workers] };
+    return { answer: result.answer, listings: result.listings, runs: [run, ...workers] };
   };
 
   return (

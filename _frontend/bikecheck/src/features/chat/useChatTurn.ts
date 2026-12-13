@@ -6,9 +6,9 @@ import { ApiError, NetworkError } from "@/api/client";
 import { BILLING_ME_QUERY_KEY } from "@/features/billing/billing.queries";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import { isAiLimitError } from "./aiLimit";
-import { askChat, attachChatRun } from "./chat.api";
+import { askChat, attachChatRun, resumeChat } from "./chat.api";
 import { CHAT_THREAD_KEY } from "./chat.queries";
-import type { ChatErrorReason, ChatMessage, ChatStreamEvent } from "./chat.types";
+import type { ChatErrorReason, ChatMessage, ChatStreamEvent, ShopperAnswer } from "./chat.types";
 
 // How long the line may say nothing at all before it is taken for dead. The server sends a
 // keepalive every ten seconds, so this is two of them missed.
@@ -28,8 +28,12 @@ export interface PendingTurn {
 
 // What the run being watched is doing.
 export interface RunProgress {
+  // The agent working now; null until the first step arrives.
+  agent: string | null;
   // The tool the current round started with; null until the first step arrives.
   tool: string | null;
+  // During the Shopper: each source a Search Worker is on, with its latest tool.
+  sources: Record<string, string>;
   // The line dropped and the run is being reattached to.
   reconnecting: boolean;
 }
@@ -46,7 +50,11 @@ export interface ChatTurn {
   progress: RunProgress | null;
   failed: ChatFailure | null;
   ask: (question: string, bikeId: number | null) => void;
+  // The owner's answer to the "search bazaars?" pause.
+  resume: (threadId: string, answer: ShopperAnswer) => void;
 }
+
+const NO_PROGRESS: RunProgress = { agent: null, tool: null, sources: {}, reconnecting: false };
 
 type OpenStream = (onEvent: (event: ChatStreamEvent) => void, signal: AbortSignal) => Promise<void>;
 
@@ -67,6 +75,8 @@ export function useChatTurn(onFailed: (question: string) => void, messages: Chat
   // Read synchronously, so mashing send cannot put a second question on the wire.
   const running = useRef(false);
   const connection = useRef<AbortController | null>(null);
+  // The run watched is a resume: its failure leaves no failed answer, so it is said beside the composer.
+  const resuming = useRef(false);
   // Whether there is still a page to tell anything to.
   const alive = useRef(true);
   const { isOnline } = useNetworkStatus();
@@ -106,7 +116,13 @@ export function useChatTurn(onFailed: (question: string) => void, messages: Chat
         end.heard = true;
         if (event.type === "ping") return;
         if (event.type === "step") {
-          setProgress({ tool: event.tool, reconnecting: false });
+          setProgress((now) => ({
+            agent: event.agent,
+            tool: event.tool,
+            sources:
+              event.source === undefined ? (now?.sources ?? {}) : { ...now?.sources, [event.source]: event.tool },
+            reconnecting: false,
+          }));
           return;
         }
         end.last = event;
@@ -122,7 +138,7 @@ export function useChatTurn(onFailed: (question: string) => void, messages: Chat
   const watch = useCallback(
     async (first: OpenStream, question: string | null): Promise<void> => {
       running.current = true;
-      setProgress({ tool: null, reconnecting: false });
+      setProgress(NO_PROGRESS);
 
       let open = first;
       let until = Date.now() + RECOVERY_WINDOW_MS;
@@ -144,7 +160,7 @@ export function useChatTurn(onFailed: (question: string) => void, messages: Chat
 
         // The line went, not the run: reattach to it.
         if (end.heard) until = Date.now() + RECOVERY_WINDOW_MS;
-        setProgress((now) => ({ tool: now?.tool ?? null, reconnecting: true }));
+        setProgress((now) => ({ ...(now ?? NO_PROGRESS), reconnecting: true }));
         await wait(RECOVERY_INTERVAL_MS);
         if (!alive.current) {
           running.current = false;
@@ -167,6 +183,8 @@ export function useChatTurn(onFailed: (question: string) => void, messages: Chat
         onFailed(question);
         await queryClient.invalidateQueries({ queryKey: CHAT_THREAD_KEY });
       } else {
+        // A resume that failed leaves the answer paused, so the owner can answer again.
+        if (resuming.current && last?.type === "error") setFailed({ reason: last.reason, retryAt: last.retry_at ?? null });
         // The run's answer - done, paused or failed - is in the thread; read it before the local
         // question goes, so nothing blinks out between the two.
         await queryClient.invalidateQueries({ queryKey: CHAT_THREAD_KEY });
@@ -178,6 +196,7 @@ export function useChatTurn(onFailed: (question: string) => void, messages: Chat
         setProgress(null);
       }
       running.current = false;
+      resuming.current = false;
     },
     [queryClient, onFailed, stream],
   );
@@ -192,6 +211,22 @@ export function useChatTurn(onFailed: (question: string) => void, messages: Chat
     [watch],
   );
 
+  const resume = useCallback(
+    (threadId: string, answer: ShopperAnswer): void => {
+      if (running.current) return;
+      setFailed(null);
+      resuming.current = true;
+      void watch((onEvent, signal) => resumeChat(threadId, answer, onEvent, signal), null);
+      // The server marks the answer running; the thread says so at once, so the actions go.
+      queryClient.setQueryData<ChatMessage[]>(CHAT_THREAD_KEY, (thread) =>
+        thread?.map((message) =>
+          message.pause?.thread_id === threadId ? { ...message, status: "running", pause: undefined } : message,
+        ),
+      );
+    },
+    [watch, queryClient],
+  );
+
   // A page opened mid-run - or back from the background - finds a running answer and reattaches.
   const last = messages?.[messages.length - 1];
   const runningAnswer = last?.role === "assistant" && last.status === "running";
@@ -199,7 +234,7 @@ export function useChatTurn(onFailed: (question: string) => void, messages: Chat
     if (runningAnswer && !running.current) void watch(attachChatRun, null);
   }, [runningAnswer, last?.id, watch]);
 
-  return { pending, progress, failed, ask };
+  return { pending, progress, failed, ask, resume };
 }
 
 function wait(ms: number): Promise<void> {

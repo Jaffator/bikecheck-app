@@ -107,7 +107,7 @@ function searchWorkerModel(): FakeChatModel {
 }
 
 interface AgentRunArg {
-  data: { agent: string; status: string; parent_run_id: number | null; input_summary: string };
+  data: { agent: string; status: string; parent_run_id: number | null; input_summary: string; source?: string };
 }
 
 describe('AiChatService - Shopper', () => {
@@ -125,7 +125,7 @@ describe('AiChatService - Shopper', () => {
         Promise.resolve({ id: 2, role: data.role, content: data.content, bike_id: null, created_at: new Date() }),
       ),
       // The answer written at the start is filled in at the pause and finished at the end.
-      update: jest.fn(({ data }: { data: { content: string; status: string } }) =>
+      update: jest.fn(({ data }: { data: { content: string; status: string; listings?: unknown } }) =>
         Promise.resolve({
           id: 2,
           role: 'assistant',
@@ -133,6 +133,7 @@ describe('AiChatService - Shopper', () => {
           bike_id: null,
           status: data.status,
           thread_id: null,
+          listings: data.listings ?? null,
           created_at: new Date(),
         }),
       ),
@@ -229,6 +230,23 @@ describe('AiChatService - Shopper', () => {
     await service.ask(OWNER_ID, { question: QUESTION }, emit);
 
     expect(events).toEqual([{ type: 'done', message: expect.objectContaining({ content: FORK_RESULT.answer }) }]);
+  });
+
+  it('saves the listings with the answer for the cards, and each worker with its source', async () => {
+    await service.ask(OWNER_ID, { question: QUESTION }, emit);
+    await service.resume(OWNER_ID, pausedThread(), 'search', emit);
+
+    const done = events.at(-1);
+    if (done?.type !== 'done') throw new Error('the run did not finish');
+    expect(done.message.listings?.map((listing) => [listing.source, listing.price, listing.link])).toEqual([
+      ['bazos.cz', 9500, BAZOS_LISTING],
+      ['cyklobazar.cz', 12000, CYKLOBAZAR_LISTING],
+    ]);
+    const sources = runsWritten()
+      .filter((run) => run.agent === 'search_worker')
+      .map((run) => run.source)
+      .sort();
+    expect(sources).toEqual(['bazos.cz', 'bazos.sk', 'cyklobazar.cz', 'mtbiker', 'sbazar.cz', 'web', 'zbozi.cz']);
   });
 
   it('on "search" runs a Search Worker per source in parallel and merges what they found', async () => {

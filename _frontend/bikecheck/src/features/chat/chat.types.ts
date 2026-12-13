@@ -14,6 +14,17 @@ export interface ChatPause {
   part: string;
 }
 
+// One listing the Shopper found, drawn as a card under its answer.
+export interface ChatListing {
+  part: string;
+  price: number;
+  currency: "CZK" | "EUR";
+  condition: string;
+  location: string | null;
+  link: string;
+  source: string;
+}
+
 // One turn of the thread as GET /ai-chat/thread returns it. What the model did to answer is
 // never returned: the thread is what was said, not how it was found out.
 export interface ChatMessage {
@@ -27,7 +38,46 @@ export interface ChatMessage {
   status: ChatMessageStatus;
   // Only on a paused answer.
   pause?: ChatPause;
+  // Only on the Shopper's answer.
+  listings?: ChatListing[];
 }
+
+// "How I got there": the agents behind one answer, in the order they ran, routing left out.
+export interface AgentTrace {
+  agent: string;
+  // A Search Worker's source; null on every other agent.
+  source: string | null;
+  status: "completed" | "stopped" | "failed";
+  summary: string | null;
+}
+
+export interface AnswerTrace {
+  message_id: number;
+  agents: AgentTrace[];
+}
+
+// What an answer cost, admins only: tokens and approximate CZK, per agent and model.
+export interface AgentCost {
+  agent: string;
+  model: string;
+  input_tokens: number;
+  cached_tokens: number;
+  output_tokens: number;
+  // Null when the model has no price.
+  cost_czk: number | null;
+}
+
+export interface AnswerCost {
+  message_id: number;
+  input_tokens: number;
+  cached_tokens: number;
+  output_tokens: number;
+  cost_czk: number | null;
+  agents: AgentCost[];
+}
+
+// The owner's answer to the "search bazaars?" pause.
+export type ShopperAnswer = "search" | "decline";
 
 // What deleting the thread answers with: how many messages it reached. The count is the
 // server's, never the length of the thread the page happened to be showing.

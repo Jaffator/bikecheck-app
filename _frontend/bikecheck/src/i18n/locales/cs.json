@@ -399,6 +399,41 @@
     "stepTrackedActions": "Kontroluju opotřebení…",
     "reconnecting": "Ztratil jsem spojení, připojuji se zpátky…",
     "answerFailed": "Na tohle se odpověď nepovedla. Zeptej se prosím znovu.",
+    "stepDiagnostic": "Diagnostik zjišťuje příčinu…",
+    "stepCompatibility": "Ověřuju, co na kolo sedne…",
+    "stepShopper": "Prohledávám bazary…",
+    "sourceSearching": "hledám",
+    "sourceOpening": "otevírám inzeráty",
+    "sourceDone": "hotovo",
+    "agent": {
+      "orchestrator": "Rozcestník",
+      "garage": "Garáž",
+      "diagnostic": "Diagnostik",
+      "compatibility": "Kompatibilita",
+      "shopper": "Nákupčí",
+      "search_worker": "Hledání"
+    },
+    "pause": {
+      "searchQuestion": "Mám {{part}} hledat v bazarech?",
+      "search": "Spustit hledání v bazarech",
+      "decline": "Ne",
+      "proOffer": "Hledání {{part}} v bazarech je součást Pro."
+    },
+    "listings": {
+      "range_one": "{{count}} inzerát · {{range}}",
+      "range_few": "{{count}} inzeráty · {{range}}",
+      "range_other": "{{count}} inzerátů · {{range}}"
+    },
+    "trace": {
+      "toggle": "Jak jsem na to přišel",
+      "unavailable": "Postup k této odpovědi není k dispozici.",
+      "stopped": "nedokončeno",
+      "sourceFailed": "zdroj nedostupný",
+      "sourceFound_one": "{{count}} inzerát",
+      "sourceFound_few": "{{count}} inzeráty",
+      "sourceFound_other": "{{count}} inzerátů",
+      "cost": "{{tokens}} tokenů · ~{{czk}} Kč"
+    },
     "failed": "Odpověď se nepodařilo získat. Zkus to prosím znovu.",
     "timeout": "Odpověď trvala moc dlouho. Zkus otázku zjednodušit.",
     "budget": "Dnešní limit pro dotazy je vyčerpaný. Zkus to znovu v {{time}}.",

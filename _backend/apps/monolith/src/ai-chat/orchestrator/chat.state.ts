@@ -7,6 +7,7 @@ import type { EmitChatEvent } from '../ai-chat.types';
 import type { ResponseChatMessageDto } from '../dto/response-chat-message.dto';
 import type { CompatibilityResult } from '../agents/compatibility/compatibility.agent';
 import type { DiagnosticResult } from '../agents/diagnostic/diagnostic.agent';
+import type { Listing } from '../agents/search-worker/search-worker.agent';
 
 // What every agent knows about the turn besides the conversation.
 export interface TurnContext {
@@ -58,6 +59,8 @@ export const ChatState = Annotation.Root({
   diagnosis: Annotation<DiagnosticResult | undefined>,
   // The parts the compatibility agent found to fit, for the agent the orchestrator calls next.
   fitting_parts: Annotation<CompatibilityResult | undefined>,
+  // What the Shopper found, saved with the answer for the listing cards.
+  listings: Annotation<Listing[] | undefined>,
   // Set when the turn was saved at the pause; the end of the turn then adds to it.
   saved: Annotation<SavedTurn | undefined>,
   runs: Annotation<AgentRunRecord[]>({

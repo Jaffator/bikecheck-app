@@ -36,6 +36,8 @@ export interface ShopperResult {
   status: 'completed';
   usage: TokenUsage;
   workers: WorkerRun[];
+  // Cheapest first, one per link; saved with the answer and drawn as cards.
+  listings: Listing[];
 }
 
 interface PriceRange {
@@ -127,6 +129,7 @@ export function shopperAgent(deps: ShopperDeps): AgentEntry<ShopperInput, Shoppe
         status: 'completed',
         usage: tokenUsage([reply]),
         workers: searched.map((worker) => worker.run),
+        listings,
       };
     },
   };

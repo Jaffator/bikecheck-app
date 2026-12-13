@@ -2179,6 +2179,16 @@
             "null"
           ]
         },
+        "listings": {
+          "type": [
+            "number",
+            "string",
+            "boolean",
+            "object",
+            "array",
+            "null"
+          ]
+        },
         "created_at": {
           "type": "string",
           "format": "date-time"
@@ -2278,6 +2288,12 @@
         },
         "status": {
           "type": "string"
+        },
+        "source": {
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "input_summary": {
           "type": [

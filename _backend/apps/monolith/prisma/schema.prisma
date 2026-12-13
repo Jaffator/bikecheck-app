@@ -778,6 +778,8 @@ model chat_messages {
   status       String   @default("done") @db.VarChar
   // The graph thread of the run, kept so a paused run can be resumed after leaving the page.
   thread_id    String?  @db.Uuid
+  // The Shopper's listings behind the answer, drawn as cards; null on any other answer.
+  listings     Json?
   created_at   DateTime @default(now()) @db.Timestamptz(6)
 
   users           users             @relation(fields: [user_id], references: [id], onDelete: Cascade)
@@ -818,6 +820,8 @@ model agent_runs {
   agent          String   @db.VarChar // orchestrator | garage | compatibility | diagnostic | shopper | search_worker
   model          String   @db.VarChar
   status         String   @db.VarChar // completed | stopped | failed
+  // The source a Search Worker searched; null on every other agent.
+  source         String?  @db.VarChar
   input_summary  String?
   output_summary String?
   input_tokens   Int      @default(0)

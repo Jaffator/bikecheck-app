@@ -11,9 +11,15 @@ import { ServiceTrackingService } from '../service-tracking/service-tracking.ser
 import { CHECKPOINTER } from '../ai-core/checkpointer';
 import { ModelFactory } from '../ai-core/model-factory';
 import { WEB_SEARCH, type WebSearch } from '../ai-core/web-search';
-import { costCzk, type ToolCallRecord } from '../ai-core/agent-run';
+import { costCzk, type AgentRunRecord, type ToolCallRecord } from '../ai-core/agent-run';
 import { AskChatDto } from './dto/ask-chat.dto';
-import { ResponseChatMessageDto, type ChatMessageStatus, type ChatPauseDto } from './dto/response-chat-message.dto';
+import {
+  ResponseChatMessageDto,
+  type ChatListingDto,
+  type ChatMessageStatus,
+  type ChatPauseDto,
+} from './dto/response-chat-message.dto';
+import { ResponseAnswerTraceDto } from './dto/response-answer-trace.dto';
 import { ResponseAnswerCostDto, type AgentCostDto } from './dto/response-answer-cost.dto';
 import type { ChatErrorReason, ChatStreamEvent, EmitChatEvent, ShopperAnswer, ShopperPause } from './ai-chat.types';
 import { ChatRunRegistry } from './chat-run.registry';
@@ -70,6 +76,7 @@ const MESSAGE_SELECT = {
   bike_id: true,
   status: true,
   thread_id: true,
+  listings: true,
   created_at: true,
 } satisfies Prisma.chat_messagesSelect;
 
@@ -332,6 +339,27 @@ export class AiChatService implements OnModuleInit {
     };
   }
 
+  // "How I got there": the agents behind one answer in the order they ran, for its owner.
+  // The orchestrator only routed, so it is left out; a Search Worker names its source.
+  async getAnswerTrace(userId: number, messageId: number): Promise<ResponseAnswerTraceDto> {
+    const runs = await this.prisma.agent_runs.findMany({
+      where: { message_id: messageId, chat_messages: { user_id: userId }, agent: { not: 'orchestrator' } },
+      orderBy: { id: 'asc' },
+      select: { agent: true, source: true, status: true, output_summary: true },
+    });
+    if (runs.length === 0) throw new NotFoundException('No agent runs for this answer');
+
+    return {
+      message_id: messageId,
+      agents: runs.map((run) => ({
+        agent: run.agent,
+        source: run.source,
+        status: run.status as AgentRunRecord['status'],
+        summary: run.output_summary,
+      })),
+    };
+  }
+
   // ---------- One run of the chat graph, started or resumed ----------
   // A finished run fills in its answer; a paused one stays in the checkpointer until resumed.
   // Returns the run's last event rather than sending it, so the registry ends the run with it.
@@ -490,7 +518,7 @@ export class AiChatService implements OnModuleInit {
 
       const answer = await tx.chat_messages.update({
         where: { id: state.answer_id },
-        data: { content: state.answer, total_tokens: totalTokens, status },
+        data: { content: state.answer, total_tokens: totalTokens, status, listings: state.listings },
         select: MESSAGE_SELECT,
       });
 
@@ -589,6 +617,8 @@ function toMessageDto(message: ChatMessage): ResponseChatMessageDto {
     bike_id: message.bike_id,
     created_at: message.created_at.toISOString(),
     status: message.status as ChatMessageStatus,
+    // Written by the Shopper from its validated listings, so the JSON is that shape.
+    ...(Array.isArray(message.listings) ? { listings: message.listings as unknown as ChatListingDto[] } : {}),
   };
 }
 

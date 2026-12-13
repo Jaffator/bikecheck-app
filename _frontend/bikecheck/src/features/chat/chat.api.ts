@@ -1,7 +1,14 @@
 // Chat API requests. The thread is an ordinary JSON GET; the question is not - it is answered
 // on a held connection, so its body is read by hand rather than through apiFetch.
 import { apiFetch, apiFetchStream } from "@/api/client";
-import type { ChatMessage, ChatStreamEvent, ChatThreadDeleted } from "./chat.types";
+import type {
+  AnswerCost,
+  AnswerTrace,
+  ChatMessage,
+  ChatStreamEvent,
+  ChatThreadDeleted,
+  ShopperAnswer,
+} from "./chat.types";
 
 // The longest question the backend accepts.
 export const QUESTION_MAX_LENGTH = 2000;
@@ -31,6 +38,31 @@ export async function askChat(
     signal,
   });
   await readEvents(response, onEvent);
+}
+
+// POST /ai-chat/resume - the owner's answer to a paused run, streamed like a question.
+export async function resumeChat(
+  threadId: string,
+  answer: ShopperAnswer,
+  onEvent: (event: ChatStreamEvent) => void,
+  signal: AbortSignal,
+): Promise<void> {
+  const response = await apiFetchStream("/ai-chat/resume", {
+    method: "POST",
+    body: JSON.stringify({ thread_id: threadId, answer }),
+    signal,
+  });
+  await readEvents(response, onEvent);
+}
+
+// "How I got there" for one answer; 404 for an answer from before agents were traced.
+export async function getAnswerTrace(messageId: number): Promise<AnswerTrace> {
+  return apiFetch<AnswerTrace>(`/ai-chat/messages/${String(messageId)}/trace`);
+}
+
+// Admins only: tokens and approximate CZK for one answer.
+export async function getAnswerCost(messageId: number): Promise<AnswerCost> {
+  return apiFetch<AnswerCost>(`/ai-chat/messages/${String(messageId)}/cost`);
 }
 
 // GET /ai-chat/run - back on the page during a run: the steps so far, then the rest live. The

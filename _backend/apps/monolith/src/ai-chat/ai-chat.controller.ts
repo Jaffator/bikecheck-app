@@ -8,6 +8,7 @@ import { AiChatService } from './ai-chat.service';
 import { AskChatDto } from './dto/ask-chat.dto';
 import { ResumeChatDto } from './dto/resume-chat.dto';
 import { ResponseAnswerCostDto } from './dto/response-answer-cost.dto';
+import { ResponseAnswerTraceDto } from './dto/response-answer-trace.dto';
 import { ResponseChatDeletedDto } from './dto/response-chat-deleted.dto';
 import { ResponseChatMessageDto } from './dto/response-chat-message.dto';
 import type { ChatStreamEvent, EmitChatEvent } from './ai-chat.types';
@@ -53,6 +54,18 @@ export class AiChatController {
     @Param('id', ParseIntPipe) messageId: number,
   ): Promise<ResponseAnswerCostDto> {
     return await this.aiChatService.getAnswerCost(Number(userId), messageId);
+  }
+
+  // ---------- GET "How I got there" for one answer ----------
+  // Read when the owner expands it, so the thread stays small.
+  @Get('messages/:id/trace')
+  @ApiResponse({ status: 200, type: ResponseAnswerTraceDto })
+  @ApiResponse({ status: 404, description: 'No agent runs for this answer' })
+  async getAnswerTrace(
+    @CurrentUser('userId') userId: string,
+    @Param('id', ParseIntPipe) messageId: number,
+  ): Promise<ResponseAnswerTraceDto> {
+    return await this.aiChatService.getAnswerTrace(Number(userId), messageId);
   }
 
   // ---------- POST one question, answered on a held connection ----------
