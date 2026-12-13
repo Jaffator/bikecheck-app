@@ -613,23 +613,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/billing/dev/entitlement": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Development only: put the account into a Pro state and set the month's AI questions */
-        put: operations["BillingDev setEntitlement"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/bike-events/create": {
         parameters: {
             query?: never;
@@ -1596,6 +1579,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ai-chat/messages/{id}/cost": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AiChat getAnswerCost"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ai-chat/messages/{id}/trace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AiChat getAnswerTrace"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ai-chat": {
         parameters: {
             query?: never;
@@ -1606,6 +1621,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["AiChat ask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ai-chat/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AiChat resume"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ai-chat/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AiChat run"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2082,6 +2129,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/billing/dev/entitlement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Development only: put the account into a Pro state and set the month's AI questions */
+        put: operations["BillingDev setEntitlement"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2117,6 +2181,8 @@ export interface components {
             tire_pressure_unit: "bar" | "psi";
             /** @example true */
             is_active: boolean;
+            /** @example false */
+            is_admin: boolean;
             /** @example true */
             has_password: boolean;
             /** @example true */
@@ -2710,20 +2776,6 @@ export interface components {
              * @example ABCD-1234
              */
             code: string;
-        };
-        SetDevEntitlementDto: {
-            /**
-             * @description Dated from today
-             * @example renewing
-             * @enum {string}
-             */
-            state?: "free" | "renewing" | "cancelled" | "payment_failed" | "ended" | "key" | "key_ending";
-            /**
-             * @description The month's AI questions asked
-             * @example 99
-             * @enum {number}
-             */
-            ai_questions_used?: 0 | 99 | 100;
         };
         Attachment_BikeEventDto: {
             /** @example faktura.pdf */
@@ -3661,6 +3713,8 @@ export interface components {
              */
             created_at: string;
             wore_off_by_bike: components["schemas"]["Response_BikeWoreOffDto"][];
+            /** @example 12 */
+            waiting_for_bike_id: Record<string, never> | null;
         };
         ResponsePendingStravaDto: {
             /** @example 13579246810 */
@@ -3977,6 +4031,36 @@ export interface components {
             /** @description Goes in GET /reports/pdf-ticket/:ticket */
             ticket: string;
         };
+        ChatPauseDto: {
+            /** @example 0b6f7c1e-3d0a-4a53-9b1e-6c2f0c9d7a11 */
+            thread_id: string;
+            /**
+             * @example search_bazaars
+             * @enum {string}
+             */
+            kind: "search_bazaars" | "pro_offer";
+            /** @example RockShox Pike Ultimate 29 150 mm */
+            part: string;
+        };
+        ChatListingDto: {
+            /** @example RockShox Pike Ultimate 29 150 mm */
+            part: string;
+            /** @example 9500 */
+            price: number;
+            /**
+             * @example CZK
+             * @enum {string}
+             */
+            currency: "CZK" | "EUR";
+            /** @example used, one season */
+            condition: string;
+            /** @example Brno */
+            location: string | null;
+            /** @example https://sport.bazos.cz/inzerat/190001/rockshox-pike-29.php */
+            link: string;
+            /** @example bazos.cz */
+            source: string;
+        };
         ResponseChatMessageDto: {
             /** @example 1 */
             id: number;
@@ -3994,6 +4078,16 @@ export interface components {
             bike_id: number | null;
             /** @example 2026-09-09T08:39:40.000Z */
             created_at: string;
+            /**
+             * @description Where the answer's run is; an answer is written empty when its run starts. A question is always done
+             * @example done
+             * @enum {string}
+             */
+            status: "running" | "paused" | "done" | "failed";
+            /** @description Only on a paused answer */
+            pause?: components["schemas"]["ChatPauseDto"];
+            /** @description Only on the Shopper's answer */
+            listings?: components["schemas"]["ChatListingDto"][];
         };
         ResponseChatDeletedDto: {
             /**
@@ -4001,6 +4095,60 @@ export interface components {
              * @example 12
              */
             count: number;
+        };
+        AgentCostDto: {
+            /** @example garage */
+            agent: string;
+            /** @example gpt-6-luna */
+            model: string;
+            /** @example 4200 */
+            input_tokens: number;
+            /**
+             * @description Part of input_tokens served from the prompt cache
+             * @example 1024
+             */
+            cached_tokens: number;
+            /** @example 180 */
+            output_tokens: number;
+            /**
+             * @description Approximate CZK; null if the model has no price
+             * @example 0.011
+             */
+            cost_czk: number | null;
+        };
+        ResponseAnswerCostDto: {
+            /** @example 42 */
+            message_id: number;
+            /** @example 4600 */
+            input_tokens: number;
+            /** @example 1024 */
+            cached_tokens: number;
+            /** @example 190 */
+            output_tokens: number;
+            /** @example 0.012 */
+            cost_czk: number | null;
+            agents: components["schemas"]["AgentCostDto"][];
+        };
+        AgentTraceDto: {
+            /** @example diagnostic */
+            agent: string;
+            /**
+             * @description A Search Worker's source
+             * @example bazos.cz
+             */
+            source: string | null;
+            /**
+             * @example completed
+             * @enum {string}
+             */
+            status: "completed" | "stopped" | "failed";
+            /** @example Likely a loose cassette lockring. */
+            summary: string | null;
+        };
+        ResponseAnswerTraceDto: {
+            /** @example 42 */
+            message_id: number;
+            agents: components["schemas"]["AgentTraceDto"][];
         };
         AskChatDto: {
             /** @example Jaká mám kola? */
@@ -4010,6 +4158,15 @@ export interface components {
              * @example 12
              */
             bike_id?: number;
+        };
+        ResumeChatDto: {
+            /** @example 0b6f7c1e-3d0a-4a53-9b1e-6c2f0c9d7a11 */
+            thread_id: string;
+            /**
+             * @example search
+             * @enum {string}
+             */
+            answer: "search" | "decline";
         };
         Response_SetupProfileDto: {
             /** @example 12 */
@@ -4880,6 +5037,20 @@ export interface components {
         Response_WearForecastDto: {
             /** @description Every tracked action, soonest to run out first, overdue first */
             items: components["schemas"]["Response_WearForecastItemDto"][];
+        };
+        SetDevEntitlementDto: {
+            /**
+             * @description Dated from today
+             * @example renewing
+             * @enum {string}
+             */
+            state?: "free" | "renewing" | "cancelled" | "payment_failed" | "ended" | "key" | "key_ending";
+            /**
+             * @description The month's AI questions asked
+             * @example 99
+             * @enum {number}
+             */
+            ai_questions_used?: 0 | 99 | 100;
         };
     };
     responses: never;
@@ -5800,29 +5971,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-        };
-    };
-    "BillingDev setEntitlement": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SetDevEntitlementDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseBillingMeDto"];
-                };
             };
         };
     };
@@ -7325,6 +7473,62 @@ export interface operations {
             };
         };
     };
+    "AiChat getAnswerCost": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseAnswerCostDto"];
+                };
+            };
+            /** @description ADMIN_ONLY */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    "AiChat getAnswerTrace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseAnswerTraceDto"];
+                };
+            };
+            /** @description No agent runs for this answer */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     "AiChat ask": {
         parameters: {
             query?: never;
@@ -7338,7 +7542,68 @@ export interface operations {
             };
         };
         responses: {
-            /** @description NDJSON stream, one JSON per line: {"type":"step"|"ping"|"done"|"error", ...} */
+            /** @description NDJSON stream, one JSON per line: {"type":"step"|"ping"|"interrupt"|"done"|"error", ...} */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description AI_MONTHLY_LIMIT: the month's Free questions are used up */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description RUN_IN_PROGRESS: the owner already has a run going */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    "AiChat resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResumeChatDto"];
+            };
+        };
+        responses: {
+            /** @description NDJSON stream, as POST /ai-chat */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description RUN_IN_PROGRESS: the owner already has a run going */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    "AiChat run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description NDJSON stream, as POST /ai-chat; empty when nothing runs */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -8162,6 +8427,29 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    "BillingDev setEntitlement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetDevEntitlementDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseBillingMeDto"];
+                };
             };
         };
     };
