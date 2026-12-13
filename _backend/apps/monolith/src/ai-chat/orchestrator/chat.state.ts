@@ -4,6 +4,7 @@ import type { BaseChatModel } from '@langchain/core/language_models/chat_models'
 import type { StructuredToolInterface } from '@langchain/core/tools';
 import type { AgentRunRecord } from '../../ai-core/agent-run';
 import type { EmitChatEvent } from '../ai-chat.types';
+import type { ResponseChatMessageDto } from '../dto/response-chat-message.dto';
 import type { CompatibilityResult } from '../agents/compatibility/compatibility.agent';
 import type { DiagnosticResult } from '../agents/diagnostic/diagnostic.agent';
 
@@ -15,6 +16,12 @@ export interface TurnContext {
   currency: string; // users.currency ?? 'CZK'
   selectedBike: string | null; // "Santa Cruz Hightower" from the chat's picker
   stravaConnected: boolean; // users.strava_athlete_id
+}
+
+// A turn saved before it paused: its answer message, and the database id of each run written.
+export interface SavedTurn {
+  message: ResponseChatMessageDto;
+  run_ids: Record<string, number>;
 }
 
 // What a chat agent is built with, once per turn.
@@ -49,6 +56,8 @@ export const ChatState = Annotation.Root({
   diagnosis: Annotation<DiagnosticResult | undefined>,
   // The parts the compatibility agent found to fit, for the agent the orchestrator calls next.
   fitting_parts: Annotation<CompatibilityResult | undefined>,
+  // Set when the turn was saved at the pause; the end of the turn then adds to it.
+  saved: Annotation<SavedTurn | undefined>,
   runs: Annotation<AgentRunRecord[]>({
     reducer: (all, added) => all.concat(added),
     default: () => [],

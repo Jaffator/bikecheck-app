@@ -154,7 +154,13 @@ describe('AiChatService', () => {
   const mockPrisma = {
     users: { findUnique: jest.fn() },
     bikes: { findFirst: jest.fn(), findMany: jest.fn() },
-    chat_messages: { create: jest.fn(), findMany: jest.fn(), aggregate: jest.fn(), deleteMany: jest.fn() },
+    chat_messages: {
+      create: jest.fn(),
+      update: jest.fn(),
+      findMany: jest.fn(),
+      aggregate: jest.fn(),
+      deleteMany: jest.fn(),
+    },
     agent_runs: { create: jest.fn(), findMany: jest.fn() },
     $transaction: jest.fn(),
   };
@@ -202,7 +208,7 @@ describe('AiChatService', () => {
     events.push(event);
   }
 
-  // Parts that fit pause the turn before the Shopper; declining finishes it as before.
+  // Parts that fit pause the turn before the Shopper; declining finishes it.
   async function declineSearch(): Promise<void> {
     const pause = events.find((event) => event.type === 'interrupt');
     if (pause?.type !== 'interrupt') throw new Error('the run did not pause');
@@ -256,6 +262,9 @@ describe('AiChatService', () => {
         bike_id: data.bike_id,
         created_at: CREATED_AT,
       }),
+    );
+    mockPrisma.chat_messages.update.mockImplementation(({ data }: { data: { content: string } }) =>
+      Promise.resolve({ id: 2, role: 'assistant', content: data.content, bike_id: null, created_at: CREATED_AT }),
     );
     mockPrisma.agent_runs.create.mockImplementation(({ data }: AgentRunArg) =>
       Promise.resolve({ id: data.agent === 'orchestrator' ? 100 : 101 }),

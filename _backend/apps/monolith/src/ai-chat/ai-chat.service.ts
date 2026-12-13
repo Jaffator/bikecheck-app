@@ -16,7 +16,7 @@ import { ResponseChatMessageDto } from './dto/response-chat-message.dto';
 import { ResponseAnswerCostDto, type AgentCostDto } from './dto/response-answer-cost.dto';
 import type { ChatErrorReason, EmitChatEvent, ShopperAnswer, ShopperPause } from './ai-chat.types';
 import { buildChatGraph, type ChatGraphDeps } from './orchestrator/chat.graph';
-import type { ChatStateValues, TurnContext } from './orchestrator/chat.state';
+import type { ChatStateValues, SavedTurn, TurnContext } from './orchestrator/chat.state';
 import { langChainTool } from './tools/langchain-tool';
 import { garageTools } from './tools/garage.tools';
 import { partsTools } from './tools/parts.tools';
@@ -224,6 +224,7 @@ export class AiChatService {
       checkpointer: this.checkpointer,
       isPro: async () => await this.billing.isPro(userId),
       webSearch: this.webSearch,
+      saveTurn: async (state) => await this.saveTurn(userId, state),
     });
     const config = { configurable: { thread_id: run.threadId } };
 
@@ -238,10 +239,10 @@ export class AiChatService {
         return;
       }
 
-      saved = await this.saveTurn(userId, snapshot.values as ChatStateValues);
+      saved = (await this.saveTurn(userId, snapshot.values as ChatStateValues)).message;
     } catch (error) {
       // Half a turn is no turn: nothing is written, so the question goes back to the input
-      // instead of sitting in the thread without an answer.
+      // instead of sitting in the thread without an answer. A turn saved at its pause stays.
       const reason: ChatErrorReason = isTimeout(error) ? 'timeout' : 'failed';
       this.logger.warn({ custom: true, reason }, `ai-chat turn failed: ${message(error)}`);
       // A failed resume keeps its paused state, so the owner can answer again.
@@ -358,31 +359,45 @@ export class AiChatService {
     });
   }
 
-  // The whole turn or nothing, written at the end: both messages, one AI question counted however
-  // many agents ran, and an agent_runs row per agent with the tool calls it made.
-  private async saveTurn(userId: number, state: ChatStateValues): Promise<ResponseChatMessageDto> {
+  // ---------- The turn written, whole or nothing ----------
+  // Both messages, one AI question counted however many agents ran, and an agent_runs row per agent
+  // with its tool calls. A turn saved at its pause is finished here: the answer message takes the
+  // rest of the answer and the runs after the pause are added, without counting again.
+  private async saveTurn(userId: number, state: ChatStateValues): Promise<SavedTurn> {
     const totalTokens = state.runs.reduce((sum, run) => sum + run.input_tokens + run.output_tokens, 0);
+    const { saved } = state;
 
-    const message = await this.prisma.$transaction(async (tx) => {
-      await tx.chat_messages.create({
-        data: { user_id: userId, role: 'user', content: state.question, bike_id: state.bike_id },
-      });
-      await this.billing.countAiQuestion(tx, userId);
+    return await this.prisma.$transaction(async (tx) => {
+      let answer: ChatMessage;
+      if (saved === undefined) {
+        await tx.chat_messages.create({
+          data: { user_id: userId, role: 'user', content: state.question, bike_id: state.bike_id },
+        });
+        await this.billing.countAiQuestion(tx, userId);
 
-      const answer = await tx.chat_messages.create({
-        data: {
-          user_id: userId,
-          role: 'assistant',
-          content: state.answer,
-          bike_id: state.bike_id,
-          total_tokens: totalTokens,
-        },
-        select: MESSAGE_SELECT,
-      });
+        answer = await tx.chat_messages.create({
+          data: {
+            user_id: userId,
+            role: 'assistant',
+            content: state.answer,
+            bike_id: state.bike_id,
+            total_tokens: totalTokens,
+          },
+          select: MESSAGE_SELECT,
+        });
+      } else {
+        answer = await tx.chat_messages.update({
+          where: { id: saved.message.id },
+          data: { content: state.answer, total_tokens: totalTokens },
+          select: MESSAGE_SELECT,
+        });
+      }
 
       // Callers run before the agents they call, so a parent's id is always known by its child.
-      const runIds = new Map<string, number>();
+      const runIds = new Map<string, number>(Object.entries(saved?.run_ids ?? {}));
       for (const { key, parentKey, calls, ...run } of state.runs) {
+        if (runIds.has(key)) continue;
+
         const row = await tx.agent_runs.create({
           data: {
             ...run,
@@ -395,10 +410,8 @@ export class AiChatService {
         runIds.set(key, row.id);
       }
 
-      return answer;
+      return { message: toMessageDto(answer), run_ids: Object.fromEntries(runIds) };
     });
-
-    return toMessageDto(message);
   }
 }
 

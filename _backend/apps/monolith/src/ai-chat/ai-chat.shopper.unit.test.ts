@@ -122,6 +122,10 @@ describe('AiChatService - Shopper', () => {
       create: jest.fn(({ data }: { data: { role: string; content: string } }) =>
         Promise.resolve({ id: 2, role: data.role, content: data.content, bike_id: null, created_at: new Date() }),
       ),
+      // A turn saved at the pause is finished by updating its answer.
+      update: jest.fn(({ data }: { data: { content: string } }) =>
+        Promise.resolve({ id: 2, role: 'assistant', content: data.content, bike_id: null, created_at: new Date() }),
+      ),
       findMany: jest.fn().mockResolvedValue([]),
       aggregate: jest.fn().mockResolvedValue({ _sum: { total_tokens: 0 }, _min: { created_at: null } }),
     },
@@ -181,18 +185,28 @@ describe('AiChatService - Shopper', () => {
     service = module.get<AiChatService>(AiChatService);
   });
 
-  it('pauses after parts that fit, asking to search bazaars, and writes nothing yet', async () => {
+  it('saves the answer and counts the question at the pause, then asks to search bazaars', async () => {
     await service.ask(OWNER_ID, { question: QUESTION }, emit);
 
     expect(events).toEqual([
       {
         type: 'interrupt',
         thread_id: expect.any(String) as string,
-        value: { kind: 'search_bazaars', part: PART, answer: FORK_RESULT.answer },
+        value: {
+          kind: 'search_bazaars',
+          part: PART,
+          message: expect.objectContaining({ id: 2, content: FORK_RESULT.answer }) as unknown,
+        },
       },
     ]);
     expect(models.search_worker?.calls).toHaveLength(0);
-    expect(mockPrisma.chat_messages.create).not.toHaveBeenCalled();
+    // An owner who never answers still has the question and its answer in the thread.
+    expect(mockPrisma.chat_messages.create.mock.calls.map(([arg]) => arg.data.content)).toEqual([
+      QUESTION,
+      FORK_RESULT.answer,
+    ]);
+    expect(billing.countAiQuestion).toHaveBeenCalledTimes(1);
+    expect(runsWritten().map((run) => run.agent)).toEqual(['orchestrator', 'compatibility']);
   });
 
   it('does not pause when no part fits', async () => {
@@ -239,10 +253,13 @@ describe('AiChatService - Shopper', () => {
     expect(shopperInput.price_range).toEqual({ CZK: { min: 9500, max: 12000, listings: 2 } });
     expect(shopperInput.failed_sources).toEqual(['sbazar.cz']);
 
+    // The saved answer takes the Shopper's part; the question is not counted again.
     expect(events.at(-1)).toEqual({
       type: 'done',
-      message: expect.objectContaining({ content: `${FORK_RESULT.answer}\n\n${SHOPPER_ANSWER}` }),
+      message: expect.objectContaining({ id: 2, content: `${FORK_RESULT.answer}\n\n${SHOPPER_ANSWER}` }),
     });
+    expect(mockPrisma.chat_messages.create).toHaveBeenCalledTimes(2);
+    expect(mockPrisma.chat_messages.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 2 } }));
     expect(billing.countAiQuestion).toHaveBeenCalledTimes(1);
 
     // Orchestrator 100, compatibility 101, Shopper 102 under the orchestrator, workers under the Shopper.

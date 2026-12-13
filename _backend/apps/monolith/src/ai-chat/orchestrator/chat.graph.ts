@@ -29,7 +29,7 @@ import { compatibilityAgent } from '../agents/compatibility/compatibility.agent'
 import { diagnosticAgent, type DiagnosticResult } from '../agents/diagnostic/diagnostic.agent';
 import { shopperAgent } from '../agents/shopper/shopper.agent';
 import type { ShoppedPart } from '../agents/search-worker/search-worker.agent';
-import { ChatState, type AgentDeps, type AgentInput, type ChatStateValues } from './chat.state';
+import { ChatState, type AgentDeps, type AgentInput, type ChatStateValues, type SavedTurn } from './chat.state';
 
 // The chat as a graph: the orchestrator decides which agent takes the question, the agent
 // answers. Supervisor style - agents are offered to the orchestrator as tools. Parts that fit
@@ -45,6 +45,8 @@ export interface ChatGraphDeps {
   isPro: () => Promise<boolean>;
   // The Search Workers' only window outside the app.
   webSearch: WebSearch;
+  // Writes the turn so far, so an owner who never answers the pause still has the answer.
+  saveTurn: (state: ChatStateValues) => Promise<SavedTurn>;
 }
 
 // The agents the orchestrator can hand a question to, described for its model.
@@ -164,13 +166,16 @@ export function buildChatGraph(deps: ChatGraphDeps): ChatGraph {
     };
 
   // ---------- The pause before the Shopper ----------
-  // A node rerun from its top on resume, so Pro is read again when the search would start.
+  // A node rerun from its top on resume, so Pro is read again when the search would start. The
+  // save is its own node before it, which a resume does not run again.
   const shopperGate = async (state: ChatStateValues): Promise<Command> => {
+    if (state.saved === undefined) throw new Error('the turn was not saved before the pause');
+
     const pro = await deps.isPro();
     const said = interrupt<ShopperPause, ShopperAnswer>({
       kind: pro ? 'search_bazaars' : 'pro_offer',
       part: shoppedPart(state).part,
-      answer: state.answer,
+      message: state.saved.message,
     });
 
     return new Command({ goto: pro && said === 'search' ? 'shopper' : END });
@@ -230,6 +235,7 @@ export function buildChatGraph(deps: ChatGraphDeps): ChatGraph {
         'diagnostic',
         calledAgentNode('diagnostic', diagnosticAgent, { update: (result) => ({ diagnosis: result.result }) }),
       )
+      .addNode('save_before_pause', async (state) => ({ saved: await deps.saveTurn(state) }))
       .addNode('shopper_gate', shopperGate, { ends: ['shopper', END] })
       .addNode('shopper', shopper)
       .addEdge(START, 'orchestrator')
@@ -237,9 +243,10 @@ export function buildChatGraph(deps: ChatGraphDeps): ChatGraph {
       // Parts that fit are worth searching for; none ends the turn.
       .addConditionalEdges(
         'compatibility',
-        ({ fitting_parts }) => ((fitting_parts?.parts.length ?? 0) > 0 ? 'shopper_gate' : END),
-        ['shopper_gate', END],
+        ({ fitting_parts }) => ((fitting_parts?.parts.length ?? 0) > 0 ? 'save_before_pause' : END),
+        ['save_before_pause', END],
       )
+      .addEdge('save_before_pause', 'shopper_gate')
       .addEdge('shopper', END)
       // A diagnosis that ends in a part goes on to find one that fits; anything else ends the turn.
       .addConditionalEdges('diagnostic', ({ diagnosis }) => (partNeeded(diagnosis) ? 'compatibility' : END), [

@@ -22,12 +22,12 @@ export type ChatErrorReason = 'timeout' | 'failed' | 'budget';
 // connection must not kill a turn the tool rounds have already been paid for.
 export type EmitChatEvent = (event: ChatStreamEvent) => void;
 
-// The pause before the Shopper, with the answer so far. search_bazaars: Pro, the owner confirms
-// or declines. pro_offer: Free, the Pro offer in place of the confirm action; nothing searches.
+// The pause before the Shopper, with the answer already saved. search_bazaars: Pro, the owner
+// confirms or declines. pro_offer: Free, the Pro offer in place of the confirm action.
 export interface ShopperPause {
   kind: 'search_bazaars' | 'pro_offer';
   part: string;
-  answer: string;
+  message: ResponseChatMessageDto;
 }
 
 // The owner's answer to the pause; anything but `search` from a Pro account ends the turn.
