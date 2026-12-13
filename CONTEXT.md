@@ -28,10 +28,23 @@ before the reading existed reads lower than it has truly climbed.
 _Avoid_: Elevation gain, ascent
 
 **Unassigned Ride**:
-A Strava ride that arrived without a Bike the app could recognise — its gear is unpaired, or it has
-none. Counts toward no odometer and wears no part until the owner gives it a Bike or dismisses it.
-Pairing a Bike gives it that gear's Unassigned Rides on its own. Survives disconnecting Strava.
+A ride from the Ride Source that arrived without a Bike the app could recognise — its gear is
+unpaired, it has none, or the source carries no gear at all (Garmin) and the owner rides more than
+one Bike. Counts toward no odometer and wears no part until the owner gives it a Bike or dismisses
+it. Pairing a Bike gives it that gear's Unassigned Rides on its own. Survives disconnecting the
+Ride Source.
 _Avoid_: Pending ride
+
+**Manual Ride**:
+A ride the owner types in (distance, moving time and, if known, how much it climbed, on a chosen
+Bike) instead of one that arrives from a connected service. Having no route, the wear it puts on
+each part is an estimate; it then counts and wears like any other ride.
+_Avoid_: Odometer reading, manual km, custom ride
+
+**Ride Source**:
+The one connected service (Strava or Garmin) an account takes its rides from. An account has at
+most one at a time, so no ride arrives twice; Manual Rides can be added alongside it.
+_Avoid_: Integration, provider, sync source
 
 **Archived Bike**:
 A Bike its owner has taken out of use. It leaves the garage, the dashboard and every list and

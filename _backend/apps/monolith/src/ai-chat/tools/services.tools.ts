@@ -165,7 +165,9 @@ export function servicesTools(prisma: PrismaService, userId: number, lockedBikeI
     const last = services.at(-1);
 
     if (!cut || last === undefined) {
-      return await withUnfilteredFallback({ rows, total_count }, narrowed(input), () => list(listServicesInput.parse({})));
+      return await withUnfilteredFallback({ rows, total_count }, narrowed(input), () =>
+        list(listServicesInput.parse({})),
+      );
     }
 
     return { rows, total_count, truncated: true, next_cursor: encodeCursor(sortKeyOf(last), last.id) };

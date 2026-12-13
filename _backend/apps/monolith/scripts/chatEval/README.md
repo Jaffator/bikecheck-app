@@ -50,9 +50,9 @@ který v datech je, nebo si vymyslí argument toolu.
 ## Compatibility eval
 
 ```bash
-npm run chat:eval:compat                 # routing i agent
-npm run chat:eval:compat -- routing      # jen routing
-npm run chat:eval:compat -- agent C1 C4  # jen agent, jen tyhle položky
+npm run chat:eval:compatibility                 # routing i agent
+npm run chat:eval:compatibility -- routing      # jen routing
+npm run chat:eval:compatibility -- agent C1 C4  # jen agent, jen tyhle položky
 ```
 
 - **`compatibility_items.ts`** — routing položky (kterému agentovi orchestrátor otázku dal, čte se

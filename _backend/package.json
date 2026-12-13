@@ -17,7 +17,7 @@
     "catalogue:sync": "ts-node apps/monolith/scripts/sync-catalogue-names.ts",
     "chat:eval": "ts-node apps/monolith/scripts/chatEval/run.ts",
     "chat:eval:seed": "ts-node apps/monolith/scripts/chatEval/seed_eval.ts",
-    "chat:eval:compat": "ts-node apps/monolith/scripts/chatEval/compatibility_eval.ts",
+    "chat:eval:compatibility": "ts-node apps/monolith/scripts/chatEval/compatibility_eval.ts",
     "chat:eval:diagnostic": "ts-node apps/monolith/scripts/chatEval/diagnostic_eval.ts",
     "chat:eval:shopper": "ts-node apps/monolith/scripts/chatEval/shopper_eval.ts",
     "db:evalaccount": "ts-node apps/monolith/scripts/eval/main_eval_account.ts",

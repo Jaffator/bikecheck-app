@@ -265,10 +265,7 @@ describe('setupTools', () => {
   });
 
   it('reads nothing off an Archived Bike', async () => {
-    database([
-      profile({ id: 520, bike_id: ARCHIVED_BIKE_ID, bikes: fullSuspension({ is_deleted: true }) }),
-      profile(),
-    ]);
+    database([profile({ id: 520, bike_id: ARCHIVED_BIKE_ID, bikes: fullSuspension({ is_deleted: true }) }), profile()]);
 
     const archived = await tools(OWNER_ID).get_setup.execute({ bike_id: ARCHIVED_BIKE_ID });
 

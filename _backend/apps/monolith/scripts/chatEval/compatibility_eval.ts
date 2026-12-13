@@ -3,8 +3,8 @@
 //   routing - the whole chat is asked; which agent took the question is read from agent_runs
 //   agent   - the compatibility agent alone, through its common entry, on its configured model
 //
-//   npm run chat:eval:compat               both
-//   npm run chat:eval:compat -- agent C1   one part, only these items
+//   npm run chat:eval:compatibility               both
+//   npm run chat:eval:compatibility -- agent C1   one part, only these items
 //
 // Terra or Luna: switch AGENT_MODELS.compatibility in ai.config.ts and compare the two
 // `compatibility-<model>` experiments in LangSmith. Needs OPENAI_API_KEY and LANGSMITH_API_KEY.

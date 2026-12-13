@@ -105,7 +105,9 @@ export function reportsTools(prisma: PrismaService, userId: number): ReportsTool
     const last = reports.at(-1);
 
     if (!cut || last === undefined) {
-      return await withUnfilteredFallback({ rows, total_count }, narrowed(input), () => list(listReportsInput.parse({})));
+      return await withUnfilteredFallback({ rows, total_count }, narrowed(input), () =>
+        list(listReportsInput.parse({})),
+      );
     }
 
     return { rows, total_count, truncated: true, next_cursor: encodeCursor(sortKeyOf(last), last.id) };
