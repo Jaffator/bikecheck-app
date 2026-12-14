@@ -10,6 +10,7 @@ import { NotificationService } from '../notification/notification.service';
 import { ChatRunRegistry } from './chat-run.registry';
 import { CHECKPOINTER } from '../ai-core/checkpointer';
 import { WEB_SEARCH } from '../ai-core/web-search';
+import { MANUAL_SEARCH } from '../ai-core/manual-search';
 import { RecordedWebSearch } from '../ai-core/recorded-web-search.mock';
 import { ModelFactory } from '../ai-core/model-factory';
 import type { AgentName } from '../ai-core/ai.config';
@@ -194,6 +195,7 @@ describe('AiChatService - Shopper', () => {
           },
         },
         { provide: CHECKPOINTER, useValue: new MemorySaver() },
+        { provide: MANUAL_SEARCH, useValue: { search: jest.fn().mockResolvedValue([]) } },
         { provide: WEB_SEARCH, useValue: webSearch },
       ],
     }).compile();

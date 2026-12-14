@@ -20,9 +20,9 @@ describe('HealthController (e2e)', () => {
     await app.close();
   });
 
-  it('answers ok without a session while Postgres is up', async () => {
+  it('answers ok and the Manuals chunk count without a session while Postgres is up', async () => {
     const response = await request(app.getHttpServer()).get('/api/health').expect(200);
 
-    expect(response.body).toEqual({ status: 'ok' });
+    expect(response.body).toEqual({ status: 'ok', manualsChunks: 0 });
   });
 });

@@ -54,7 +54,8 @@ export interface ChatGraphDeps {
 // The agents the orchestrator can hand a question to, described for its model.
 const AGENTS = {
   garage:
-    "Questions about the user's own bikes, mounted components, services, setup, costs and wear - " +
+    "Questions about the user's own bikes, mounted components, services, setup, costs and wear, " +
+    'technical specs of a part from its Manual (oil volume, air pressure, torque, service steps) - ' +
     'and anything that fits no other agent, which the garage agent turns away itself.',
   compatibility:
     'Which part fits the user\'s bike, and upgrades: "what fork fits my bike", "I want lighter ' +

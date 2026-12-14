@@ -11,6 +11,7 @@ import { NotificationService } from '../notification/notification.service';
 import { ChatRunRegistry } from './chat-run.registry';
 import { CHECKPOINTER } from '../ai-core/checkpointer';
 import { WEB_SEARCH } from '../ai-core/web-search';
+import { MANUAL_SEARCH } from '../ai-core/manual-search';
 import { RecordedWebSearch, type RecordedSearch } from '../ai-core/recorded-web-search.mock';
 import { ModelFactory } from '../ai-core/model-factory';
 import type { AgentName } from '../ai-core/ai.config';
@@ -262,6 +263,7 @@ describe('AiChatService', () => {
         },
         { provide: CHECKPOINTER, useValue: new MemorySaver() },
         // The web, replayed from recordings.
+        { provide: MANUAL_SEARCH, useValue: { search: jest.fn().mockResolvedValue([]) } },
         { provide: WEB_SEARCH, useValue: webSearch },
       ],
     }).compile();
@@ -618,12 +620,13 @@ describe('AiChatService', () => {
     await service.ask(OWNER_ID, { question: 'Při brzdění mi cvaká přední kolo.' }, emit);
 
     expect(toolNames(models.orchestrator?.calls[0] as FakeCall)).toEqual(['garage', 'compatibility', 'diagnostic', 'market']);
-    // Bike data, wear and the web - and nothing that reads rides (ADR 0047).
+    // Bike data, wear, the Manuals and the web - and nothing that reads rides (ADR 0047).
     expect(toolNames(model.calls[0])).toEqual([
       'get_garage',
       'list_parts',
       'list_services',
       'list_tracked_actions',
+      'search_manuals',
       'web_search',
       'diagnostic_result',
     ]);

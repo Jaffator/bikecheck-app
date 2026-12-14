@@ -11,6 +11,7 @@ import { ServiceTrackingService } from '../service-tracking/service-tracking.ser
 import { CHECKPOINTER } from '../ai-core/checkpointer';
 import { ModelFactory } from '../ai-core/model-factory';
 import { WEB_SEARCH, type WebSearch } from '../ai-core/web-search';
+import { MANUAL_SEARCH, type ManualSearch } from '../ai-core/manual-search';
 import { costCzk, type AgentRunRecord, type ToolCallRecord } from '../ai-core/agent-run';
 import { AskChatDto } from './dto/ask-chat.dto';
 import {
@@ -32,6 +33,7 @@ import { reportsTools } from './tools/reports.tools';
 import { servicesTools } from './tools/services.tools';
 import { setupTools } from './tools/setup.tools';
 import { trackedActionTools } from './tools/tracked-actions.tools';
+import { manualsTools } from './tools/manuals.tools';
 import { webSearchTools } from './tools/web-search.tools';
 
 const DEFAULT_LANGUAGE = 'cs';
@@ -111,6 +113,7 @@ export class AiChatService implements OnModuleInit {
     private readonly runs: ChatRunRegistry,
     @Inject(CHECKPOINTER) private readonly checkpointer: BaseCheckpointSaver,
     @Inject(WEB_SEARCH) private readonly webSearch: WebSearch,
+    @Inject(MANUAL_SEARCH) private readonly manualSearch: ManualSearch,
   ) {}
 
   // A run still `running` at boot died with the last server. A resumed one has its answer and
@@ -415,6 +418,7 @@ export class AiChatService implements OnModuleInit {
     const reports = reportsTools(this.prisma, userId);
     const tracked = trackedActionTools(this.serviceTracking, this.prisma, userId);
     const web = webSearchTools(this.webSearch);
+    const manuals = manualsTools(this.manualSearch);
 
     return (agent, onCall) => {
       const logged = (record: ToolCallRecord): void => {
@@ -435,13 +439,15 @@ export class AiChatService implements OnModuleInit {
       // A bike to look for is read from the garage; nothing else of the owner's is needed.
       if (agent === 'market') return [langChainTool('get_garage', garage.get_garage, logged)];
 
-      // A symptom is read against the build, its wear and its history; the web knows the usual causes.
+      // A symptom is read against the build, its wear and its history; the Manuals and the web
+      // know the usual causes.
       if (agent === 'diagnostic') {
         return [
           langChainTool('get_garage', garage.get_garage, logged),
           langChainTool('list_parts', parts.list_parts, logged),
           langChainTool('list_services', services.list_services, logged),
           langChainTool('list_tracked_actions', tracked.list_tracked_actions, logged),
+          langChainTool('search_manuals', manuals.search_manuals, logged),
           langChainTool('web_search', web.web_search, logged),
         ];
       }
@@ -453,6 +459,7 @@ export class AiChatService implements OnModuleInit {
         langChainTool('get_setup', setup.get_setup, logged),
         langChainTool('list_reports', reports.list_reports, logged),
         langChainTool('list_tracked_actions', tracked.list_tracked_actions, logged),
+        langChainTool('search_manuals', manuals.search_manuals, logged),
       ];
     };
   }

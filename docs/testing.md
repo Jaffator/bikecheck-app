@@ -70,3 +70,16 @@ npm run chat:eval:shopper
 
 They need the dev database, Redis, the seeded catalogue (`npm run db:devseed`) and the
 `OPENAI_API_KEY` and `LANGSMITH_API_KEY` keys.
+
+### Manuals eval
+
+`search_manuals` has its own eval over the ingested Manuals (`scripts/manuals/eval/items.ts`).
+`retrieval` runs full-text, vector and hybrid search on the same questions and prints hit@6 and
+MRR@10 for each; `answer` runs the garage agent with only `search_manuals` and has an LLM judge
+check the figure and the Manual and page cited. Needs the dev database with Manuals ingested
+(docs/deploy.md), `OPENAI_API_KEY` and `LANGSMITH_API_KEY`.
+
+```bash
+npm run manuals:eval                      # both parts
+npm run manuals:eval -- retrieval M1 M2   # one part, only these items
+```

@@ -10,6 +10,7 @@ import { NotificationService } from '../notification/notification.service';
 import { ChatRunRegistry } from './chat-run.registry';
 import { CHECKPOINTER } from '../ai-core/checkpointer';
 import { WEB_SEARCH } from '../ai-core/web-search';
+import { MANUAL_SEARCH } from '../ai-core/manual-search';
 import { RecordedWebSearch } from '../ai-core/recorded-web-search.mock';
 import { ModelFactory } from '../ai-core/model-factory';
 import { FakeChatModel, callsTool } from '../ai-core/fake-chat-model.mock';
@@ -86,6 +87,7 @@ describe('AiChatService interrupt and resume', () => {
         { provide: getLoggerToken(AiChatService.name), useValue: { info: jest.fn(), warn: jest.fn() } },
         { provide: ModelFactory, useValue: { model: () => new FakeChatModel(() => callsTool('garage', 'route-1')) } },
         { provide: CHECKPOINTER, useValue: new MemorySaver() },
+        { provide: MANUAL_SEARCH, useValue: { search: jest.fn().mockResolvedValue([]) } },
         { provide: WEB_SEARCH, useValue: new RecordedWebSearch([]) },
       ],
     }).compile();

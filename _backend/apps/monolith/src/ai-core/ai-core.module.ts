@@ -3,13 +3,19 @@ import type { BaseCheckpointSaver } from '@langchain/langgraph';
 import { PostgresSaver } from '@langchain/langgraph-checkpoint-postgres';
 import { CHECKPOINTER, checkpointerProvider } from './checkpointer';
 import { ModelFactory } from './model-factory';
+import { MANUAL_SEARCH, PgManualSearch } from './manual-search';
 import { TavilyWebSearch, WEB_SEARCH } from './web-search';
 
-// Shared AI infrastructure: the model factory, the checkpointer and the web-search port, written
-// once for every graph.
+// Shared AI infrastructure: the model factory, the checkpointer, the web-search and Manuals ports,
+// written once for every graph.
 @Module({
-  providers: [ModelFactory, checkpointerProvider, { provide: WEB_SEARCH, useClass: TavilyWebSearch }],
-  exports: [ModelFactory, CHECKPOINTER, WEB_SEARCH],
+  providers: [
+    ModelFactory,
+    checkpointerProvider,
+    { provide: WEB_SEARCH, useClass: TavilyWebSearch },
+    { provide: MANUAL_SEARCH, useClass: PgManualSearch },
+  ],
+  exports: [ModelFactory, CHECKPOINTER, WEB_SEARCH, MANUAL_SEARCH],
 })
 export class AiCoreModule implements OnModuleDestroy {
   constructor(@Inject(CHECKPOINTER) private readonly checkpointer: BaseCheckpointSaver) {}

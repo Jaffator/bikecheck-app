@@ -145,7 +145,7 @@ export function checkNeedles(text: string, must: Needle[] = [], mustNot: Needle[
 
 // ---------- A dataset kept in step with the items in code ----------
 // Created once, then examples added, updated and removed so the code stays the source of truth.
-async function syncDataset(client: Client, name: string, items: DatasetItem[]): Promise<Example[]> {
+export async function syncDataset(client: Client, name: string, items: DatasetItem[]): Promise<Example[]> {
   if (!(await client.hasDataset({ datasetName: name }))) await client.createDataset(name);
 
   const existing = new Map<string, Example>();

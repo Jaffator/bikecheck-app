@@ -9,6 +9,7 @@ import { ServiceTrackingService } from '../service-tracking/service-tracking.ser
 import { NotificationService } from '../notification/notification.service';
 import { CHECKPOINTER } from '../ai-core/checkpointer';
 import { WEB_SEARCH } from '../ai-core/web-search';
+import { MANUAL_SEARCH } from '../ai-core/manual-search';
 import { RecordedWebSearch } from '../ai-core/recorded-web-search.mock';
 import { ModelFactory } from '../ai-core/model-factory';
 import { FakeChatModel, callsTool, saysText } from '../ai-core/fake-chat-model.mock';
@@ -86,6 +87,7 @@ describe('AiChatService - a run that survives leaving /chat', () => {
           },
         },
         { provide: CHECKPOINTER, useValue: new MemorySaver() },
+        { provide: MANUAL_SEARCH, useValue: { search: jest.fn().mockResolvedValue([]) } },
         { provide: WEB_SEARCH, useValue: new RecordedWebSearch([]) },
       ],
     }).compile();
