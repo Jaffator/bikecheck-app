@@ -1,6 +1,6 @@
 // Converted Manuals into the `manuals` schema (#423, ADR 0050): clean, chunk with a context
 // header, embed, store with PGVectorStore. Incremental by content hash: an unchanged Manual is
-// skipped, a changed one replaced, the chunks of a deleted PDF removed.
+// skipped, a changed one replaced, the chunks of a deleted or no longer indexed PDF removed.
 //
 //   npm run manuals:ingest [-- MANUALS_DIR]     # default D:/Projects/Bikecheck_rag_data
 //
@@ -8,7 +8,7 @@
 import { config } from 'dotenv';
 import { createHash } from 'crypto';
 import { existsSync, readFileSync } from 'fs';
-import { join, resolve } from 'path';
+import { resolve } from 'path';
 import { Document } from '@langchain/core/documents';
 import { Pool } from 'pg';
 import {
@@ -90,14 +90,15 @@ async function main(): Promise<void> {
   );
   const storedHash = new Map(stored.rows.map((row) => [row.source, row.hash]));
 
-  // Chunks of a PDF that is gone from the folder.
-  const removed = [...storedHash.keys()].filter((source) => !existsSync(join(root, source)));
+  // Chunks of a Manual no longer listed: its PDF is gone, or it is not indexed any more.
+  const files = convertedManuals(root);
+  const listed = new Set(files.map((file) => file.source));
+  const removed = [...storedHash.keys()].filter((source) => !listed.has(source));
   for (const source of removed) {
     await pool.query(`DELETE FROM ${TABLE} WHERE metadata->>'source' = $1`, [source]);
     console.log(`removed ${source}`);
   }
 
-  const files = convertedManuals(root);
   const withoutMeta = files.filter((file) => !existsSync(file.meta));
   if (withoutMeta.length > 0)
     console.log(`${withoutMeta.length} Manuals skipped without .meta.json (npm run manuals:meta)`);

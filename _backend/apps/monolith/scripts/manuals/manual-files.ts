@@ -14,6 +14,9 @@ export interface ManualFile {
   meta: string;
 }
 
+// Part numbers, not service steps: thousands of chunks that crowd the real Manuals out of search.
+const NOT_INDEXED = /spare parts? catalog/i;
+
 // ---------- Every converted Manual under the root ----------
 // A PDF without its .md (convert.py has not reached it) is left for the next run.
 export function convertedManuals(root: string): ManualFile[] {
@@ -33,7 +36,7 @@ export function convertedManuals(root: string): ManualFile[] {
         meta: `${base}.meta.json`,
       };
     })
-    .filter((file) => existsSync(file.markdown))
+    .filter((file) => !NOT_INDEXED.test(file.source) && existsSync(file.markdown))
     .sort((a, b) => a.source.localeCompare(b.source));
 }
 

@@ -1,4 +1,25 @@
-import { brandFromPath } from './manual-files';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { brandFromPath, convertedManuals } from './manual-files';
+
+describe('convertedManuals', () => {
+  it('lists converted PDFs and leaves out the spare parts catalogues', () => {
+    const root = mkdtempSync(join(tmpdir(), 'manuals-'));
+    const add = (path: string): void => {
+      mkdirSync(join(root, path, '..'), { recursive: true });
+      writeFileSync(join(root, `${path}.pdf`), '');
+      writeFileSync(join(root, `${path}.md`), '');
+    };
+    add('SRAM/RockShox/Service Manuals/Reba');
+    add('SRAM/RockShox/Spare Parts Catalog/2025 RockShox Spare Part Catalog');
+    add('SRAM/SRAM/Spare Parts Catalog/2025 SRAM Spare Parts Catalog');
+    writeFileSync(join(root, 'SRAM/RockShox/Service Manuals/Lyrik.pdf'), '');
+
+    expect(convertedManuals(root).map((file) => file.source)).toEqual(['SRAM/RockShox/Service Manuals/Reba.pdf']);
+    rmSync(root, { recursive: true });
+  });
+});
 
 describe('brandFromPath', () => {
   it('reads the brand from the top folder, and from the subfolder under SRAM', () => {
