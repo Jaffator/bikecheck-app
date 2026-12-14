@@ -80,7 +80,8 @@ const UNDEFINED_TABLE = '42P01';
 // ---------- The store ----------
 // The one PGVectorStore setup, shared by the app and the ingest script.
 export function manualsStore(pool: Pool): PGVectorStore {
-  return new PGVectorStore(new OpenAIEmbeddings({ model: EMBEDDING_MODEL }), {
+  // 128 chunks a request: dense parts-catalogue tables overrun the 300k-token cap at the default 512.
+  return new PGVectorStore(new OpenAIEmbeddings({ model: EMBEDDING_MODEL, batchSize: 128 }), {
     pool,
     schemaName: MANUALS_SCHEMA,
     tableName: MANUALS_TABLE,
