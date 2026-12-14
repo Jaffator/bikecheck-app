@@ -45,11 +45,10 @@ async function runAgent(app: AppContext, item: CompatibilityItem): Promise<Agent
   const agent = compatibilityAgent({
     model: app.models.model('compatibility'),
     tools: [
-      langChainTool('get_garage', garageTools(app.prisma, app.garage.userId).get_garage, calls.onCall),
-      langChainTool('list_parts', partsTools(app.prisma, app.garage.userId).list_parts, calls.onCall),
-      langChainTool('web_search', webSearchTools(evalWebSearch).web_search, calls.onCall),
+      langChainTool('get_garage', garageTools(app.prisma, app.garage.userId).get_garage, calls.trace),
+      langChainTool('list_parts', partsTools(app.prisma, app.garage.userId).list_parts, calls.trace),
+      langChainTool('web_search', webSearchTools(evalWebSearch).web_search, calls.trace),
     ],
-    emit: () => undefined,
   });
 
   try {

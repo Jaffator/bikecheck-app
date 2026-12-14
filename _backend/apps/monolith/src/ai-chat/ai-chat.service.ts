@@ -26,7 +26,7 @@ import type { ChatErrorReason, ChatStreamEvent, EmitChatEvent, ShopperAnswer, Sh
 import { ChatRunRegistry } from './chat-run.registry';
 import { buildChatGraph, searchedItem, type ChatGraphDeps } from './orchestrator/chat.graph';
 import type { ChatStateValues, SavedTurn, TurnContext } from './orchestrator/chat.state';
-import { langChainTool } from './tools/langchain-tool';
+import { langChainTool, type ToolTrace } from './tools/langchain-tool';
 import { garageTools } from './tools/garage.tools';
 import { partsTools } from './tools/parts.tools';
 import { reportsTools } from './tools/reports.tools';
@@ -158,7 +158,7 @@ export class AiChatService implements OnModuleInit {
     if (this.runs.isRunning(userId)) throw new ConflictException('RUN_IN_PROGRESS');
   }
 
-  // A reattaching client: the steps of the run in progress, then its further events. Ends at once with none.
+  // A reattaching client: the timeline of the run in progress, then its further events. Ends at once with none.
   async attach(userId: number, emit: EmitChatEvent): Promise<void> {
     await this.runs.attach(userId, emit);
   }
@@ -420,11 +420,14 @@ export class AiChatService implements OnModuleInit {
     const web = webSearchTools(this.webSearch);
     const manuals = manualsTools(this.manualSearch);
 
-    return (agent, onCall) => {
-      const logged = (record: ToolCallRecord): void => {
-        const { tool_name: tool, row_count, truncated, duration_ms } = record;
-        this.logger.info({ custom: true, tool, row_count, truncated, duration_ms }, 'ai-chat tool call');
-        onCall(record);
+    return (agent, trace) => {
+      const logged: ToolTrace = {
+        ...trace,
+        onCall: (record: ToolCallRecord): void => {
+          const { tool_name: tool, row_count, truncated, duration_ms } = record;
+          this.logger.info({ custom: true, tool, row_count, truncated, duration_ms }, 'ai-chat tool call');
+          trace.onCall(record);
+        },
       };
 
       // The bike's build is what a part has to fit; the web knows the specs the garage does not.

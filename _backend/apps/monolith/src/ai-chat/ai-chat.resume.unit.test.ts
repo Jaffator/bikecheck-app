@@ -15,6 +15,7 @@ import { RecordedWebSearch } from '../ai-core/recorded-web-search.mock';
 import { ModelFactory } from '../ai-core/model-factory';
 import { FakeChatModel, callsTool } from '../ai-core/fake-chat-model.mock';
 import type { ChatStreamEvent } from './ai-chat.types';
+import { endEvents } from './chat-events.mock';
 
 // Pause and resume on their own, apart from the Shopper: the garage agent stands in for a pausing
 // agent, asks the owner through interrupt() and answers with what they said.
@@ -105,7 +106,9 @@ describe('AiChatService interrupt and resume', () => {
   it('pauses with the question and a running answer, then finishes the turn on resume and counts it once', async () => {
     await service.ask(OWNER_ID, { question: 'Najdi mi vidlici.' }, emit);
 
-    expect(events).toEqual([{ type: 'interrupt', thread_id: expect.any(String) as string, value: 'Search bazaars?' }]);
+    expect(endEvents(events)).toEqual([
+      { type: 'interrupt', thread_id: expect.any(String) as string, value: 'Search bazaars?' },
+    ]);
     expect(mockPrisma.chat_messages.create.mock.calls.map(([arg]) => arg.data.content)).toEqual([
       'Najdi mi vidlici.',
       '',

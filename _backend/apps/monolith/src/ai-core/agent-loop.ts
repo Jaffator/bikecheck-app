@@ -34,23 +34,25 @@ export interface AgentLoopInput<Output> {
   tools: StructuredToolInterface[];
   systemPrompt: string;
   messages: BaseMessage[];
-  // Once per tool round, with the tool the round starts with - the agent's progress line.
-  onRound: (tool: string) => void;
   // When given, the agent ends by filling this in instead of writing free text.
   output?: z.ZodType<Output>;
 }
+
+// Why a loop was cut short: its clock ran out, or its tool rounds did.
+export type StopReason = 'timeout' | 'rounds';
 
 export interface AgentLoopResult<Output> {
   // The last reply's text; empty when the agent answered with `output`.
   text: string;
   output: Output | undefined;
   status: 'completed' | 'stopped';
+  // Set when `status` is stopped.
+  stop_reason?: StopReason;
   usage: TokenUsage;
 }
 
 // ---------- One question through an agent's tool loop ----------
-// Streamed so that each tool round reports progress, and so that a loop cut short by the cap or
-// the clock still has everything it read for the last word.
+// Streamed so that a loop cut short by the cap or the clock still has everything it read for the last word.
 export async function runAgentLoop<Output>(input: AgentLoopInput<Output>): Promise<AgentLoopResult<Output>> {
   // The answer schema as one more tool, whose call ends the loop.
   const answerTool = input.output === undefined ? undefined : toolStrategy(input.output)[0];
@@ -79,10 +81,6 @@ export async function runAgentLoop<Output>(input: AgentLoopInput<Output>): Promi
     for await (const state of stream) {
       read = state.messages;
       output = (state as { structuredResponse?: Output }).structuredResponse ?? output;
-
-      // One progress line per round, naming the tool the round starts with.
-      const tool = requestedTool(read.at(-1));
-      if (tool !== undefined && tool !== answerTool?.name) input.onRound(tool);
     }
   } catch (error) {
     const outOfRounds = error instanceof Error && error.name === 'GraphRecursionError';
@@ -114,6 +112,7 @@ export async function runAgentLoop<Output>(input: AgentLoopInput<Output>): Promi
       text: answerTool === undefined ? answered(lastWord) : '',
       output: filled === undefined ? undefined : (answerTool?.parse(filled.args) as Output),
       status: 'stopped',
+      stop_reason: timedOut ? 'timeout' : 'rounds',
       usage: tokenUsage(added),
     };
   } finally {

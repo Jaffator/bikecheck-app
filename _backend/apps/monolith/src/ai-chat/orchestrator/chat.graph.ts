@@ -21,14 +21,15 @@ import {
   type ToolCallRecord,
 } from '../../ai-core/agent-run';
 import type { ModelFactory } from '../../ai-core/model-factory';
-import type { AgentEntry } from '../../ai-core/agent-loop';
+import type { AgentEntry, StopReason } from '../../ai-core/agent-loop';
 import type { WebSearch } from '../../ai-core/web-search';
-import type { EmitChatEvent, ShopperAnswer, ShopperPause } from '../ai-chat.types';
+import type { AgentEndStatus, EmitTimelineEvent, ShopperAnswer, ShopperPause } from '../ai-chat.types';
+import type { ToolTrace } from '../tools/langchain-tool';
 import { garageAgent } from '../agents/garage/garage.agent';
 import { compatibilityAgent } from '../agents/compatibility/compatibility.agent';
 import { diagnosticAgent, type DiagnosticResult } from '../agents/diagnostic/diagnostic.agent';
 import { marketAgent } from '../agents/market/market.agent';
-import { shopperAgent } from '../agents/shopper/shopper.agent';
+import { shopperAgent, type ShopperResult } from '../agents/shopper/shopper.agent';
 import type { ShoppedPart } from '../agents/search-worker/search-worker.agent';
 import { ChatState, type AgentDeps, type AgentInput, type ChatStateValues, type SavedTurn } from './chat.state';
 
@@ -39,9 +40,9 @@ import { ChatState, type AgentDeps, type AgentInput, type ChatStateValues, type 
 
 export interface ChatGraphDeps {
   models: ModelFactory;
-  // The tools of one agent for this user, each reporting its calls to `onCall`.
-  tools: (agent: CalledAgent, onCall: (record: ToolCallRecord) => void) => StructuredToolInterface[];
-  emit: EmitChatEvent;
+  // The tools of one agent run for this user, each call on the timeline and in the trace.
+  tools: (agent: CalledAgent, trace: ToolTrace) => StructuredToolInterface[];
+  emit: EmitTimelineEvent;
   checkpointer: BaseCheckpointSaver;
   // The Shopper's bazaar search is Pro only, read when it would start.
   isPro: () => Promise<boolean>;
@@ -70,11 +71,22 @@ const AGENTS = {
 
 export type CalledAgent = keyof typeof AGENTS;
 
-const ROUTES = Object.entries(AGENTS).map(([name, description]) => ({ name, description, schema: z.object({}) }));
+// Every route carries the intent sentence, the first row of the owner's run timeline.
+const routeSchema = z.object({
+  intent: z
+    .string()
+    .describe(
+      "What you understood the user wants, as one short phrase in the language of the user's last message, " +
+        'e.g. "kompatibilita kazety pro Santa Cruz Megatower".',
+    ),
+});
+
+const ROUTES = Object.entries(AGENTS).map(([name, description]) => ({ name, description, schema: routeSchema }));
 
 const ORCHESTRATOR_PROMPT = `
 You route the user's last message in a bike maintenance app to exactly one agent. Read the
-conversation for context and call the tool of the agent that should answer. Never answer yourself.
+conversation for context and call the tool of the agent that should answer, with a short intent
+phrase saying what you understood. Never answer yourself.
 `.trim();
 
 // The compiled graph as the service drives it.
@@ -87,6 +99,7 @@ export interface ChatGraph {
 interface CalledAgentResult {
   answer: string;
   status: AgentRunRecord['status'];
+  stop_reason?: StopReason;
   usage: TokenUsage;
 }
 
@@ -120,17 +133,30 @@ function shoppedPart(state: ChatStateValues): ShoppedPart {
 // ---------- The chat graph for one turn ----------
 // Compiled per turn: the tools close over the user and the stream, the structure never changes.
 export function buildChatGraph(deps: ChatGraphDeps): ChatGraph {
+  // ---------- An agent run's end on the timeline; returns its duration for the trace ----------
+  const agentEnd = (runId: string, started: number, status: AgentEndStatus, reason?: StopReason): number => {
+    const duration_ms = Math.round(performance.now() - started);
+    deps.emit({ type: 'agent_end', run_id: runId, status, ...(reason === undefined ? {} : { reason }), duration_ms });
+    return duration_ms;
+  };
+
   const orchestrator = async (state: ChatStateValues): Promise<Command> => {
+    const key = randomUUID();
     const started = performance.now();
     const router = deps.models.model('orchestrator').bindTools?.(ROUTES, { tool_choice: 'required' });
     if (router === undefined) throw new Error('the orchestrator model cannot bind tools');
 
     const reply = await router.invoke([new SystemMessage(ORCHESTRATOR_PROMPT), ...state.messages]);
-    const chosen = AIMessage.isInstance(reply) ? reply.tool_calls?.[0]?.name : undefined;
-    const agent: CalledAgent = chosen !== undefined && chosen in AGENTS ? (chosen as CalledAgent) : 'garage';
+    const route = AIMessage.isInstance(reply) ? reply.tool_calls?.[0] : undefined;
+    const agent: CalledAgent = route !== undefined && route.name in AGENTS ? (route.name as CalledAgent) : 'garage';
+
+    // The intent is the timeline's first row, so the router's own run is told only after it.
+    const intent: unknown = route?.args.intent;
+    if (typeof intent === 'string' && intent.trim() !== '') deps.emit({ type: 'understood', text: intent.trim() });
+    deps.emit({ type: 'agent_start', run_id: key, parent_id: null, agent: 'orchestrator' });
 
     const run: AgentRunRecord = {
-      key: randomUUID(),
+      key,
       parentKey: null,
       agent: 'orchestrator',
       model: AGENT_MODELS.orchestrator,
@@ -138,7 +164,7 @@ export function buildChatGraph(deps: ChatGraphDeps): ChatGraph {
       input_summary: summary(state.question),
       output_summary: agent,
       ...tokenUsage([reply]),
-      duration_ms: Math.round(performance.now() - started),
+      duration_ms: agentEnd(key, started, 'completed'),
       calls: [],
     };
 
@@ -154,24 +180,33 @@ export function buildChatGraph(deps: ChatGraphDeps): ChatGraph {
       options: CalledAgentOptions<Result> = {},
     ): ((state: ChatStateValues) => Promise<Partial<ChatStateValues>>) =>
     async (state: ChatStateValues): Promise<Partial<ChatStateValues>> => {
+      const key = randomUUID();
+      const parentKey = state.runs.findLast((caller) => caller.agent === 'orchestrator')?.key ?? null;
       const started = performance.now();
       const calls: ToolCallRecord[] = [];
-      const result = await build({
-        model: deps.models.model(agent),
-        tools: deps.tools(agent, (record) => calls.push(record)),
-        emit: deps.emit,
-      }).invoke({ context: state.context, messages: state.messages, handoff: options.handoff?.(state) });
+      deps.emit({ type: 'agent_start', run_id: key, parent_id: parentKey, agent });
+
+      let result: Result;
+      try {
+        result = await build({
+          model: deps.models.model(agent),
+          tools: deps.tools(agent, { runId: key, emit: deps.emit, onCall: (record) => calls.push(record) }),
+        }).invoke({ context: state.context, messages: state.messages, handoff: options.handoff?.(state) });
+      } catch (error) {
+        agentEnd(key, started, 'failed');
+        throw error;
+      }
 
       const record: AgentRunRecord = {
-        key: randomUUID(),
-        parentKey: state.runs.findLast((caller) => caller.agent === 'orchestrator')?.key ?? null,
+        key,
+        parentKey,
         agent,
         model: AGENT_MODELS[agent],
         status: result.status,
         input_summary: summary(state.question),
         output_summary: summary(result.answer),
         ...result.usage,
-        duration_ms: Math.round(performance.now() - started),
+        duration_ms: agentEnd(key, started, result.status, result.stop_reason),
         calls,
       };
 
@@ -185,11 +220,12 @@ export function buildChatGraph(deps: ChatGraphDeps): ChatGraph {
     if (state.saved === undefined) throw new Error('the turn was not saved before the pause');
 
     const pro = await deps.isPro();
-    const said = interrupt<ShopperPause, ShopperAnswer>({
-      kind: pro ? 'search_bazaars' : 'pro_offer',
-      part: shoppedPart(state).part,
-      message: state.saved.message,
-    });
+    const kind = pro ? 'search_bazaars' : 'pro_offer';
+    const { part } = shoppedPart(state);
+    // Told again on resume, as this node reruns, so the resumed stream has the whole pause row.
+    deps.emit({ type: 'pause', kind, part });
+    const said = interrupt<ShopperPause, ShopperAnswer>({ kind, part, message: state.saved.message });
+    deps.emit({ type: 'pause_answer', answer: said });
 
     return new Command({ goto: pro && said === 'search' ? 'shopper' : END });
   };
@@ -197,32 +233,42 @@ export function buildChatGraph(deps: ChatGraphDeps): ChatGraph {
   // ---------- The Shopper and its Search Workers ----------
   // Traced as the Shopper under the orchestrator, and each worker under the Shopper.
   const shopper = async (state: ChatStateValues): Promise<Partial<ChatStateValues>> => {
+    const key = randomUUID();
+    const parentKey = state.runs.findLast((caller) => caller.agent === 'orchestrator')?.key ?? null;
     const started = performance.now();
     const part = shoppedPart(state);
-    const result = await shopperAgent({
-      model: deps.models.model('shopper'),
-      workerModel: () => deps.models.model('search_worker'),
-      webSearch: deps.webSearch,
-      emit: deps.emit,
-    }).invoke({ context: state.context, part });
+    deps.emit({ type: 'agent_start', run_id: key, parent_id: parentKey, agent: 'shopper' });
+
+    let result: ShopperResult;
+    try {
+      result = await shopperAgent({
+        model: deps.models.model('shopper'),
+        workerModel: () => deps.models.model('search_worker'),
+        webSearch: deps.webSearch,
+        emit: deps.emit,
+        runId: key,
+      }).invoke({ context: state.context, part });
+    } catch (error) {
+      agentEnd(key, started, 'failed');
+      throw error;
+    }
 
     const run: AgentRunRecord = {
-      key: randomUUID(),
-      parentKey: state.runs.findLast((caller) => caller.agent === 'orchestrator')?.key ?? null,
+      key,
+      parentKey,
       agent: 'shopper',
       model: AGENT_MODELS.shopper,
       status: result.status,
       input_summary: summary(part.part),
       output_summary: summary(result.answer),
       ...result.usage,
-      duration_ms: Math.round(performance.now() - started),
+      duration_ms: agentEnd(key, started, result.status),
       calls: [],
     };
     const workers: AgentRunRecord[] = result.workers.map(({ source, ...worker }) => ({
       ...worker,
       source,
-      key: randomUUID(),
-      parentKey: run.key,
+      parentKey: key,
       agent: 'search_worker',
       model: AGENT_MODELS.search_worker,
       input_summary: summary(`${source}: ${part.part}`),

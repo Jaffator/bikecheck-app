@@ -87,13 +87,30 @@ export interface ChatThreadDeleted {
 
 export type ChatErrorReason = "timeout" | "failed" | "budget";
 
-// One line of the NDJSON body POST /ai-chat holds the connection open for. A `step` names
-// the tool the round started with; the sentence is composed here, in the user's language. A
-// `ping` carries nothing and is only proof the line is still alive - a round runs for a long
-// time without a step of its own. `retry_at` comes with `budget` alone: the moment the token
-// window frees up, ISO. `interrupt` is the run pausing for the owner, with the answer already saved.
+// One line of the NDJSON body POST /ai-chat holds the connection open for. The run timeline
+// comes first (`understood`, `agent_*`, `tool_*`, `pause*`; ids build the agent → tool tree), then
+// the run's end. A `ping` carries nothing and is only proof the line is still alive. `retry_at`
+// comes with `budget` alone: the moment the token window frees up, ISO. `interrupt` is the run
+// pausing for the owner, with the answer already saved.
+export type ChatTimelineEvent =
+  | { type: "understood"; text: string }
+  | { type: "agent_start"; run_id: string; parent_id: string | null; agent: string; source?: string }
+  | { type: "agent_end"; run_id: string; status: "completed" | "stopped" | "failed"; reason?: "timeout" | "rounds"; duration_ms: number }
+  | { type: "tool_start"; call_id: string; run_id: string; tool: string; args: Record<string, string | number | boolean> }
+  | {
+      type: "tool_end";
+      call_id: string;
+      status: "completed" | "failed";
+      row_count: number;
+      truncated: boolean;
+      duration_ms: number;
+      error?: string;
+    }
+  | { type: "pause"; kind: ChatPause["kind"]; part: string }
+  | { type: "pause_answer"; answer: ShopperAnswer };
+
 export type ChatStreamEvent =
-  | { type: "step"; agent: string; tool: string; source?: string; part?: string }
+  | ChatTimelineEvent
   | { type: "ping" }
   | { type: "interrupt"; thread_id: string; value: { kind: ChatPause["kind"]; part: string; message: ChatMessage } }
   | { type: "done"; message: ChatMessage }

@@ -69,7 +69,7 @@ export class AiChatController {
   }
 
   // ---------- POST one question, answered on a held connection ----------
-  // NDJSON, one JSON per line: `step` on every tool round, `ping` while a round runs, then
+  // NDJSON, one JSON per line: the run timeline (`understood`, `agent_*`, `tool_*`, `pause*`), `ping` while a round runs, then
   // `done` with the saved message or `error` with a reason. No job and no polling - the state is
   // the connection.
   // Ten questions a minute, counted per user rather than per address - see
@@ -78,7 +78,8 @@ export class AiChatController {
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @ApiResponse({
     status: 200,
-    description: 'NDJSON stream, one JSON per line: {"type":"step"|"ping"|"interrupt"|"done"|"error", ...}',
+    description:
+      'NDJSON stream, one JSON per line: {"type":"understood"|"agent_start"|"agent_end"|"tool_start"|"tool_end"|"pause"|"pause_answer"|"ping"|"interrupt"|"done"|"error", ...}',
   })
   @ApiResponse({ status: 403, description: "AI_MONTHLY_LIMIT: the month's Free questions are used up" })
   @ApiResponse({ status: 409, description: 'RUN_IN_PROGRESS: the owner already has a run going' })
@@ -106,7 +107,7 @@ export class AiChatController {
   }
 
   // ---------- GET the run in progress, for a client coming back to /chat ----------
-  // The same NDJSON stream: the steps done so far, then the rest live. Ends at once with no run.
+  // The same NDJSON stream: the timeline so far, then the rest live. Ends at once with no run.
   @Get('run')
   @ApiResponse({ status: 200, description: 'NDJSON stream, as POST /ai-chat; empty when nothing runs' })
   async run(@CurrentUser('userId') userId: string, @Res() res: Response): Promise<void> {

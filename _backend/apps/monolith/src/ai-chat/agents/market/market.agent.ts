@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { runAgentLoop, type AgentEntry } from '../../../ai-core/agent-loop';
+import { runAgentLoop, type AgentEntry, type StopReason } from '../../../ai-core/agent-loop';
 import type { TokenUsage } from '../../../ai-core/agent-run';
 import type { AgentDeps, AgentInput } from '../../orchestrator/chat.state';
 import { marketPrompt } from './market.prompt';
@@ -30,6 +30,7 @@ export interface MarketAgentResult {
   answer: string;
   result: MarketResult;
   status: 'completed' | 'stopped';
+  stop_reason?: StopReason;
   usage: TokenUsage;
 }
 
@@ -41,14 +42,19 @@ export function marketAgent(deps: AgentDeps): AgentEntry<AgentInput, MarketAgent
         tools: deps.tools,
         systemPrompt: marketPrompt(input.context),
         messages: input.messages,
-        onRound: (tool) => deps.emit({ type: 'step', agent: 'market', tool }),
         output: marketResultSchema,
       });
       if (result.output === undefined || result.output.answer.trim() === '') {
         throw new Error('the market model returned no result');
       }
 
-      return { answer: result.output.answer.trim(), result: result.output, status: result.status, usage: result.usage };
+      return {
+        answer: result.output.answer.trim(),
+        result: result.output,
+        status: result.status,
+        stop_reason: result.stop_reason,
+        usage: result.usage,
+      };
     },
   };
 }

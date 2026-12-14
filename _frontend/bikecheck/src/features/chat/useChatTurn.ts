@@ -111,21 +111,37 @@ export function useChatTurn(onFailed: (question: string) => void, messages: Chat
       silence = setTimeout(() => controller.abort(), SILENCE_LIMIT_MS);
     }
 
+    // Which agent (and Search Worker source) each run on the timeline is, for its tool calls.
+    const runs = new Map<string, { agent: string; source?: string }>();
+
     heard();
     try {
       await open((event) => {
         heard();
         end.heard = true;
         if (event.type === "ping") return;
-        if (event.type === "step") {
-          setProgress((now) => ({
-            agent: event.agent,
-            tool: event.tool,
-            sources:
-              event.source === undefined ? (now?.sources ?? {}) : { ...now?.sources, [event.source]: event.tool },
-            part: event.part ?? now?.part ?? null,
-            reconnecting: false,
-          }));
+        if (event.type !== "done" && event.type !== "interrupt" && event.type !== "error") {
+          // Until the run timeline (#443): the timeline folded into the one progress line.
+          if (event.type === "agent_start") runs.set(event.run_id, { agent: event.agent, source: event.source });
+          const run =
+            event.type === "agent_start" || event.type === "tool_start" || event.type === "agent_end"
+              ? runs.get(event.run_id)
+              : undefined;
+          // The router only routes; its run is not progress.
+          if (run === undefined && event.type !== "pause") return;
+          if (run?.agent === "orchestrator") return;
+          if (event.type === "agent_end" && run?.source === undefined) return;
+
+          setProgress((now) => {
+            const was = now ?? NO_PROGRESS;
+            if (event.type === "pause") return { ...was, part: event.part, reconnecting: false };
+            const tool = event.type === "tool_start" ? event.tool : event.type === "agent_end" ? "search_worker_result" : null;
+            if (run?.source !== undefined) {
+              const sources = tool === null ? was.sources : { ...was.sources, [run.source]: tool };
+              return { ...was, agent: run.agent, sources, reconnecting: false };
+            }
+            return { ...was, agent: run?.agent ?? was.agent, tool, reconnecting: false };
+          });
           return;
         }
         end.last = event;

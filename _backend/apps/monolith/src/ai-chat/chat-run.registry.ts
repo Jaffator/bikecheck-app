@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import type { ChatStreamEvent, EmitChatEvent } from './ai-chat.types';
+import type { ChatStreamEvent, ChatTimelineEvent, EmitChatEvent } from './ai-chat.types';
 
-// One owner's run in progress: the steps so far, for a client that reattaches, and who is listening.
+// One owner's run in progress: the timeline so far, for a client that reattaches, and who is listening.
 interface LiveRun {
-  steps: ChatStreamEvent[];
+  timeline: ChatTimelineEvent[];
   listeners: Set<EmitChatEvent>;
   finished: Promise<void>;
   finish: () => void;
@@ -25,27 +25,27 @@ export class ChatRunRegistry {
 
     let finish = (): void => undefined;
     const finished = new Promise<void>((resolve) => (finish = resolve));
-    this.runs.set(userId, { steps: [], listeners: new Set([listener]), finished, finish });
+    this.runs.set(userId, { timeline: [], listeners: new Set([listener]), finished, finish });
     return true;
   }
 
-  // A step goes to every listener still there; one whose line is gone (emit returned false) is dropped.
-  emit(userId: number, event: ChatStreamEvent): void {
+  // A timeline event goes to every listener still there; one whose line is gone (emit returned false) is dropped.
+  emit(userId: number, event: ChatTimelineEvent): void {
     const run = this.runs.get(userId);
     if (run === undefined) return;
 
-    if (event.type === 'step') run.steps.push(event);
+    run.timeline.push(event);
     for (const listener of run.listeners) {
       if (listener(event) === false) run.listeners.delete(listener);
     }
   }
 
-  // The steps so far, then the rest live until the run ends. Resolves at once with no run.
+  // The timeline so far, then the rest live until the run ends. Resolves at once with no run.
   async attach(userId: number, listener: EmitChatEvent): Promise<void> {
     const run = this.runs.get(userId);
     if (run === undefined) return;
 
-    for (const step of run.steps) listener(step);
+    for (const event of run.timeline) listener(event);
     run.listeners.add(listener);
     await run.finished;
   }

@@ -16,6 +16,7 @@ import { ModelFactory } from '../ai-core/model-factory';
 import type { AgentName } from '../ai-core/ai.config';
 import { FakeChatModel, callsTool, saysText, type FakeCall } from '../ai-core/fake-chat-model.mock';
 import type { ChatStreamEvent } from './ai-chat.types';
+import { endEvents, timelineLines } from './chat-events.mock';
 
 // The market route through `ask` and `resume`: a whole bike or a named part goes straight to the
 // "search bazaars?" pause and the Shopper, without the compatibility agent.
@@ -167,8 +168,16 @@ describe('AiChatService - market route', () => {
   it('reads the own bike from the garage, pauses on it, and finds its listings on "search"', async () => {
     await service.ask(OWNER_ID, { question: 'Kolik stojí moje Orbea Rallon v bazarech?' }, emit);
 
-    expect(events).toEqual([
-      { type: 'step', agent: 'market', tool: 'get_garage' },
+    expect(timelineLines(events)).toEqual([
+      'agent_start orchestrator',
+      'agent_end orchestrator completed',
+      'agent_start market',
+      'tool_start market/get_garage',
+      'tool_end market/get_garage completed 1',
+      'agent_end market completed',
+      `pause search_bazaars ${BIKE}`,
+    ]);
+    expect(endEvents(events)).toEqual([
       {
         type: 'interrupt',
         thread_id: expect.any(String) as string,
@@ -192,12 +201,11 @@ describe('AiChatService - market route', () => {
     if (done?.type !== 'done') throw new Error('the run did not finish');
     expect(done.message.content).toBe(`${OWN_BIKE_RESULT.answer}\n\n${SHOPPER_ANSWER}`);
     expect(done.message.listings?.map((listing) => listing.link)).toEqual([LISTING]);
-    // The workers judge the bike by its specs, and the progress names what is searched for.
+    // The workers judge the bike by its specs; the resumed timeline opens with the answered pause.
     const asked = models.search_worker?.calls.map((call) => call.messages[1].text) ?? [];
     expect(asked.every((text) => text.includes(BIKE) && text.includes('frame size: L'))).toBe(true);
-    expect(
-      events.some((event) => event.type === 'step' && event.agent === 'search_worker' && event.part === BIKE),
-    ).toBe(true);
+    const resumed = timelineLines(events.slice(events.findIndex((event) => event.type === 'interrupt') + 1));
+    expect(resumed.slice(0, 3)).toEqual([`pause search_bazaars ${BIKE}`, 'pause_answer search', 'agent_start shopper']);
     // One agent row for the route, the Shopper under the orchestrator; one question counted.
     expect(agentsWritten().slice(0, 3)).toEqual(['orchestrator', 'market', 'shopper']);
     expect(billing.countAiQuestion).toHaveBeenCalledTimes(1);
@@ -230,7 +238,7 @@ describe('AiChatService - market route', () => {
 
     await service.ask(OWNER_ID, { question: 'Najdi mi v bazarech Canyon Strive' }, emit);
 
-    expect(events).toEqual([
+    expect(endEvents(events)).toEqual([
       expect.objectContaining({
         type: 'interrupt',
         value: expect.objectContaining({ kind: 'search_bazaars', part: 'Canyon Strive' }) as unknown,
@@ -244,7 +252,7 @@ describe('AiChatService - market route', () => {
 
     await service.ask(OWNER_ID, { question: 'Najdi mi nějaké kolo' }, emit);
 
-    expect(events).toEqual([{ type: 'done', message: expect.objectContaining({ content: vague.answer }) }]);
+    expect(endEvents(events)).toEqual([{ type: 'done', message: expect.objectContaining({ content: vague.answer }) }]);
     expect(models.search_worker?.calls).toHaveLength(0);
     expect(agentsWritten()).toEqual(['orchestrator', 'market']);
   });
@@ -253,7 +261,7 @@ describe('AiChatService - market route', () => {
     billing.isPro.mockResolvedValue(false);
 
     await service.ask(OWNER_ID, { question: 'Kolik stojí moje Orbea Rallon v bazarech?' }, emit);
-    expect(events[1]).toEqual(
+    expect(endEvents(events)[0]).toEqual(
       expect.objectContaining({
         type: 'interrupt',
         value: expect.objectContaining({ kind: 'pro_offer', part: BIKE }) as unknown,

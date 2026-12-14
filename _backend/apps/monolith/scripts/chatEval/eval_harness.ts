@@ -16,6 +16,7 @@ import { WEB_SEARCH } from '../../src/ai-core/web-search';
 import { RecordedWebSearch } from '../../src/ai-core/recorded-web-search.mock';
 import { AiChatService } from '../../src/ai-chat/ai-chat.service';
 import { ChatRunRegistry } from '../../src/ai-chat/chat-run.registry';
+import type { ToolTrace } from '../../src/ai-chat/tools/langchain-tool';
 import { NotificationModule } from '../../src/notification/notification.module';
 import type { ChatStreamEvent, ShopperAnswer, ShopperPause } from '../../src/ai-chat/ai-chat.types';
 import type { CalledAgent } from '../../src/ai-chat/orchestrator/chat.graph';
@@ -109,13 +110,17 @@ export function evalTurnContext(app: AppContext, bikeKey: BikeKey): TurnContext 
   };
 }
 
-// A tool-call collector for an agent built by hand, and the tool names it saw.
-export function toolCalls(): { onCall: (record: ToolCallRecord) => void; names: () => string[] } {
+// A tool-call collector for an agent built by hand, and the tool names it saw. No timeline here.
+export function toolCalls(): { trace: ToolTrace; names: () => string[] } {
   const calls: ToolCallRecord[] = [];
 
   return {
-    onCall: (record) => {
-      calls.push(record);
+    trace: {
+      runId: 'eval',
+      emit: () => undefined,
+      onCall: (record) => {
+        calls.push(record);
+      },
     },
     names: () => calls.map((call) => call.tool_name),
   };

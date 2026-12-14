@@ -16,6 +16,7 @@ import { ModelFactory } from '../ai-core/model-factory';
 import type { AgentName } from '../ai-core/ai.config';
 import { FakeChatModel, callsTool, saysText, type FakeCall } from '../ai-core/fake-chat-model.mock';
 import type { ChatStreamEvent } from './ai-chat.types';
+import { endEvents, timelineLines } from './chat-events.mock';
 
 // The Shopper through `ask` and `resume`: the pause after parts that fit, the Pro gate, and the
 // Search Workers in parallel on recorded search responses.
@@ -206,7 +207,7 @@ describe('AiChatService - Shopper', () => {
   it('saves the answer and counts the question at the pause, then asks to search bazaars', async () => {
     await service.ask(OWNER_ID, { question: QUESTION }, emit);
 
-    expect(events).toEqual([
+    expect(endEvents(events)).toEqual([
       {
         type: 'interrupt',
         thread_id: expect.any(String) as string,
@@ -232,7 +233,9 @@ describe('AiChatService - Shopper', () => {
 
     await service.ask(OWNER_ID, { question: QUESTION }, emit);
 
-    expect(events).toEqual([{ type: 'done', message: expect.objectContaining({ content: FORK_RESULT.answer }) }]);
+    expect(endEvents(events)).toEqual([
+      { type: 'done', message: expect.objectContaining({ content: FORK_RESULT.answer }) },
+    ]);
   });
 
   it('does not pause when the owner only checks a part they named', async () => {
@@ -242,7 +245,9 @@ describe('AiChatService - Shopper', () => {
 
     await service.ask(OWNER_ID, { question: 'Sedí mi na Hightower Pike 150 mm?' }, emit);
 
-    expect(events).toEqual([{ type: 'done', message: expect.objectContaining({ content: FORK_RESULT.answer }) }]);
+    expect(endEvents(events)).toEqual([
+      { type: 'done', message: expect.objectContaining({ content: FORK_RESULT.answer }) },
+    ]);
   });
 
   it('saves the listings with the answer for the cards, and each worker with its source', async () => {
@@ -278,11 +283,31 @@ describe('AiChatService - Shopper', () => {
     // Every listing returned was opened first.
     expect(webSearch.extracted.sort()).toEqual([BAZOS_LISTING, CYKLOBAZAR_LISTING].sort());
 
-    // Progress names the agent and the source.
-    const workerSteps = events.filter((event) => event.type === 'step' && event.agent === 'search_worker');
-    expect(new Set(workerSteps.map((event) => (event.type === 'step' ? event.source : '')))).toEqual(
-      new Set(['bazos.cz', 'bazos.sk', 'cyklobazar.cz', 'mtbiker', 'zbozi.cz', 'web']),
+    // A worker per source under the Shopper, each with its own tool calls; a broken source ends failed.
+    const lines = timelineLines(events);
+    expect(lines.filter((line) => line.includes('search_worker:bazos.cz'))).toEqual([
+      'agent_start search_worker:bazos.cz',
+      'tool_start search_worker:bazos.cz/search {"query":"RockShox Pike 29"}',
+      'tool_end search_worker:bazos.cz/search completed 1',
+      'tool_start search_worker:bazos.cz/extract',
+      'tool_end search_worker:bazos.cz/extract completed 1',
+      'agent_end search_worker:bazos.cz completed',
+    ]);
+    expect(lines.filter((line) => line.includes('search_worker:sbazar.cz'))).toEqual([
+      'agent_start search_worker:sbazar.cz',
+      'agent_end search_worker:sbazar.cz failed',
+    ]);
+    expect(lines.filter((line) => line.startsWith('agent_start search_worker'))).toHaveLength(7);
+    expect(lines.filter((line) => line.includes('shopper'))).toEqual([
+      'agent_start shopper',
+      'agent_end shopper completed',
+    ]);
+    expect(lines.indexOf('agent_end shopper completed')).toBe(lines.length - 1);
+    const shopperRun = events.find((event) => event.type === 'agent_start' && event.agent === 'shopper');
+    const workerParents = events.flatMap((event) =>
+      event.type === 'agent_start' && event.agent === 'search_worker' ? [event.parent_id] : [],
     );
+    expect(new Set(workerParents)).toEqual(new Set([shopperRun?.type === 'agent_start' ? shopperRun.run_id : '']));
 
     // The Shopper gets the live listings, cheapest first, the range, and the failed source - but
     // not the listing a worker claimed without opening it.
@@ -356,7 +381,7 @@ describe('AiChatService - Shopper', () => {
 
     await service.ask(OWNER_ID, { question: QUESTION }, emit);
 
-    expect(events[0]).toEqual(
+    expect(endEvents(events)[0]).toEqual(
       expect.objectContaining({ type: 'interrupt', value: expect.objectContaining({ kind: 'pro_offer' }) as unknown }),
     );
 

@@ -1,11 +1,11 @@
 import { HumanMessage } from '@langchain/core/messages';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { z } from 'zod';
-import { runAgentLoop, type AgentEntry } from '../../../ai-core/agent-loop';
+import { runAgentLoop, type AgentEntry, type StopReason } from '../../../ai-core/agent-loop';
 import type { TokenUsage, ToolCallRecord } from '../../../ai-core/agent-run';
 import { onDomains, type WebSearch } from '../../../ai-core/web-search';
-import type { EmitChatEvent } from '../../ai-chat.types';
-import { langChainTool } from '../../tools/langchain-tool';
+import type { EmitTimelineEvent } from '../../ai-chat.types';
+import { langChainTool, type ToolTrace } from '../../tools/langchain-tool';
 import { listingTools } from '../../tools/listing.tools';
 import type { SearchSource } from './search-sources';
 import { searchWorkerPrompt } from './search-worker.prompt';
@@ -38,7 +38,9 @@ export interface ShoppedPart {
 export interface SearchWorkerDeps {
   model: BaseChatModel;
   webSearch: WebSearch;
-  emit: EmitChatEvent;
+  emit: EmitTimelineEvent;
+  // This worker's run on the timeline, which its tool calls sit under.
+  runId: string;
 }
 
 export interface SearchWorkerInput {
@@ -49,6 +51,7 @@ export interface SearchWorkerInput {
 export interface SearchWorkerResult {
   listings: Listing[];
   status: 'completed' | 'stopped';
+  stop_reason?: StopReason;
   usage: TokenUsage;
   calls: ToolCallRecord[];
 }
@@ -59,19 +62,21 @@ export function searchWorker(deps: SearchWorkerDeps): AgentEntry<SearchWorkerInp
       const calls: ToolCallRecord[] = [];
       const read = new Set<string>();
       const tools = listingTools(deps.webSearch, source, read);
-      const onCall = (record: ToolCallRecord): void => {
-        calls.push(record);
+      const trace: ToolTrace = {
+        runId: deps.runId,
+        emit: deps.emit,
+        onCall: (record) => {
+          calls.push(record);
+        },
       };
 
       const result = await runAgentLoop({
         model: deps.model,
-        tools: [langChainTool('search', tools.search, onCall), langChainTool('extract', tools.extract, onCall)],
+        tools: [langChainTool('search', tools.search, trace), langChainTool('extract', tools.extract, trace)],
         systemPrompt: searchWorkerPrompt(source),
         messages: [
           new HumanMessage(`Part: ${part.part}\nSpecs it must match: ${part.key_specs.join('; ') || 'none given'}`),
         ],
-        onRound: (tool) =>
-          deps.emit({ type: 'step', agent: 'search_worker', tool, source: source.id, part: part.part }),
         output: searchWorkerResultSchema,
       });
       if (result.output === undefined) throw new Error(`the search worker for ${source.id} returned no result`);
@@ -81,7 +86,7 @@ export function searchWorker(deps: SearchWorkerDeps): AgentEntry<SearchWorkerInp
         .filter((listing) => read.has(listing.link) && onDomains(listing.link, source.domains))
         .map((listing) => ({ ...listing, source: source.id }));
 
-      return { listings, status: result.status, usage: result.usage, calls };
+      return { listings, status: result.status, stop_reason: result.stop_reason, usage: result.usage, calls };
     },
   };
 }

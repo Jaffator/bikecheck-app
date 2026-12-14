@@ -1,9 +1,10 @@
+import { randomUUID } from 'node:crypto';
 import { HumanMessage, SystemMessage } from '@langchain/core/messages';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import type { AgentEntry } from '../../../ai-core/agent-loop';
 import { summary, tokenUsage, type AgentRunRecord, type TokenUsage } from '../../../ai-core/agent-run';
 import type { WebSearch } from '../../../ai-core/web-search';
-import type { EmitChatEvent } from '../../ai-chat.types';
+import type { EmitTimelineEvent } from '../../ai-chat.types';
 import type { TurnContext } from '../../orchestrator/chat.state';
 import { SEARCH_SOURCES } from '../search-worker/search-sources';
 import { searchWorker, type Listing, type ShoppedPart } from '../search-worker/search-worker.agent';
@@ -17,7 +18,9 @@ export interface ShopperDeps {
   // A model per worker: they run side by side.
   workerModel: () => BaseChatModel;
   webSearch: WebSearch;
-  emit: EmitChatEvent;
+  emit: EmitTimelineEvent;
+  // The Shopper's run on the timeline, which its workers sit under.
+  runId: string;
 }
 
 export interface ShopperInput {
@@ -28,7 +31,7 @@ export interface ShopperInput {
 // One worker's part in the trace, which the Shopper's node files under the Shopper's run.
 export type WorkerRun = Pick<
   AgentRunRecord,
-  'status' | 'output_summary' | 'duration_ms' | 'calls' | keyof TokenUsage
+  'key' | 'status' | 'output_summary' | 'duration_ms' | 'calls' | keyof TokenUsage
 > & { source: string };
 
 export interface ShopperResult {
@@ -53,40 +56,55 @@ export function shopperAgent(deps: ShopperDeps): AgentEntry<ShopperInput, Shoppe
     invoke: async ({ context, part }: ShopperInput): Promise<ShopperResult> => {
       const searched = await Promise.all(
         SEARCH_SOURCES.map(async (source): Promise<{ run: WorkerRun; listings: Listing[] }> => {
+          const key = randomUUID();
           const started = performance.now();
           const duration = (): number => Math.round(performance.now() - started);
+          deps.emit({
+            type: 'agent_start',
+            run_id: key,
+            parent_id: deps.runId,
+            agent: 'search_worker',
+            source: source.id,
+          });
           try {
             const found = await searchWorker({
               model: deps.workerModel(),
               webSearch: deps.webSearch,
               emit: deps.emit,
+              runId: key,
             }).invoke({ source, part });
 
-            return {
-              run: {
-                source: source.id,
-                status: found.status,
-                output_summary: `${String(found.listings.length)} listings`,
-                ...found.usage,
-                duration_ms: duration(),
-                calls: found.calls,
-              },
-              listings: found.listings,
+            const run: WorkerRun = {
+              key,
+              source: source.id,
+              status: found.status,
+              output_summary: `${String(found.listings.length)} listings`,
+              ...found.usage,
+              duration_ms: duration(),
+              calls: found.calls,
             };
+            deps.emit({
+              type: 'agent_end',
+              run_id: key,
+              status: found.status,
+              ...(found.stop_reason === undefined ? {} : { reason: found.stop_reason }),
+              duration_ms: run.duration_ms,
+            });
+            return { run, listings: found.listings };
           } catch (error) {
             // One broken source is reported and skipped; its tokens are lost with its loop.
             const reason = error instanceof Error ? error.message : String(error);
-            return {
-              run: {
-                source: source.id,
-                status: 'failed',
-                output_summary: summary(reason),
-                ...NO_TOKENS,
-                duration_ms: duration(),
-                calls: [],
-              },
-              listings: [],
+            const run: WorkerRun = {
+              key,
+              source: source.id,
+              status: 'failed',
+              output_summary: summary(reason),
+              ...NO_TOKENS,
+              duration_ms: duration(),
+              calls: [],
             };
+            deps.emit({ type: 'agent_end', run_id: key, status: 'failed', duration_ms: run.duration_ms });
+            return { run, listings: [] };
           }
         }),
       );

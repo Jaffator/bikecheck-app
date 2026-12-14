@@ -58,17 +58,16 @@ async function runAgent(app: AppContext, item: DiagnosticItem): Promise<AgentOut
   const agent = diagnosticAgent({
     model: app.models.model('diagnostic'),
     tools: [
-      langChainTool('get_garage', garageTools(app.prisma, userId).get_garage, calls.onCall),
-      langChainTool('list_parts', partsTools(app.prisma, userId).list_parts, calls.onCall),
-      langChainTool('list_services', servicesTools(app.prisma, userId).list_services, calls.onCall),
+      langChainTool('get_garage', garageTools(app.prisma, userId).get_garage, calls.trace),
+      langChainTool('list_parts', partsTools(app.prisma, userId).list_parts, calls.trace),
+      langChainTool('list_services', servicesTools(app.prisma, userId).list_services, calls.trace),
       langChainTool(
         'list_tracked_actions',
         trackedActionTools(app.tracking, app.prisma, userId).list_tracked_actions,
-        calls.onCall,
+        calls.trace,
       ),
-      langChainTool('web_search', webSearchTools(evalWebSearch).web_search, calls.onCall),
+      langChainTool('web_search', webSearchTools(evalWebSearch).web_search, calls.trace),
     ],
-    emit: () => undefined,
   });
 
   try {

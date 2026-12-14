@@ -1,4 +1,4 @@
-import { runAgentLoop, type AgentEntry } from '../../../ai-core/agent-loop';
+import { runAgentLoop, type AgentEntry, type StopReason } from '../../../ai-core/agent-loop';
 import type { TokenUsage } from '../../../ai-core/agent-run';
 import type { AgentDeps, AgentInput } from '../../orchestrator/chat.state';
 import { garagePrompt } from './garage.prompt';
@@ -9,6 +9,7 @@ import { garagePrompt } from './garage.prompt';
 export interface GarageAgentResult {
   answer: string;
   status: 'completed' | 'stopped';
+  stop_reason?: StopReason;
   usage: TokenUsage;
 }
 
@@ -20,10 +21,9 @@ export function garageAgent(deps: AgentDeps): AgentEntry<AgentInput, GarageAgent
         tools: deps.tools,
         systemPrompt: garagePrompt(input.context),
         messages: input.messages,
-        onRound: (tool) => deps.emit({ type: 'step', agent: 'garage', tool }),
       });
 
-      return { answer: result.text, status: result.status, usage: result.usage };
+      return { answer: result.text, status: result.status, stop_reason: result.stop_reason, usage: result.usage };
     },
   };
 }

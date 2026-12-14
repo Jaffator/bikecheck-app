@@ -3,7 +3,6 @@ import type { BaseMessage } from '@langchain/core/messages';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import type { StructuredToolInterface } from '@langchain/core/tools';
 import type { AgentRunRecord } from '../../ai-core/agent-run';
-import type { EmitChatEvent } from '../ai-chat.types';
 import type { ResponseChatMessageDto } from '../dto/response-chat-message.dto';
 import type { CompatibilityResult } from '../agents/compatibility/compatibility.agent';
 import type { DiagnosticResult } from '../agents/diagnostic/diagnostic.agent';
@@ -29,7 +28,6 @@ export interface SavedTurn {
 export interface AgentDeps {
   model: BaseChatModel;
   tools: StructuredToolInterface[];
-  emit: EmitChatEvent;
 }
 
 // What a chat agent is asked: the turn's context and the conversation ending in the question.

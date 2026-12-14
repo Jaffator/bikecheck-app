@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { runAgentLoop, type AgentEntry } from '../../../ai-core/agent-loop';
+import { runAgentLoop, type AgentEntry, type StopReason } from '../../../ai-core/agent-loop';
 import type { TokenUsage } from '../../../ai-core/agent-run';
 import type { AgentDeps, AgentInput } from '../../orchestrator/chat.state';
 import { compatibilityPrompt } from './compatibility.prompt';
@@ -49,6 +49,7 @@ export interface CompatibilityAgentResult {
   answer: string;
   result: CompatibilityResult;
   status: 'completed' | 'stopped';
+  stop_reason?: StopReason;
   usage: TokenUsage;
 }
 
@@ -60,7 +61,6 @@ export function compatibilityAgent(deps: AgentDeps): AgentEntry<AgentInput, Comp
         tools: deps.tools,
         systemPrompt: compatibilityPrompt(input.context, input.handoff),
         messages: input.messages,
-        onRound: (tool) => deps.emit({ type: 'step', agent: 'compatibility', tool }),
         output: compatibilityResultSchema,
       });
       // An answer with nothing in it is not an answer, so the turn fails instead of storing silence.
@@ -72,6 +72,7 @@ export function compatibilityAgent(deps: AgentDeps): AgentEntry<AgentInput, Comp
         answer: result.output.answer.trim(),
         result: result.output,
         status: result.status,
+        stop_reason: result.stop_reason,
         usage: result.usage,
       };
     },

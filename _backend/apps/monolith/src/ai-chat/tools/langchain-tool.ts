@@ -1,30 +1,97 @@
+import { randomUUID } from 'node:crypto';
 import { tool, type StructuredToolInterface } from '@langchain/core/tools';
 import type { Prisma } from '@prisma/client';
 import type { ToolCallRecord } from '../../ai-core/agent-run';
+import type { EmitTimelineEvent, ToolArgs } from '../ai-chat.types';
 import type { PageTool } from './tool-page';
 
-// The thin LangChain wrapper: a page tool as the agent calls it, with one metadata record per
-// call handed to `onCall`. The tool itself is untouched, so a new tool costs one line in the agent.
+// Where one agent run's tool calls go: the timeline, under the run, and the saved trace.
+export interface ToolTrace {
+  runId: string;
+  emit: EmitTimelineEvent;
+  onCall: (record: ToolCallRecord) => void;
+}
+
+// The arguments the timeline shows, per tool. Never a cursor, an id the owner cannot read
+// (bike_id is resolved to a name on the client), or a url list.
+const SHOWN_ARGS: Record<string, string[]> = {
+  list_parts: ['bike_id', 'mounted_from', 'mounted_to', 'removed_from', 'removed_to'],
+  list_services: ['bike_id', 'from', 'to'],
+  get_setup: ['bike_id'],
+  list_reports: ['bike_id', 'from', 'to'],
+  list_tracked_actions: ['bike_id'],
+  search_manuals: ['query', 'brand', 'year'],
+  web_search: ['query'],
+  search: ['query'],
+};
+
+// The thin LangChain wrapper: a page tool as the agent calls it, with a start and an end on the
+// timeline and one metadata record per call. The tool itself is untouched, so a new tool costs one line.
 export function langChainTool<Input, Row>(
   name: string,
   pageTool: PageTool<Input, Row>,
-  onCall: (record: ToolCallRecord) => void,
+  trace: ToolTrace,
 ): StructuredToolInterface {
   return tool(
     async (input: Input): Promise<string> => {
+      const callId = randomUUID();
       const started = performance.now();
-      const page = await pageTool.execute(input);
-      onCall({
-        tool_name: name,
-        // The tool's own arguments: ids, dates, a cursor or a web query - never the user's text.
-        arguments: { ...input } as Prisma.InputJsonObject,
-        row_count: page.rows.length,
-        truncated: page.truncated === true,
-        duration_ms: Math.round(performance.now() - started),
+      const duration = (): number => Math.round(performance.now() - started);
+      trace.emit({
+        type: 'tool_start',
+        call_id: callId,
+        run_id: trace.runId,
+        tool: name,
+        args: shownArgs(name, input),
       });
 
-      return JSON.stringify(page);
+      try {
+        const page = await pageTool.execute(input);
+        const record: ToolCallRecord = {
+          tool_name: name,
+          // The tool's own arguments: ids, dates, a cursor or a web query - never the user's text.
+          arguments: { ...input } as Prisma.InputJsonObject,
+          row_count: page.rows.length,
+          truncated: page.truncated === true,
+          duration_ms: duration(),
+        };
+        trace.emit({
+          type: 'tool_end',
+          call_id: callId,
+          status: 'completed',
+          row_count: record.row_count,
+          truncated: record.truncated,
+          duration_ms: record.duration_ms,
+        });
+        trace.onCall(record);
+
+        return JSON.stringify(page);
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        trace.emit({
+          type: 'tool_end',
+          call_id: callId,
+          status: 'failed',
+          row_count: 0,
+          truncated: false,
+          duration_ms: duration(),
+          error: reason,
+        });
+        throw error;
+      }
     },
     { name, description: pageTool.description, schema: pageTool.inputSchema },
   );
+}
+
+// The whitelisted arguments the model actually sent; an unknown tool shows none.
+function shownArgs(name: string, input: unknown): ToolArgs {
+  const sent = input as Record<string, unknown>;
+  const shown: ToolArgs = {};
+  for (const key of SHOWN_ARGS[name] ?? []) {
+    const value = sent[key];
+    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') shown[key] = value;
+  }
+
+  return shown;
 }

@@ -17,6 +17,7 @@ import { ModelFactory } from '../ai-core/model-factory';
 import type { AgentName } from '../ai-core/ai.config';
 import { FakeChatModel, callsTool, saysText, type FakeCall, type FakeScript } from '../ai-core/fake-chat-model.mock';
 import type { ChatStreamEvent } from './ai-chat.types';
+import { endEvents, timelineLines } from './chat-events.mock';
 
 const OWNER_ID = 7;
 const BIKE_ID = 21;
@@ -314,8 +315,15 @@ describe('AiChatService', () => {
 
     await service.ask(OWNER_ID, { question: 'Jaká mám kola?' }, emit);
 
-    expect(events).toEqual([
-      { type: 'step', agent: 'garage', tool: 'get_garage' },
+    expect(timelineLines(events)).toEqual([
+      'agent_start orchestrator',
+      'agent_end orchestrator completed',
+      'agent_start garage',
+      'tool_start garage/get_garage',
+      'tool_end garage/get_garage completed 1',
+      'agent_end garage completed',
+    ]);
+    expect(endEvents(events)).toEqual([
       {
         type: 'done',
         message: {
@@ -377,6 +385,60 @@ describe('AiChatService', () => {
     expect(JSON.stringify(runsWritten())).not.toContain('Shimano');
   });
 
+  it("streams the router's intent first, before any agent event, and links each run to its caller", async () => {
+    stub([callsTool('get_garage', 'call-1'), saysText('You have a Santa Cruz Hightower.')]);
+    models.orchestrator = new FakeChatModel(() => callsTool('garage', 'route-1', { intent: ' tvoje kola ' }));
+
+    await service.ask(OWNER_ID, { question: 'Jaká mám kola?' }, emit);
+
+    expect(events[0]).toEqual({ type: 'understood', text: 'tvoje kola' });
+    expect(timelineLines(events).slice(0, 2)).toEqual(['understood tvoje kola', 'agent_start orchestrator']);
+
+    const starts = events.flatMap((event) => (event.type === 'agent_start' ? [event] : []));
+    const [router, garage] = starts;
+    expect(router.parent_id).toBeNull();
+    expect(garage.parent_id).toBe(router.run_id);
+    const toolStart = events.find((event) => event.type === 'tool_start');
+    expect(toolStart?.type === 'tool_start' && toolStart.run_id).toBe(garage.run_id);
+  });
+
+  it('gives two tool calls in one round a start and an end each, with only the shown arguments', async () => {
+    const bothAtOnce = new AIMessage({
+      content: '',
+      tool_calls: [
+        { name: 'get_garage', id: 'call-1', args: {}, type: 'tool_call' },
+        {
+          name: 'list_tracked_actions',
+          id: 'call-2',
+          args: { bike_id: BIKE_ID, min_percentage: 80 },
+          type: 'tool_call',
+        },
+      ],
+      usage_metadata: { input_tokens: 10, output_tokens: 5, total_tokens: 15 },
+    });
+    stub([bothAtOnce, saysText('One bike, no parts.')]);
+
+    await service.ask(OWNER_ID, { question: 'Jaká mám kola?' }, emit);
+
+    const lines = timelineLines(events);
+    expect(lines.filter((line) => line.startsWith('tool_start'))).toEqual([
+      'tool_start garage/get_garage',
+      `tool_start garage/list_tracked_actions {"bike_id":${String(BIKE_ID)}}`,
+    ]);
+    expect(lines.filter((line) => line.startsWith('tool_end'))).toHaveLength(2);
+    const callIds = events.flatMap((event) => (event.type === 'tool_start' ? [event.call_id] : []));
+    expect(new Set(callIds).size).toBe(2);
+  });
+
+  it('ends a failed tool call as failed, with its error for admins', async () => {
+    mockPrisma.bikes.findMany.mockRejectedValue(new Error('the database is down'));
+    stub([callsTool('get_garage', 'call-1'), saysText('I could not read the garage.')]);
+
+    await service.ask(OWNER_ID, { question: 'Jaká mám kola?' }, emit);
+
+    expect(timelineLines(events)).toContain('tool_end garage/get_garage failed the database is down');
+  });
+
   it('counts one AI question however many agents ran', async () => {
     stub([saysText('You have a Santa Cruz Hightower.')]);
 
@@ -398,7 +460,8 @@ describe('AiChatService', () => {
     expect(model.calls.filter(isLastWord)).toHaveLength(1);
     expect(isLastWord(model.calls[10])).toBe(true);
     expect(JSON.stringify(model.calls[10].messages)).toContain('no tools left');
-    expect(events.filter((event) => event.type === 'step')).toHaveLength(10);
+    expect(events.filter((event) => event.type === 'tool_start')).toHaveLength(10);
+    expect(timelineLines(events).at(-1)).toBe('agent_end garage stopped rounds');
     expect(events.at(-1)).toEqual({ type: 'done', message: expect.objectContaining({ content: 'Ten rounds in.' }) });
     expect(runsWritten()[1].data.status).toBe('stopped');
   });
@@ -428,6 +491,7 @@ describe('AiChatService', () => {
       type: 'done',
       message: expect.objectContaining({ content: 'From what I read, you have one bike.' }),
     });
+    expect(timelineLines(events).at(-1)).toBe('agent_end garage stopped timeout');
     expect(created().map((write) => write.data.role)).toEqual(['user', 'assistant']);
   });
 
@@ -436,7 +500,8 @@ describe('AiChatService', () => {
 
     await service.ask(OWNER_ID, { question: 'Jaká mám kola?' }, emit);
 
-    expect(events).toEqual([{ type: 'error', reason: 'failed' }]);
+    expect(endEvents(events)).toEqual([{ type: 'error', reason: 'failed' }]);
+    expect(timelineLines(events).at(-1)).toBe('agent_end garage failed');
     expect(created().map((write) => write.data.role)).toEqual(['user', 'assistant']);
     expect(updated()).toEqual([{ where: { id: 2 }, data: { status: 'failed' } }]);
     expect(billing.countAiQuestion).not.toHaveBeenCalled();
@@ -558,10 +623,21 @@ describe('AiChatService', () => {
     expect(toolNames(model.calls[0])).toEqual(['get_garage', 'list_parts', 'web_search', 'compatibility_result']);
     expect(webSearch.queries).toEqual([{ query: 'Santa Cruz Hightower fork specifications' }]);
 
-    // Progress names the agent; the answer tool is not a step.
-    expect(events).toEqual([
-      { type: 'step', agent: 'compatibility', tool: 'get_garage' },
-      { type: 'step', agent: 'compatibility', tool: 'web_search' },
+    // The web query is shown; the answer tool is not a tool call. Declining reruns the gate.
+    expect(timelineLines(events)).toEqual([
+      'agent_start orchestrator',
+      'agent_end orchestrator completed',
+      'agent_start compatibility',
+      'tool_start compatibility/get_garage',
+      'tool_end compatibility/get_garage completed 1',
+      'tool_start compatibility/web_search {"query":"Santa Cruz Hightower fork specifications"}',
+      'tool_end compatibility/web_search completed 1',
+      'agent_end compatibility completed',
+      `pause search_bazaars ${FORK_RESULT.parts[0].part}`,
+      `pause search_bazaars ${FORK_RESULT.parts[0].part}`,
+      'pause_answer decline',
+    ]);
+    expect(endEvents(events)).toEqual([
       { type: 'interrupt', thread_id: expect.any(String) as string, value: expect.any(Object) as object },
       { type: 'done', message: expect.objectContaining({ content: FORK_RESULT.answer }) },
     ]);
@@ -606,7 +682,8 @@ describe('AiChatService', () => {
 
     await service.ask(OWNER_ID, { question: 'Jaká vidlice mi sedí?' }, emit);
 
-    expect(events).toEqual([{ type: 'error', reason: 'failed' }]);
+    expect(endEvents(events)).toEqual([{ type: 'error', reason: 'failed' }]);
+    expect(timelineLines(events).at(-1)).toBe('agent_end compatibility failed');
     expect(updated().at(-1)?.data).toEqual({ status: 'failed' });
   });
 
@@ -631,9 +708,17 @@ describe('AiChatService', () => {
       'diagnostic_result',
     ]);
     expect(models.compatibility?.calls).toHaveLength(0);
-    expect(events).toEqual([
-      { type: 'step', agent: 'diagnostic', tool: 'get_garage' },
-      { type: 'step', agent: 'diagnostic', tool: 'list_tracked_actions' },
+    expect(timelineLines(events)).toEqual([
+      'agent_start orchestrator',
+      'agent_end orchestrator completed',
+      'agent_start diagnostic',
+      'tool_start diagnostic/get_garage',
+      'tool_end diagnostic/get_garage completed 1',
+      'tool_start diagnostic/list_tracked_actions',
+      'tool_end diagnostic/list_tracked_actions completed 0',
+      'agent_end diagnostic completed',
+    ]);
+    expect(endEvents(events)).toEqual([
       { type: 'done', message: expect.objectContaining({ content: LOOSE_THRU_AXLE.answer }) },
     ]);
 
@@ -652,7 +737,9 @@ describe('AiChatService', () => {
     await service.ask(OWNER_ID, { question: 'Něco mi cvaká.' }, emit);
 
     expect(models.compatibility?.calls).toHaveLength(0);
-    expect(events).toEqual([{ type: 'done', message: expect.objectContaining({ content: FOLLOW_UP.answer }) }]);
+    expect(endEvents(events)).toEqual([
+      { type: 'done', message: expect.objectContaining({ content: FOLLOW_UP.answer }) },
+    ]);
   });
 
   it('hands a needed part on to the compatibility agent and answers with both', async () => {

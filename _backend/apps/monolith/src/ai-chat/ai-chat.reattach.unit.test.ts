@@ -15,6 +15,7 @@ import { ModelFactory } from '../ai-core/model-factory';
 import { FakeChatModel, callsTool, saysText } from '../ai-core/fake-chat-model.mock';
 import { ChatRunRegistry } from './chat-run.registry';
 import type { ChatStreamEvent } from './ai-chat.types';
+import { endEvents, timelineLines } from './chat-events.mock';
 
 // A run that outlives its line (#424): the owner leaves /chat mid-run, comes back to the steps so
 // far, and is pushed "Odpověď je hotová" only when nobody was there to read the answer.
@@ -108,7 +109,7 @@ describe('AiChatService - a run that survives leaving /chat', () => {
     expect(notifications.create).toHaveBeenCalledWith({ userId: OWNER_ID, type: 'ai_answer_ready' });
   });
 
-  it('reattaches a returning client to the steps so far and the rest live, and does not push', async () => {
+  it('reattaches a returning client to the whole timeline so far and the rest live, and does not push', async () => {
     const asking = service.ask(OWNER_ID, { question: 'Jaká mám kola?' }, () => false);
     await garageReached;
 
@@ -119,10 +120,16 @@ describe('AiChatService - a run that survives leaving /chat', () => {
     release();
     await Promise.all([asking, attached]);
 
-    expect(back).toEqual([
-      { type: 'step', agent: 'garage', tool: 'get_garage' },
-      { type: 'done', message: expect.objectContaining({ content: ANSWER }) },
+    // Attached mid-run, after the garage was read: the history first, then the garage's end live.
+    expect(timelineLines(back)).toEqual([
+      'agent_start orchestrator',
+      'agent_end orchestrator completed',
+      'agent_start garage',
+      'tool_start garage/get_garage',
+      'tool_end garage/get_garage completed 0',
+      'agent_end garage completed',
     ]);
+    expect(endEvents(back)).toEqual([{ type: 'done', message: expect.objectContaining({ content: ANSWER }) }]);
     expect(notifications.create).not.toHaveBeenCalled();
   });
 
