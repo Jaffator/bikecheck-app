@@ -2,6 +2,7 @@ import type { BaseMessage } from '@langchain/core/messages';
 import { AIMessage } from '@langchain/core/messages';
 import type { Prisma } from '@prisma/client';
 import { MODEL_PRICES_USD, usdToCzk, type AgentName } from './ai.config';
+import type { StopReason } from './agent-loop';
 
 // One agent's part in an answer, collected while the graph runs and stored as an `agent_runs` row
 // with the answer. `key` links a called agent to its caller before either has a database id.
@@ -13,6 +14,8 @@ export interface AgentRunRecord extends TokenUsage {
   // stopped: out of rounds or time, and answered from what it had read; failed: a Search Worker
   // whose source broke, skipped so the others still answer.
   status: 'completed' | 'stopped' | 'failed';
+  // Set when stopped.
+  stop_reason?: StopReason;
   // A Search Worker's source; absent on every other agent.
   source?: string;
   input_summary: string;
@@ -29,6 +32,9 @@ export interface ToolCallRecord {
   row_count: number;
   truncated: boolean;
   duration_ms: number;
+  status: 'completed' | 'failed';
+  // Why a failed call failed, for admins.
+  error?: string;
 }
 
 export interface TokenUsage {

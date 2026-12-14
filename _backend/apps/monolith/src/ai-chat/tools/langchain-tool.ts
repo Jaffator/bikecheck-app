@@ -37,6 +37,8 @@ export function langChainTool<Input, Row>(
       const callId = randomUUID();
       const started = performance.now();
       const duration = (): number => Math.round(performance.now() - started);
+      // The tool's own arguments: ids, dates, a cursor or a web query - never the user's text.
+      const args = { ...input } as Prisma.InputJsonObject;
       trace.emit({
         type: 'tool_start',
         call_id: callId,
@@ -49,11 +51,11 @@ export function langChainTool<Input, Row>(
         const page = await pageTool.execute(input);
         const record: ToolCallRecord = {
           tool_name: name,
-          // The tool's own arguments: ids, dates, a cursor or a web query - never the user's text.
-          arguments: { ...input } as Prisma.InputJsonObject,
+          arguments: args,
           row_count: page.rows.length,
           truncated: page.truncated === true,
           duration_ms: duration(),
+          status: 'completed',
         };
         trace.emit({
           type: 'tool_end',
@@ -67,16 +69,25 @@ export function langChainTool<Input, Row>(
 
         return JSON.stringify(page);
       } catch (error) {
-        const reason = error instanceof Error ? error.message : String(error);
+        const record: ToolCallRecord = {
+          tool_name: name,
+          arguments: args,
+          row_count: 0,
+          truncated: false,
+          duration_ms: duration(),
+          status: 'failed',
+          error: error instanceof Error ? error.message : String(error),
+        };
         trace.emit({
           type: 'tool_end',
           call_id: callId,
           status: 'failed',
           row_count: 0,
           truncated: false,
-          duration_ms: duration(),
-          error: reason,
+          duration_ms: record.duration_ms,
+          error: record.error,
         });
+        trace.onCall(record);
         throw error;
       }
     },
@@ -84,8 +95,9 @@ export function langChainTool<Input, Row>(
   );
 }
 
-// The whitelisted arguments the model actually sent; an unknown tool shows none.
-function shownArgs(name: string, input: unknown): ToolArgs {
+// The whitelisted arguments the model actually sent; an unknown tool shows none. Also read back
+// from the saved arguments for the saved timeline.
+export function shownArgs(name: string, input: unknown): ToolArgs {
   const sent = input as Record<string, unknown>;
   const shown: ToolArgs = {};
   for (const key of SHOWN_ARGS[name] ?? []) {

@@ -377,6 +377,7 @@ describe('AiChatService', () => {
         row_count: 1,
         truncated: false,
         duration_ms: expect.any(Number) as number,
+        status: 'completed',
         message_id: 2,
       },
     ]);
@@ -398,6 +399,8 @@ describe('AiChatService', () => {
     const [router, garage] = starts;
     expect(router.parent_id).toBeNull();
     expect(garage.parent_id).toBe(router.run_id);
+    // Saved with the answer for the saved timeline.
+    expect(updated().at(-1)?.data).toEqual(expect.objectContaining({ intent: 'tvoje kola' }));
     const toolStart = events.find((event) => event.type === 'tool_start');
     expect(toolStart?.type === 'tool_start' && toolStart.run_id).toBe(garage.run_id);
   });
@@ -437,6 +440,14 @@ describe('AiChatService', () => {
     await service.ask(OWNER_ID, { question: 'Jaká mám kola?' }, emit);
 
     expect(timelineLines(events)).toContain('tool_end garage/get_garage failed the database is down');
+    expect(runsWritten()[1].data.chat_tool_calls.create).toEqual([
+      expect.objectContaining({
+        tool_name: 'get_garage',
+        status: 'failed',
+        error: 'the database is down',
+        row_count: 0,
+      }),
+    ]);
   });
 
   it('counts one AI question however many agents ran', async () => {
@@ -463,7 +474,7 @@ describe('AiChatService', () => {
     expect(events.filter((event) => event.type === 'tool_start')).toHaveLength(10);
     expect(timelineLines(events).at(-1)).toBe('agent_end garage stopped rounds');
     expect(events.at(-1)).toEqual({ type: 'done', message: expect.objectContaining({ content: 'Ten rounds in.' }) });
-    expect(runsWritten()[1].data.status).toBe('stopped');
+    expect(runsWritten()[1].data).toEqual(expect.objectContaining({ status: 'stopped', stop_reason: 'rounds' }));
   });
 
   it('answers from what it read when the minute runs out', async () => {
@@ -659,6 +670,19 @@ describe('AiChatService', () => {
       'web_search',
     ]);
     expect(billing.countAiQuestion).toHaveBeenCalledTimes(1);
+
+    // The pause is saved when the run stops at it, and the owner's answer with the finished turn.
+    expect(updated()).toContainEqual({
+      where: { id: 2 },
+      data: { pause_kind: 'search_bazaars', pause_part: FORK_RESULT.parts[0].part },
+    });
+    expect(updated().at(-1)?.data).toEqual(
+      expect.objectContaining({
+        pause_kind: 'search_bazaars',
+        pause_part: FORK_RESULT.parts[0].part,
+        pause_answer: 'decline',
+      }),
+    );
   });
 
   it('makes the compatibility agent fill in its result when the rounds run out', async () => {
@@ -802,30 +826,227 @@ describe('AiChatService', () => {
     expect(cost.input_tokens).toBe(2_000_000);
   });
 
-  it('traces an answer for its owner: the agents in order, without the routing', async () => {
-    mockPrisma.agent_runs.findMany.mockResolvedValue([
-      { agent: 'shopper', source: null, status: 'completed', output_summary: 'Pike for 9 500–12 000 Kč.' },
-      { agent: 'search_worker', source: 'sbazar.cz', status: 'failed', output_summary: 'sbazar is down' },
+  // ---------- The saved run timeline ----------
+  // One saved run as the trace query selects it.
+  function savedRun(id: number, agent: string, rest: Record<string, unknown> = {}): Record<string, unknown> {
+    return {
+      id,
+      agent,
+      parent_run_id: null,
+      source: null,
+      status: 'completed',
+      stop_reason: null,
+      model: 'gpt-6-luna',
+      duration_ms: 1000,
+      input_tokens: 0,
+      cached_tokens: 0,
+      output_tokens: 0,
+      chat_tool_calls: [],
+      ...rest,
+    };
+  }
+
+  // One saved tool call as the trace query selects it.
+  function savedCall(id: number, tool_name: string, rest: Record<string, unknown> = {}): Record<string, unknown> {
+    return {
+      id,
+      tool_name,
+      arguments: {},
+      row_count: 1,
+      truncated: false,
+      duration_ms: 50,
+      status: 'completed',
+      error: null,
+      ...rest,
+    };
+  }
+
+  // The answer with its runs, as the trace reads it, and whether the reader is an admin.
+  function savedAnswer(runs: Record<string, unknown>[], rest: Record<string, unknown> = {}, admin = false): void {
+    mockPrisma.users.findUnique.mockResolvedValue({ is_admin: admin });
+    mockPrisma.chat_messages.findFirst.mockResolvedValue({
+      intent: 'tvoje kola',
+      pause_kind: null,
+      pause_part: null,
+      pause_answer: null,
+      agent_runs: runs,
+      ...rest,
+    });
+  }
+
+  it("reads a garage answer's saved timeline for its owner: no router, whitelisted arguments only", async () => {
+    savedAnswer([
+      savedRun(100, 'orchestrator', { input_tokens: 10, output_tokens: 5 }),
+      savedRun(101, 'garage', {
+        parent_run_id: 100,
+        chat_tool_calls: [
+          savedCall(1, 'get_garage'),
+          savedCall(2, 'list_parts', { arguments: { bike_id: BIKE_ID, cursor: 'abc' }, row_count: 12 }),
+        ],
+      }),
     ]);
 
     const trace = await service.getAnswerTrace(OWNER_ID, 2);
 
-    expect(mockPrisma.agent_runs.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { message_id: 2, chat_messages: { user_id: OWNER_ID }, agent: { not: 'orchestrator' } },
-        orderBy: { id: 'asc' },
-      }),
+    expect(mockPrisma.chat_messages.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 2, user_id: OWNER_ID, role: 'assistant' } }),
     );
-    expect(trace.agents).toEqual([
-      { agent: 'shopper', source: null, status: 'completed', summary: 'Pike for 9 500–12 000 Kč.' },
-      { agent: 'search_worker', source: 'sbazar.cz', status: 'failed', summary: 'sbazar is down' },
-    ]);
+    expect(trace).toEqual({
+      message_id: 2,
+      intent: 'tvoje kola',
+      pause: null,
+      agents: [
+        {
+          run_id: '101',
+          parent_id: null,
+          agent: 'garage',
+          source: null,
+          status: 'completed',
+          reason: null,
+          duration_ms: 1000,
+          tools: [
+            {
+              call_id: '1',
+              tool: 'get_garage',
+              args: {},
+              status: 'completed',
+              row_count: 1,
+              truncated: false,
+              duration_ms: 50,
+            },
+            {
+              call_id: '2',
+              tool: 'list_parts',
+              args: { bike_id: BIKE_ID },
+              status: 'completed',
+              row_count: 12,
+              truncated: false,
+              duration_ms: 50,
+            },
+          ],
+        },
+      ],
+    });
   });
 
-  it("refuses the trace of an answer that is not the owner's", async () => {
-    mockPrisma.agent_runs.findMany.mockResolvedValue([]);
+  it('nests the Search Workers under the Shopper, a stopped worker and a failed source included', async () => {
+    savedAnswer([
+      savedRun(100, 'orchestrator'),
+      savedRun(101, 'compatibility', { parent_run_id: 100 }),
+      savedRun(102, 'shopper', { parent_run_id: 100 }),
+      savedRun(103, 'search_worker', {
+        parent_run_id: 102,
+        source: 'bazos.cz',
+        status: 'stopped',
+        stop_reason: 'timeout',
+        chat_tool_calls: [savedCall(5, 'search', { arguments: { query: 'Pike 29' }, row_count: 8 })],
+      }),
+      savedRun(104, 'search_worker', { parent_run_id: 102, source: 'sbazar.cz', status: 'failed' }),
+    ]);
+
+    const trace = await service.getAnswerTrace(OWNER_ID, 2);
+
+    expect(
+      trace.agents.map((run) => [run.run_id, run.parent_id, run.agent, run.source, run.status, run.reason]),
+    ).toEqual([
+      ['101', null, 'compatibility', null, 'completed', null],
+      ['102', null, 'shopper', null, 'completed', null],
+      ['103', '102', 'search_worker', 'bazos.cz', 'stopped', 'timeout'],
+      ['104', '102', 'search_worker', 'sbazar.cz', 'failed', null],
+    ]);
+    expect(trace.agents[2].tools[0].args).toEqual({ query: 'Pike 29' });
+  });
+
+  it('reads the pause with the answer the owner gave, or a pause still waiting', async () => {
+    savedAnswer([savedRun(100, 'orchestrator'), savedRun(101, 'compatibility', { parent_run_id: 100 })], {
+      pause_kind: 'search_bazaars',
+      pause_part: 'RockShox Pike 29',
+      pause_answer: 'search',
+    });
+    expect((await service.getAnswerTrace(OWNER_ID, 2)).pause).toEqual({
+      kind: 'search_bazaars',
+      part: 'RockShox Pike 29',
+      answer: 'search',
+    });
+
+    savedAnswer([savedRun(101, 'compatibility')], { pause_kind: 'pro_offer', pause_part: 'RockShox Pike 29' });
+    expect((await service.getAnswerTrace(OWNER_ID, 2)).pause).toEqual({
+      kind: 'pro_offer',
+      part: 'RockShox Pike 29',
+      answer: null,
+    });
+  });
+
+  it('shows its owner a failed tool call without the error', async () => {
+    savedAnswer([
+      savedRun(101, 'garage', {
+        chat_tool_calls: [
+          savedCall(1, 'get_garage', { status: 'failed', row_count: 0, error: 'the database is down' }),
+        ],
+      }),
+    ]);
+
+    const [tool] = (await service.getAnswerTrace(OWNER_ID, 2)).agents[0].tools;
+
+    expect(tool.status).toBe('failed');
+    expect(tool).not.toHaveProperty('error');
+    expect(tool).not.toHaveProperty('raw_args');
+  });
+
+  it('gives an admin the router, the model, raw arguments, the error and the total cost', async () => {
+    savedAnswer(
+      [
+        savedRun(100, 'orchestrator', { input_tokens: 1_000_000 }),
+        savedRun(101, 'garage', {
+          parent_run_id: 100,
+          input_tokens: 1_000_000,
+          output_tokens: 1_000_000,
+          chat_tool_calls: [
+            savedCall(1, 'list_parts', {
+              arguments: { bike_id: BIKE_ID, cursor: 'abc' },
+              status: 'failed',
+              error: 'the database is down',
+            }),
+          ],
+        }),
+      ],
+      {},
+      true,
+    );
+
+    const trace = await service.getAnswerTrace(OWNER_ID, 2);
+
+    expect(trace.agents.map((run) => [run.agent, run.parent_id, run.model])).toEqual([
+      ['orchestrator', null, 'gpt-6-luna'],
+      ['garage', '100', 'gpt-6-luna'],
+    ]);
+    expect(trace.agents[1].tools[0]).toEqual(
+      expect.objectContaining({
+        args: { bike_id: BIKE_ID },
+        raw_args: { bike_id: BIKE_ID, cursor: 'abc' },
+        error: 'the database is down',
+      }),
+    );
+    // Luna: $0.10 input, $0.50 output per 1M; 21 CZK to the dollar.
+    expect(trace.total).toEqual({
+      input_tokens: 2_000_000,
+      cached_tokens: 0,
+      output_tokens: 1_000_000,
+      cost_czk: expect.closeTo(14.7) as number,
+    });
+  });
+
+  it("refuses the trace of another user's answer", async () => {
+    mockPrisma.users.findUnique.mockResolvedValue({ is_admin: true });
+    mockPrisma.chat_messages.findFirst.mockResolvedValue(null);
 
     await expect(service.getAnswerTrace(OWNER_ID, 99)).rejects.toThrow('No agent runs for this answer');
+  });
+
+  it('refuses the trace of an answer with no runs', async () => {
+    savedAnswer([]);
+
+    await expect(service.getAnswerTrace(OWNER_ID, 2)).rejects.toThrow('No agent runs for this answer');
   });
 
   it('reads the thread of the logged-in user, oldest first', async () => {

@@ -3326,6 +3326,72 @@
         ]
       }
     },
+    "/api/ai-chat/messages/{id}/cost": {
+      "get": {
+        "operationId": "AiChat getAnswerCost",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseAnswerCostDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ADMIN_ONLY"
+          }
+        },
+        "tags": [
+          "AiChat"
+        ]
+      }
+    },
+    "/api/ai-chat/messages/{id}/trace": {
+      "get": {
+        "operationId": "AiChat getAnswerTrace",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseAnswerTraceDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No agent runs for this answer"
+          }
+        },
+        "tags": [
+          "AiChat"
+        ]
+      }
+    },
     "/api/ai-chat": {
       "post": {
         "operationId": "AiChat ask",
@@ -3342,10 +3408,54 @@
         },
         "responses": {
           "200": {
-            "description": "NDJSON stream, one JSON per line: {\"type\":\"step\"|\"ping\"|\"done\"|\"error\", ...}"
+            "description": "NDJSON stream, one JSON per line: {\"type\":\"understood\"|\"agent_start\"|\"agent_end\"|\"tool_start\"|\"tool_end\"|\"pause\"|\"pause_answer\"|\"ping\"|\"interrupt\"|\"done\"|\"error\", ...}"
           },
           "403": {
             "description": "AI_MONTHLY_LIMIT: the month's Free questions are used up"
+          },
+          "409": {
+            "description": "RUN_IN_PROGRESS: the owner already has a run going"
+          }
+        },
+        "tags": [
+          "AiChat"
+        ]
+      }
+    },
+    "/api/ai-chat/resume": {
+      "post": {
+        "operationId": "AiChat resume",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResumeChatDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "NDJSON stream, as POST /ai-chat"
+          },
+          "409": {
+            "description": "RUN_IN_PROGRESS: the owner already has a run going"
+          }
+        },
+        "tags": [
+          "AiChat"
+        ]
+      }
+    },
+    "/api/ai-chat/run": {
+      "get": {
+        "operationId": "AiChat run",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "NDJSON stream, as POST /ai-chat; empty when nothing runs"
           }
         },
         "tags": [
@@ -4519,6 +4629,10 @@
             "type": "boolean",
             "example": true
           },
+          "is_admin": {
+            "type": "boolean",
+            "example": false
+          },
           "has_password": {
             "type": "boolean",
             "example": true
@@ -4601,6 +4715,7 @@
           "weight_kg",
           "tire_pressure_unit",
           "is_active",
+          "is_admin",
           "has_password",
           "notifications_enabled",
           "strava_athlete_id",
@@ -8805,6 +8920,79 @@
           "ticket"
         ]
       },
+      "ChatPauseDto": {
+        "type": "object",
+        "properties": {
+          "thread_id": {
+            "type": "string",
+            "example": "0b6f7c1e-3d0a-4a53-9b1e-6c2f0c9d7a11"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "search_bazaars",
+              "pro_offer"
+            ],
+            "example": "search_bazaars"
+          },
+          "part": {
+            "type": "string",
+            "example": "RockShox Pike Ultimate 29 150 mm"
+          }
+        },
+        "required": [
+          "thread_id",
+          "kind",
+          "part"
+        ]
+      },
+      "ChatListingDto": {
+        "type": "object",
+        "properties": {
+          "part": {
+            "type": "string",
+            "example": "RockShox Pike Ultimate 29 150 mm"
+          },
+          "price": {
+            "type": "number",
+            "example": 9500
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "CZK",
+              "EUR"
+            ],
+            "example": "CZK"
+          },
+          "condition": {
+            "type": "string",
+            "example": "used, one season"
+          },
+          "location": {
+            "type": "string",
+            "nullable": true,
+            "example": "Brno"
+          },
+          "link": {
+            "type": "string",
+            "example": "https://sport.bazos.cz/inzerat/190001/rockshox-pike-29.php"
+          },
+          "source": {
+            "type": "string",
+            "example": "bazos.cz"
+          }
+        },
+        "required": [
+          "part",
+          "price",
+          "currency",
+          "condition",
+          "location",
+          "link",
+          "source"
+        ]
+      },
       "ResponseChatMessageDto": {
         "type": "object",
         "properties": {
@@ -8833,6 +9021,32 @@
           "created_at": {
             "type": "string",
             "example": "2026-09-09T08:39:40.000Z"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "running",
+              "paused",
+              "done",
+              "failed"
+            ],
+            "example": "done",
+            "description": "Where the answer's run is; an answer is written empty when its run starts. A question is always done"
+          },
+          "pause": {
+            "description": "Only on a paused answer",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ChatPauseDto"
+              }
+            ]
+          },
+          "listings": {
+            "description": "Only on the Shopper's answer",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChatListingDto"
+            }
           }
         },
         "required": [
@@ -8840,7 +9054,8 @@
           "role",
           "content",
           "bike_id",
-          "created_at"
+          "created_at",
+          "status"
         ]
       },
       "ResponseChatDeletedDto": {
@@ -8854,6 +9069,334 @@
         },
         "required": [
           "count"
+        ]
+      },
+      "AgentCostDto": {
+        "type": "object",
+        "properties": {
+          "agent": {
+            "type": "string",
+            "example": "garage"
+          },
+          "model": {
+            "type": "string",
+            "example": "gpt-6-luna"
+          },
+          "input_tokens": {
+            "type": "number",
+            "example": 4200
+          },
+          "cached_tokens": {
+            "type": "number",
+            "example": 1024,
+            "description": "Part of input_tokens served from the prompt cache"
+          },
+          "output_tokens": {
+            "type": "number",
+            "example": 180
+          },
+          "cost_czk": {
+            "type": "number",
+            "nullable": true,
+            "example": 0.011,
+            "description": "Approximate CZK; null if the model has no price"
+          }
+        },
+        "required": [
+          "agent",
+          "model",
+          "input_tokens",
+          "cached_tokens",
+          "output_tokens",
+          "cost_czk"
+        ]
+      },
+      "ResponseAnswerCostDto": {
+        "type": "object",
+        "properties": {
+          "message_id": {
+            "type": "number",
+            "example": 42
+          },
+          "input_tokens": {
+            "type": "number",
+            "example": 4600
+          },
+          "cached_tokens": {
+            "type": "number",
+            "example": 1024
+          },
+          "output_tokens": {
+            "type": "number",
+            "example": 190
+          },
+          "cost_czk": {
+            "type": "number",
+            "nullable": true,
+            "example": 0.012
+          },
+          "agents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentCostDto"
+            }
+          }
+        },
+        "required": [
+          "message_id",
+          "input_tokens",
+          "cached_tokens",
+          "output_tokens",
+          "cost_czk",
+          "agents"
+        ]
+      },
+      "ToolTraceDto": {
+        "type": "object",
+        "properties": {
+          "call_id": {
+            "type": "string",
+            "example": "311"
+          },
+          "tool": {
+            "type": "string",
+            "example": "web_search"
+          },
+          "args": {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            },
+            "example": {
+              "query": "Shimano XT M8100 kompatibilita"
+            },
+            "description": "Whitelisted arguments, never a cursor"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "completed",
+              "failed"
+            ],
+            "example": "completed"
+          },
+          "row_count": {
+            "type": "number",
+            "example": 5
+          },
+          "truncated": {
+            "type": "boolean",
+            "example": false
+          },
+          "duration_ms": {
+            "type": "number",
+            "nullable": true,
+            "example": 840
+          },
+          "raw_args": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Admins only: every argument"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true,
+            "description": "Admins only: why a failed call failed"
+          }
+        },
+        "required": [
+          "call_id",
+          "tool",
+          "args",
+          "status",
+          "row_count",
+          "truncated",
+          "duration_ms"
+        ]
+      },
+      "AgentTraceDto": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "example": "57"
+          },
+          "parent_id": {
+            "type": "string",
+            "nullable": true,
+            "example": "56",
+            "description": "Null on a root agent"
+          },
+          "agent": {
+            "type": "string",
+            "example": "compatibility"
+          },
+          "source": {
+            "type": "string",
+            "nullable": true,
+            "example": "bazos.cz",
+            "description": "A Search Worker's source"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "completed",
+              "stopped",
+              "failed"
+            ],
+            "example": "completed"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "timeout",
+              "rounds"
+            ],
+            "nullable": true,
+            "example": null,
+            "description": "Set when stopped"
+          },
+          "duration_ms": {
+            "type": "number",
+            "nullable": true,
+            "example": 12000
+          },
+          "model": {
+            "type": "string",
+            "example": "gpt-6-luna",
+            "description": "Admins only"
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ToolTraceDto"
+            }
+          }
+        },
+        "required": [
+          "run_id",
+          "parent_id",
+          "agent",
+          "source",
+          "status",
+          "reason",
+          "duration_ms",
+          "tools"
+        ]
+      },
+      "PauseTraceDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "search_bazaars",
+              "pro_offer"
+            ],
+            "example": "search_bazaars"
+          },
+          "part": {
+            "type": "string",
+            "example": "Shimano XT CS-M8100 kazeta"
+          },
+          "answer": {
+            "type": "string",
+            "enum": [
+              "search",
+              "decline"
+            ],
+            "nullable": true,
+            "example": "search",
+            "description": "Null while paused"
+          }
+        },
+        "required": [
+          "kind",
+          "part",
+          "answer"
+        ]
+      },
+      "TraceTotalDto": {
+        "type": "object",
+        "properties": {
+          "input_tokens": {
+            "type": "number",
+            "example": 4600
+          },
+          "cached_tokens": {
+            "type": "number",
+            "example": 1024
+          },
+          "output_tokens": {
+            "type": "number",
+            "example": 190
+          },
+          "cost_czk": {
+            "type": "number",
+            "nullable": true,
+            "example": 0.012,
+            "description": "Null if a model has no price"
+          }
+        },
+        "required": [
+          "input_tokens",
+          "cached_tokens",
+          "output_tokens",
+          "cost_czk"
+        ]
+      },
+      "ResponseAnswerTraceDto": {
+        "type": "object",
+        "properties": {
+          "message_id": {
+            "type": "number",
+            "example": 42
+          },
+          "intent": {
+            "type": "string",
+            "nullable": true,
+            "example": "kompatibilita kazety pro Santa Cruz Megatower"
+          },
+          "agents": {
+            "description": "In the order they ran; the router for admins only",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentTraceDto"
+            }
+          },
+          "pause": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PauseTraceDto"
+              }
+            ]
+          },
+          "total": {
+            "description": "Admins only",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TraceTotalDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "message_id",
+          "intent",
+          "agents",
+          "pause"
         ]
       },
       "AskChatDto": {
@@ -8871,6 +9414,27 @@
         },
         "required": [
           "question"
+        ]
+      },
+      "ResumeChatDto": {
+        "type": "object",
+        "properties": {
+          "thread_id": {
+            "type": "string",
+            "example": "0b6f7c1e-3d0a-4a53-9b1e-6c2f0c9d7a11"
+          },
+          "answer": {
+            "type": "string",
+            "enum": [
+              "search",
+              "decline"
+            ],
+            "example": "search"
+          }
+        },
+        "required": [
+          "thread_id",
+          "answer"
         ]
       },
       "Response_SetupProfileDto": {

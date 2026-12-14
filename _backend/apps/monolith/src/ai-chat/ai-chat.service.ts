@@ -12,7 +12,8 @@ import { CHECKPOINTER } from '../ai-core/checkpointer';
 import { ModelFactory } from '../ai-core/model-factory';
 import { WEB_SEARCH, type WebSearch } from '../ai-core/web-search';
 import { MANUAL_SEARCH, type ManualSearch } from '../ai-core/manual-search';
-import { costCzk, type AgentRunRecord, type ToolCallRecord } from '../ai-core/agent-run';
+import { costCzk, type ToolCallRecord } from '../ai-core/agent-run';
+import type { StopReason } from '../ai-core/agent-loop';
 import { AskChatDto } from './dto/ask-chat.dto';
 import {
   ResponseChatMessageDto,
@@ -20,13 +21,25 @@ import {
   type ChatMessageStatus,
   type ChatPauseDto,
 } from './dto/response-chat-message.dto';
-import { ResponseAnswerTraceDto } from './dto/response-answer-trace.dto';
+import {
+  ResponseAnswerTraceDto,
+  type AgentTraceDto,
+  type ToolTraceDto,
+  type TraceTotalDto,
+} from './dto/response-answer-trace.dto';
 import { ResponseAnswerCostDto, type AgentCostDto } from './dto/response-answer-cost.dto';
-import type { ChatErrorReason, ChatStreamEvent, EmitChatEvent, ShopperAnswer, ShopperPause } from './ai-chat.types';
+import type {
+  AgentEndStatus,
+  ChatErrorReason,
+  ChatStreamEvent,
+  EmitChatEvent,
+  ShopperAnswer,
+  ShopperPause,
+} from './ai-chat.types';
 import { ChatRunRegistry } from './chat-run.registry';
 import { buildChatGraph, searchedItem, type ChatGraphDeps } from './orchestrator/chat.graph';
 import type { ChatStateValues, SavedTurn, TurnContext } from './orchestrator/chat.state';
-import { langChainTool, type ToolTrace } from './tools/langchain-tool';
+import { langChainTool, shownArgs, type ToolTrace } from './tools/langchain-tool';
 import { garageTools } from './tools/garage.tools';
 import { partsTools } from './tools/parts.tools';
 import { reportsTools } from './tools/reports.tools';
@@ -91,6 +104,45 @@ const HISTORY_SELECT = { role: true, content: true, status: true } satisfies Pri
 const ANSWERED: string[] = ['done', 'paused'] satisfies ChatMessageStatus[];
 
 type HistoryRow = Prisma.chat_messagesGetPayload<{ select: typeof HISTORY_SELECT }>;
+
+// What the saved run timeline reads: the answer's intent and pause, its runs and their tool calls, in order.
+const TRACE_SELECT = {
+  intent: true,
+  pause_kind: true,
+  pause_part: true,
+  pause_answer: true,
+  agent_runs: {
+    orderBy: { id: 'asc' },
+    select: {
+      id: true,
+      parent_run_id: true,
+      agent: true,
+      source: true,
+      status: true,
+      stop_reason: true,
+      model: true,
+      duration_ms: true,
+      input_tokens: true,
+      cached_tokens: true,
+      output_tokens: true,
+      chat_tool_calls: {
+        orderBy: { id: 'asc' },
+        select: {
+          id: true,
+          tool_name: true,
+          arguments: true,
+          row_count: true,
+          truncated: true,
+          duration_ms: true,
+          status: true,
+          error: true,
+        },
+      },
+    },
+  },
+} satisfies Prisma.chat_messagesSelect;
+
+type TracedRun = Prisma.chat_messagesGetPayload<{ select: typeof TRACE_SELECT }>['agent_runs'][number];
 
 // One past turn as the model is told it: a question and the answer it got, priced together,
 // because the two are kept or dropped as one.
@@ -341,24 +393,60 @@ export class AiChatService implements OnModuleInit {
     };
   }
 
-  // "How I got there": the agents behind one answer in the order they ran, for its owner.
-  // The orchestrator only routed, so it is left out; a Search Worker names its source.
+  // ---------- The saved run timeline of one answer, for its owner ----------
+  // The rows the live events drew, rebuilt from the database. Admins also get the router, the
+  // models, the raw arguments, the errors and the total cost.
   async getAnswerTrace(userId: number, messageId: number): Promise<ResponseAnswerTraceDto> {
-    const runs = await this.prisma.agent_runs.findMany({
-      where: { message_id: messageId, chat_messages: { user_id: userId }, agent: { not: 'orchestrator' } },
-      orderBy: { id: 'asc' },
-      select: { agent: true, source: true, status: true, output_summary: true },
-    });
-    if (runs.length === 0) throw new NotFoundException('No agent runs for this answer');
+    const [reader, answer] = await Promise.all([
+      this.prisma.users.findUnique({ where: { id: userId }, select: { is_admin: true } }),
+      this.prisma.chat_messages.findFirst({
+        where: { id: messageId, user_id: userId, role: 'assistant' },
+        select: TRACE_SELECT,
+      }),
+    ]);
+    if (answer === null || answer.agent_runs.length === 0) throw new NotFoundException('No agent runs for this answer');
+    const admin = reader?.is_admin === true;
+
+    // An owner does not see the router, so its children become roots.
+    const shown = answer.agent_runs.filter((run) => admin || run.agent !== 'orchestrator');
+    const shownIds = new Set(shown.map((run) => run.id));
+
+    const agents: AgentTraceDto[] = shown.map((run) => ({
+      run_id: String(run.id),
+      parent_id: run.parent_run_id !== null && shownIds.has(run.parent_run_id) ? String(run.parent_run_id) : null,
+      agent: run.agent,
+      source: run.source,
+      status: run.status as AgentEndStatus,
+      reason: run.stop_reason as StopReason | null,
+      duration_ms: run.duration_ms,
+      ...(admin ? { model: run.model } : {}),
+      tools: run.chat_tool_calls.map((call) => ({
+        call_id: String(call.id),
+        tool: call.tool_name,
+        args: shownArgs(call.tool_name, call.arguments),
+        status: call.status as ToolTraceDto['status'],
+        row_count: call.row_count ?? 0,
+        truncated: call.truncated,
+        duration_ms: call.duration_ms,
+        ...(admin ? { raw_args: call.arguments as Record<string, unknown>, error: call.error } : {}),
+      })),
+    }));
+
+    const pause =
+      answer.pause_kind === null || answer.pause_part === null
+        ? null
+        : {
+            kind: answer.pause_kind as ShopperPause['kind'],
+            part: answer.pause_part,
+            answer: answer.pause_answer as ShopperAnswer | null,
+          };
 
     return {
       message_id: messageId,
-      agents: runs.map((run) => ({
-        agent: run.agent,
-        source: run.source,
-        status: run.status as AgentRunRecord['status'],
-        summary: run.output_summary,
-      })),
+      intent: answer.intent,
+      agents,
+      pause,
+      ...(admin ? { total: traceTotal(answer.agent_runs) } : {}),
     };
   }
 
@@ -384,8 +472,15 @@ export class AiChatService implements OnModuleInit {
 
       const snapshot = await graph.getState(config);
       const pause = snapshot.tasks.flatMap((task) => task.interrupts)[0];
-      if (pause !== undefined)
-        return { type: 'interrupt', thread_id: run.threadId, value: pause.value as ShopperPause };
+      if (pause !== undefined) {
+        const value = pause.value as ShopperPause;
+        // Kept for the saved timeline; the owner's answer is added when the turn finishes.
+        await this.prisma.chat_messages.update({
+          where: { id: run.answerId },
+          data: { pause_kind: value.kind, pause_part: value.part },
+        });
+        return { type: 'interrupt', thread_id: run.threadId, value };
+      }
 
       saved = (await this.saveTurn(userId, snapshot.values as ChatStateValues, 'done')).message;
     } catch (error) {
@@ -530,7 +625,16 @@ export class AiChatService implements OnModuleInit {
 
       const answer = await tx.chat_messages.update({
         where: { id: state.answer_id },
-        data: { content: state.answer, total_tokens: totalTokens, status, listings: state.listings },
+        data: {
+          content: state.answer,
+          total_tokens: totalTokens,
+          status,
+          listings: state.listings,
+          intent: state.intent,
+          ...(state.pause === undefined
+            ? {}
+            : { pause_kind: state.pause.kind, pause_part: state.pause.part, pause_answer: state.pause.answer }),
+        },
         select: MESSAGE_SELECT,
       });
 
@@ -619,6 +723,20 @@ function wholeTurns(rows: HistoryRow[]): HistoryTurn[] {
 // What one message costs the prompt, near enough to spend a budget against.
 function estimateTokens(text: string): number {
   return MESSAGE_TOKEN_OVERHEAD + Math.ceil(text.length / CHARS_PER_TOKEN);
+}
+
+// An answer's tokens over all its runs, priced now; a model with no price makes the cost unknown.
+function traceTotal(runs: TracedRun[]): TraceTotalDto {
+  const total: TraceTotalDto = { input_tokens: 0, cached_tokens: 0, output_tokens: 0, cost_czk: 0 };
+  for (const run of runs) {
+    total.input_tokens += run.input_tokens;
+    total.cached_tokens += run.cached_tokens;
+    total.output_tokens += run.output_tokens;
+    const cost = costCzk(run.model, run);
+    total.cost_czk = total.cost_czk === null || cost === null ? null : total.cost_czk + cost;
+  }
+
+  return total;
 }
 
 function toMessageDto(message: ChatMessage): ResponseChatMessageDto {

@@ -56,8 +56,8 @@ export class AiChatController {
     return await this.aiChatService.getAnswerCost(Number(userId), messageId);
   }
 
-  // ---------- GET "How I got there" for one answer ----------
-  // Read when the owner expands it, so the thread stays small.
+  // ---------- GET the saved run timeline of one answer ----------
+  // Read when the owner expands it, so the thread stays small. Admins get the detail and the cost.
   @Get('messages/:id/trace')
   @ApiResponse({ status: 200, type: ResponseAnswerTraceDto })
   @ApiResponse({ status: 404, description: 'No agent runs for this answer' })

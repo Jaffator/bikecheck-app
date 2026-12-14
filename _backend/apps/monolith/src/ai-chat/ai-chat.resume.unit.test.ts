@@ -127,6 +127,8 @@ describe('AiChatService interrupt and resume', () => {
 
   it('does not let another user resume the run', async () => {
     await service.ask(OWNER_ID, { question: 'Najdi mi vidlici.' }, emit);
+    // The owner's pause is saved; only the stranger's resume is checked.
+    mockPrisma.chat_messages.update.mockClear();
 
     await service.resume(STRANGER_ID, pausedThread(), 'search', emit);
 

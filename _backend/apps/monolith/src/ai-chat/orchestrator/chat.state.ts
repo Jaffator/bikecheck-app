@@ -4,6 +4,7 @@ import type { BaseChatModel } from '@langchain/core/language_models/chat_models'
 import type { StructuredToolInterface } from '@langchain/core/tools';
 import type { AgentRunRecord } from '../../ai-core/agent-run';
 import type { ResponseChatMessageDto } from '../dto/response-chat-message.dto';
+import type { ShopperAnswer, ShopperPause } from '../ai-chat.types';
 import type { CompatibilityResult } from '../agents/compatibility/compatibility.agent';
 import type { DiagnosticResult } from '../agents/diagnostic/diagnostic.agent';
 import type { Listing, ShoppedPart } from '../agents/search-worker/search-worker.agent';
@@ -22,6 +23,13 @@ export interface TurnContext {
 export interface SavedTurn {
   message: ResponseChatMessageDto;
   run_ids: Record<string, number>;
+}
+
+// The "search bazaars?" pause of a turn, and what the owner said to it.
+export interface TurnPause {
+  kind: ShopperPause['kind'];
+  part: string;
+  answer: ShopperAnswer;
 }
 
 // What a chat agent is built with, once per turn.
@@ -61,6 +69,10 @@ export const ChatState = Annotation.Root({
   searched_for: Annotation<ShoppedPart | undefined>,
   // What the Shopper found, saved with the answer for the listing cards.
   listings: Annotation<Listing[] | undefined>,
+  // The router's sentence of what it understood, saved with the answer.
+  intent: Annotation<string | undefined>,
+  // The pause and the owner's answer to it, saved with the answer once resumed.
+  pause: Annotation<TurnPause | undefined>,
   // Set when the turn was saved at the pause; the end of the turn then adds to it.
   saved: Annotation<SavedTurn | undefined>,
   runs: Annotation<AgentRunRecord[]>({

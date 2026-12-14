@@ -780,6 +780,13 @@ model chat_messages {
   thread_id    String?  @db.Uuid
   // The Shopper's listings behind the answer, drawn as cards; null on any other answer.
   listings     Json?
+  // The router's sentence of what it understood, the first row of the run timeline.
+  intent       String?
+  // The "search bazaars?" pause the answer stopped at (search_bazaars | pro_offer), its part,
+  // and the owner's answer (search | decline) once given.
+  pause_kind   String?  @db.VarChar
+  pause_part   String?
+  pause_answer String?  @db.VarChar
   created_at   DateTime @default(now()) @db.Timestamptz(6)
 
   users           users             @relation(fields: [user_id], references: [id], onDelete: Cascade)
@@ -801,6 +808,9 @@ model chat_tool_calls {
   row_count    Int?
   truncated    Boolean  @default(false)
   duration_ms  Int?
+  // completed | failed; a failed call keeps its error for admins.
+  status       String   @default("completed") @db.VarChar
+  error        String?
   created_at   DateTime @default(now()) @db.Timestamptz(6)
   // The agent whose loop made the call.
   agent_run_id Int?
@@ -822,6 +832,8 @@ model agent_runs {
   status         String   @db.VarChar // completed | stopped | failed
   // The source a Search Worker searched; null on every other agent.
   source         String?  @db.VarChar
+  // Why a stopped agent stopped: timeout | rounds.
+  stop_reason    String?  @db.VarChar
   input_summary  String?
   output_summary String?
   input_tokens   Int      @default(0)

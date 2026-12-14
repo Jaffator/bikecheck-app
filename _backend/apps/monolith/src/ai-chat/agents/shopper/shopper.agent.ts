@@ -31,7 +31,7 @@ export interface ShopperInput {
 // One worker's part in the trace, which the Shopper's node files under the Shopper's run.
 export type WorkerRun = Pick<
   AgentRunRecord,
-  'key' | 'status' | 'output_summary' | 'duration_ms' | 'calls' | keyof TokenUsage
+  'key' | 'status' | 'stop_reason' | 'output_summary' | 'duration_ms' | 'calls' | keyof TokenUsage
 > & { source: string };
 
 export interface ShopperResult {
@@ -78,6 +78,7 @@ export function shopperAgent(deps: ShopperDeps): AgentEntry<ShopperInput, Shoppe
               key,
               source: source.id,
               status: found.status,
+              ...(found.stop_reason === undefined ? {} : { stop_reason: found.stop_reason }),
               output_summary: `${String(found.listings.length)} listings`,
               ...found.usage,
               duration_ms: duration(),

@@ -151,8 +151,9 @@ export function buildChatGraph(deps: ChatGraphDeps): ChatGraph {
     const agent: CalledAgent = route !== undefined && route.name in AGENTS ? (route.name as CalledAgent) : 'garage';
 
     // The intent is the timeline's first row, so the router's own run is told only after it.
-    const intent: unknown = route?.args.intent;
-    if (typeof intent === 'string' && intent.trim() !== '') deps.emit({ type: 'understood', text: intent.trim() });
+    const said: unknown = route?.args.intent;
+    const intent = typeof said === 'string' && said.trim() !== '' ? said.trim() : undefined;
+    if (intent !== undefined) deps.emit({ type: 'understood', text: intent });
     deps.emit({ type: 'agent_start', run_id: key, parent_id: null, agent: 'orchestrator' });
 
     const run: AgentRunRecord = {
@@ -168,7 +169,7 @@ export function buildChatGraph(deps: ChatGraphDeps): ChatGraph {
       calls: [],
     };
 
-    return new Command({ goto: agent, update: { runs: [run] } });
+    return new Command({ goto: agent, update: { runs: [run], intent } });
   };
 
   // ---------- A node for an agent the orchestrator calls ----------
@@ -203,6 +204,7 @@ export function buildChatGraph(deps: ChatGraphDeps): ChatGraph {
         agent,
         model: AGENT_MODELS[agent],
         status: result.status,
+        ...(result.stop_reason === undefined ? {} : { stop_reason: result.stop_reason }),
         input_summary: summary(state.question),
         output_summary: summary(result.answer),
         ...result.usage,
@@ -227,7 +229,10 @@ export function buildChatGraph(deps: ChatGraphDeps): ChatGraph {
     const said = interrupt<ShopperPause, ShopperAnswer>({ kind, part, message: state.saved.message });
     deps.emit({ type: 'pause_answer', answer: said });
 
-    return new Command({ goto: pro && said === 'search' ? 'shopper' : END });
+    return new Command({
+      goto: pro && said === 'search' ? 'shopper' : END,
+      update: { pause: { kind, part, answer: said } },
+    });
   };
 
   // ---------- The Shopper and its Search Workers ----------
