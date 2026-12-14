@@ -117,11 +117,13 @@ const verdictSchema = z
     correct: z
       .boolean()
       .describe(
-        'The answer gives the reference figure or fact; for an unanswerable item, it says the Manuals do not hold it.',
+        'The answer gives the reference figure or fact; for an item with no Manual location, it does what the reference says.',
       ),
     cites: z
       .boolean()
-      .describe('The answer names the Manual and a page. For an unanswerable item: true when it names no Manual.'),
+      .describe(
+        'The answer names the Manual and a page. For an item with no Manual location: true when it gives no figure as if from a Manual.',
+      ),
     reason: z.string().describe('One sentence.'),
   })
   .meta({ title: 'verdict' });
@@ -156,7 +158,7 @@ async function answers(items: ManualsItem[], examples: Awaited<ReturnType<typeof
         async ({ inputs, outputs }): Promise<EvaluationResult[]> => {
           const item = byId(String(inputs.item_id));
           const verdict = await judge.invoke(
-            `Question: ${item.question}\nReference: ${item.expected === null ? 'No Manual holds this.' : `${item.answer} (${item.expected.map((place) => `${place.source}, page ${place.pages.join('/')}`).join('; ')})`}\n\nAnswer to judge:\n${String(outputs.answer)}`,
+            `Question: ${item.question}\nReference: ${item.expected === null ? item.answer : `${item.answer} (${item.expected.map((place) => `${place.source}, page ${place.pages.join('/')}`).join('; ')})`}\n\nAnswer to judge:\n${String(outputs.answer)}`,
           );
           return [
             { key: 'correct', score: verdict.correct ? 1 : 0, comment: verdict.reason },

@@ -12,6 +12,7 @@ export type ManualsCategory =
   | 'short-query' // a few words, no sentence
   | 'any-year' // a Manual with no year must still be found
   | 'year-ambiguous' // the year is not given
+  | 'ask-model' // the model is not given and the Manuals differ by model: ask, do not answer
   | 'unanswerable'; // no Manual holds it
 
 export interface ManualsLocation {
@@ -240,5 +241,14 @@ export const MANUALS_ITEMS: ManualsItem[] = [
     brand: 'DT Swiss',
     expected: null,
     answer: 'No Manual says which frame a fork fits.',
+  },
+  {
+    id: 'M21',
+    category: 'ask-model',
+    question: 'Kolik oleje nalít do každé nohy DT Swiss při malém servisu?',
+    brand: 'DT Swiss',
+    expected: null,
+    answer:
+      'No single figure: it depends on the fork (F 535 ONE 20 ml, F 232 ONE 14 ml, F 132 ONE 7 ml per side). The agent asks which model and offers the ones it found.',
   },
 ];
