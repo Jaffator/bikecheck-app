@@ -93,7 +93,7 @@ export type ChatErrorReason = "timeout" | "failed" | "budget";
 // time without a step of its own. `retry_at` comes with `budget` alone: the moment the token
 // window frees up, ISO. `interrupt` is the run pausing for the owner, with the answer already saved.
 export type ChatStreamEvent =
-  | { type: "step"; agent: string; tool: string; source?: string }
+  | { type: "step"; agent: string; tool: string; source?: string; part?: string }
   | { type: "ping" }
   | { type: "interrupt"; thread_id: string; value: { kind: ChatPause["kind"]; part: string; message: ChatMessage } }
   | { type: "done"; message: ChatMessage }

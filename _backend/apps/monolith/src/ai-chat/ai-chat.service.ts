@@ -23,7 +23,7 @@ import { ResponseAnswerTraceDto } from './dto/response-answer-trace.dto';
 import { ResponseAnswerCostDto, type AgentCostDto } from './dto/response-answer-cost.dto';
 import type { ChatErrorReason, ChatStreamEvent, EmitChatEvent, ShopperAnswer, ShopperPause } from './ai-chat.types';
 import { ChatRunRegistry } from './chat-run.registry';
-import { buildChatGraph, type ChatGraphDeps } from './orchestrator/chat.graph';
+import { buildChatGraph, searchedItem, type ChatGraphDeps } from './orchestrator/chat.graph';
 import type { ChatStateValues, SavedTurn, TurnContext } from './orchestrator/chat.state';
 import { langChainTool } from './tools/langchain-tool';
 import { garageTools } from './tools/garage.tools';
@@ -290,8 +290,7 @@ export class AiChatService implements OnModuleInit {
     if (answer.status !== 'paused' || answer.thread_id === null) return {};
 
     const saved = await this.checkpointer.getTuple({ configurable: { thread_id: answer.thread_id } });
-    const fitting = saved?.checkpoint.channel_values.fitting_parts as ChatStateValues['fitting_parts'];
-    const part = fitting?.parts[0]?.part;
+    const part = searchedItem(saved?.checkpoint.channel_values as ChatStateValues | undefined)?.part;
     if (part === undefined) return {};
 
     const kind = (await this.billing.isPro(userId)) ? 'search_bazaars' : 'pro_offer';
@@ -432,6 +431,9 @@ export class AiChatService implements OnModuleInit {
           langChainTool('web_search', web.web_search, logged),
         ];
       }
+
+      // A bike to look for is read from the garage; nothing else of the owner's is needed.
+      if (agent === 'market') return [langChainTool('get_garage', garage.get_garage, logged)];
 
       // A symptom is read against the build, its wear and its history; the web knows the usual causes.
       if (agent === 'diagnostic') {

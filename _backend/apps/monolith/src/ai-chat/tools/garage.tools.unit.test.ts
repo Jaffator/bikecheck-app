@@ -31,6 +31,8 @@ interface BikeRow {
   bike_model: string | null;
   bikename: string | null;
   year: number | null;
+  bike_size: string | null;
+  wheel_size: string | null;
   strava_gear_id: string | null;
   components_mounted: PartRow[];
 }
@@ -57,6 +59,8 @@ function bike(overrides: Partial<BikeRow> = {}): BikeRow {
     bike_model: 'Hightower',
     bikename: 'Modrá bestie',
     year: 2021,
+    bike_size: 'L',
+    wheel_size: '29',
     strava_gear_id: null,
     components_mounted: [part()],
     ...overrides,
@@ -103,6 +107,8 @@ describe('garageTools', () => {
       bike_brand: 'Santa Cruz',
       bike_model: 'Hightower',
       year: 2021,
+      bike_size: 'L',
+      wheel_size: '29',
       strava_paired: false,
       parts: [
         {

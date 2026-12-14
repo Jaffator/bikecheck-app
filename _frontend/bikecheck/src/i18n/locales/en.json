@@ -384,6 +384,8 @@
     "stepDiagnostic": "Diagnostic is looking for the cause…",
     "stepCompatibility": "Checking what fits the bike…",
     "stepShopper": "Searching bazaars…",
+    "stepShopperPart": "Looking for {{part}} in bazaars…",
+    "stepMarket": "Working out what to look for in bazaars…",
     "sourceSearching": "searching",
     "sourceOpening": "opening listings",
     "sourceDone": "done",
@@ -392,6 +394,7 @@
       "garage": "Garage",
       "diagnostic": "Diagnostic",
       "compatibility": "Compatibility",
+      "market": "Bazaars",
       "shopper": "Shopper",
       "search_worker": "Search"
     },

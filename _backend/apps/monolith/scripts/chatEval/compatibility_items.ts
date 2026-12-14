@@ -15,6 +15,11 @@ export const ROUTING_ITEMS: RoutingItem[] = [
   { id: 'R7', question: 'Kolik mám kol?', agent: 'garage' },
   { id: 'R8', question: 'Jaký tlak mám ve vidlici na Spectral?', agent: 'garage' },
   { id: 'R9', question: 'Jakou vidlici mám na Spectral?', agent: 'garage' },
+  // Bazaar and market-price questions go straight to the market route (#438).
+  { id: 'R10', question: 'Kolik stojí moje Spectral v bazarech?', agent: 'market' },
+  { id: 'R11', question: 'Najdi mi v bazarech Canyon Strive', agent: 'market' },
+  { id: 'R12', question: 'Sháním v bazaru vidlici RockShox Lyrik 170 mm, najdeš něco?', agent: 'market' },
+  { id: 'R13', question: 'How much is a used Cube Nuroad on the second-hand market?', agent: 'market' },
 ];
 
 export interface CompatibilityCheck {

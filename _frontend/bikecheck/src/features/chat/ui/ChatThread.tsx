@@ -169,7 +169,9 @@ function ProgressLine({ progress }: { progress: RunProgress | null }): ReactElem
         <Text size="xs" c="var(--color-text-dim)" className="tabular-nums">
           {progress?.reconnecting === true
             ? t("chat.reconnecting")
-            : t(stepKey(progress?.agent ?? null, progress?.tool ?? null))}
+            : t(stepKey(progress?.agent ?? null, progress?.tool ?? null, progress?.part ?? null), {
+                part: progress?.part,
+              })}
         </Text>
       </Group>
       {sources.length > 0 && (

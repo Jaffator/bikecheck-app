@@ -34,6 +34,8 @@ export interface RunProgress {
   tool: string | null;
   // During the Shopper: each source a Search Worker is on, with its latest tool.
   sources: Record<string, string>;
+  // During the Shopper: the bike or part being searched for.
+  part: string | null;
   // The line dropped and the run is being reattached to.
   reconnecting: boolean;
 }
@@ -54,7 +56,7 @@ export interface ChatTurn {
   resume: (threadId: string, answer: ShopperAnswer) => void;
 }
 
-const NO_PROGRESS: RunProgress = { agent: null, tool: null, sources: {}, reconnecting: false };
+const NO_PROGRESS: RunProgress = { agent: null, tool: null, sources: {}, part: null, reconnecting: false };
 
 type OpenStream = (onEvent: (event: ChatStreamEvent) => void, signal: AbortSignal) => Promise<void>;
 
@@ -121,6 +123,7 @@ export function useChatTurn(onFailed: (question: string) => void, messages: Chat
             tool: event.tool,
             sources:
               event.source === undefined ? (now?.sources ?? {}) : { ...now?.sources, [event.source]: event.tool },
+            part: event.part ?? now?.part ?? null,
             reconnecting: false,
           }));
           return;

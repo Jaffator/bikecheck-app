@@ -817,7 +817,7 @@ model agent_runs {
   id             Int      @id @default(autoincrement())
   message_id     Int
   parent_run_id  Int?
-  agent          String   @db.VarChar // orchestrator | garage | compatibility | diagnostic | shopper | search_worker
+  agent          String   @db.VarChar // orchestrator | garage | compatibility | diagnostic | market | shopper | search_worker
   model          String   @db.VarChar
   status         String   @db.VarChar // completed | stopped | failed
   // The source a Search Worker searched; null on every other agent.

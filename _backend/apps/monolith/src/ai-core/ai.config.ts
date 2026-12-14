@@ -1,7 +1,14 @@
 // Which model each agent runs on, and what the models cost. Moving an agent to another model is
 // one line here; the model factory and the cost read both follow it.
 
-export type AgentName = 'orchestrator' | 'garage' | 'compatibility' | 'diagnostic' | 'shopper' | 'search_worker';
+export type AgentName =
+  | 'orchestrator'
+  | 'garage'
+  | 'compatibility'
+  | 'diagnostic'
+  | 'market'
+  | 'shopper'
+  | 'search_worker';
 
 export const AGENT_MODELS: Record<AgentName, string> = {
   orchestrator: 'gpt-6-luna',
@@ -9,6 +16,7 @@ export const AGENT_MODELS: Record<AgentName, string> = {
   // Luna is enough (#419 eval, 2026-12-13): 6/6 items vs Terra 5/6, at a tenth of the price.
   compatibility: 'gpt-6-luna',
   diagnostic: 'gpt-6.1-terra',
+  market: 'gpt-6-luna',
   shopper: 'gpt-6-luna',
   search_worker: 'gpt-6-luna',
 };

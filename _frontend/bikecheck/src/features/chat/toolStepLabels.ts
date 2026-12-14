@@ -13,6 +13,7 @@ const TOOL_STEP_KEYS: Record<string, string> = {
 const AGENT_STEP_KEYS: Record<string, string> = {
   diagnostic: "chat.stepDiagnostic",
   compatibility: "chat.stepCompatibility",
+  market: "chat.stepMarket",
   shopper: "chat.stepShopper",
   search_worker: "chat.stepShopper",
 };
@@ -25,9 +26,11 @@ const SOURCE_STEP_KEYS: Record<string, string> = {
 };
 
 // A round not yet announced, and a tool this build does not know, both read as work in
-// progress - never as a raw tool name.
-export function stepKey(agent: string | null, tool: string | null): string {
-  if (agent !== null && agent in AGENT_STEP_KEYS) return AGENT_STEP_KEYS[agent];
+// progress - never as a raw tool name. The bazaar search names what it looks for once known.
+export function stepKey(agent: string | null, tool: string | null, part: string | null = null): string {
+  if (agent !== null && agent in AGENT_STEP_KEYS) {
+    return part !== null && AGENT_STEP_KEYS[agent] === "chat.stepShopper" ? "chat.stepShopperPart" : AGENT_STEP_KEYS[agent];
+  }
   if (tool === null) return "chat.thinking";
 
   return TOOL_STEP_KEYS[tool] ?? "chat.thinking";

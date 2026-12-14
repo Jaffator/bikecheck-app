@@ -551,7 +551,7 @@ describe('AiChatService', () => {
     await declineSearch();
 
     // The orchestrator offered every agent, and only the compatibility agent ran.
-    expect(toolNames(models.orchestrator?.calls[0] as FakeCall)).toEqual(['garage', 'compatibility', 'diagnostic']);
+    expect(toolNames(models.orchestrator?.calls[0] as FakeCall)).toEqual(['garage', 'compatibility', 'diagnostic', 'market']);
     expect(models.garage?.calls).toHaveLength(0);
     expect(toolNames(model.calls[0])).toEqual(['get_garage', 'list_parts', 'web_search', 'compatibility_result']);
     expect(webSearch.queries).toEqual([{ query: 'Santa Cruz Hightower fork specifications' }]);
@@ -617,7 +617,7 @@ describe('AiChatService', () => {
 
     await service.ask(OWNER_ID, { question: 'Při brzdění mi cvaká přední kolo.' }, emit);
 
-    expect(toolNames(models.orchestrator?.calls[0] as FakeCall)).toEqual(['garage', 'compatibility', 'diagnostic']);
+    expect(toolNames(models.orchestrator?.calls[0] as FakeCall)).toEqual(['garage', 'compatibility', 'diagnostic', 'market']);
     // Bike data, wear and the web - and nothing that reads rides (ADR 0047).
     expect(toolNames(model.calls[0])).toEqual([
       'get_garage',

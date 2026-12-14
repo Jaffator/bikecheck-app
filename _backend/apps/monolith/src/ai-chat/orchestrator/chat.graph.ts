@@ -27,13 +27,15 @@ import type { EmitChatEvent, ShopperAnswer, ShopperPause } from '../ai-chat.type
 import { garageAgent } from '../agents/garage/garage.agent';
 import { compatibilityAgent } from '../agents/compatibility/compatibility.agent';
 import { diagnosticAgent, type DiagnosticResult } from '../agents/diagnostic/diagnostic.agent';
+import { marketAgent } from '../agents/market/market.agent';
 import { shopperAgent } from '../agents/shopper/shopper.agent';
 import type { ShoppedPart } from '../agents/search-worker/search-worker.agent';
 import { ChatState, type AgentDeps, type AgentInput, type ChatStateValues, type SavedTurn } from './chat.state';
 
 // The chat as a graph: the orchestrator decides which agent takes the question, the agent
-// answers. Supervisor style - agents are offered to the orchestrator as tools. Parts that fit
-// pause the turn for the owner's "search bazaars?" before the Shopper runs.
+// answers. Supervisor style - agents are offered to the orchestrator as tools. Parts that fit, or
+// a bike or part the market agent named, pause the turn for the owner's "search bazaars?" before
+// the Shopper runs.
 
 export interface ChatGraphDeps {
   models: ModelFactory;
@@ -60,6 +62,9 @@ const AGENTS = {
   diagnostic:
     'A symptom or a problem on the bike to find the cause of: "it clicks when I pedal", "the brake ' +
     'rubs", "the chain skips" - and the user\'s answer to a question the diagnostic agent asked back.',
+  market:
+    'Finding a whole bike or a named part in bazaars, or what it costs there: "what is my Orbea worth ' +
+    'in bazaars", "find me a Canyon Strive", "kolik stojí Lyrik v bazaru". Not which part fits - that is compatibility.',
 } satisfies Partial<Record<AgentName, string>>;
 
 export type CalledAgent = keyof typeof AGENTS;
@@ -95,10 +100,17 @@ function partNeeded(diagnosis: DiagnosticResult | undefined): diagnosis is Diagn
   return diagnosis !== undefined && !diagnosis.needs_follow_up && diagnosis.part !== null;
 }
 
-// ---------- The part the Shopper looks for ----------
-// The compatibility agent's best; the gate is only reached with one.
+// ---------- The bike or part the Shopper looks for ----------
+// What the market agent named, else the compatibility agent's best. Also read back for a saved pause.
+export function searchedItem(
+  state: Pick<ChatStateValues, 'searched_for' | 'fitting_parts'> | undefined,
+): ShoppedPart | undefined {
+  return state?.searched_for ?? state?.fitting_parts?.parts[0];
+}
+
+// The gate is only reached with one.
 function shoppedPart(state: ChatStateValues): ShoppedPart {
-  const part = state.fitting_parts?.parts[0];
+  const part = searchedItem(state);
   if (part === undefined) throw new Error('the shopper has no part to look for');
 
   return part;
@@ -236,6 +248,12 @@ export function buildChatGraph(deps: ChatGraphDeps): ChatGraph {
         'diagnostic',
         calledAgentNode('diagnostic', diagnosticAgent, { update: (result) => ({ diagnosis: result.result }) }),
       )
+      .addNode(
+        'market',
+        calledAgentNode('market', marketAgent, {
+          update: (result) => ({ searched_for: result.result.item ?? undefined }),
+        }),
+      )
       .addNode('save_before_pause', async (state) => ({ saved: await deps.saveTurn(state) }))
       .addNode('shopper_gate', shopperGate, { ends: ['shopper', END] })
       .addNode('shopper', shopper)
@@ -250,6 +268,11 @@ export function buildChatGraph(deps: ChatGraphDeps): ChatGraph {
             : END,
         ['save_before_pause', END],
       )
+      // Something to look for goes to the pause; a question back ends the turn.
+      .addConditionalEdges('market', ({ searched_for }) => (searched_for !== undefined ? 'save_before_pause' : END), [
+        'save_before_pause',
+        END,
+      ])
       .addEdge('save_before_pause', 'shopper_gate')
       .addEdge('shopper', END)
       // A diagnosis that ends in a part goes on to find one that fits; anything else ends the turn.

@@ -10,7 +10,7 @@ import { listingTools } from '../../tools/listing.tools';
 import type { SearchSource } from './search-sources';
 import { searchWorkerPrompt } from './search-worker.prompt';
 
-// The Search Worker: one part on one source, up to seven of them in parallel under the Shopper.
+// The Search Worker: one part - or a whole bike - on one source, up to seven of them in parallel under the Shopper.
 // It sees no user data and has no garage tools; what it returns is validated, not prose.
 
 const listingSchema = z.object({
@@ -70,7 +70,8 @@ export function searchWorker(deps: SearchWorkerDeps): AgentEntry<SearchWorkerInp
         messages: [
           new HumanMessage(`Part: ${part.part}\nSpecs it must match: ${part.key_specs.join('; ') || 'none given'}`),
         ],
-        onRound: (tool) => deps.emit({ type: 'step', agent: 'search_worker', tool, source: source.id }),
+        onRound: (tool) =>
+          deps.emit({ type: 'step', agent: 'search_worker', tool, source: source.id, part: part.part }),
         output: searchWorkerResultSchema,
       });
       if (result.output === undefined) throw new Error(`the search worker for ${source.id} returned no result`);

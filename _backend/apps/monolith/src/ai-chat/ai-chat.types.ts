@@ -8,9 +8,9 @@ import type { ResponseChatMessageDto } from './dto/response-chat-message.dto';
 // `error` says why there is none. `retry_at` is ISO and belongs to `budget` alone: the refusal
 // names the moment the window frees up, and the sentence around that moment is the frontend's.
 // `interrupt` says the run paused for the owner; `resume` continues it by `thread_id`. A Search
-// Worker's `step` also names its `source`, so progress can be shown per source.
+// Worker's `step` also names its `source` and the `part` (or bike) it looks for.
 export type ChatStreamEvent =
-  | { type: 'step'; agent: AgentName; tool: string; source?: string }
+  | { type: 'step'; agent: AgentName; tool: string; source?: string; part?: string }
   | { type: 'ping' }
   | { type: 'interrupt'; thread_id: string; value: ShopperPause }
   | { type: 'done'; message: ResponseChatMessageDto }

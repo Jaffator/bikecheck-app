@@ -24,6 +24,9 @@ export interface GarageBikeRow {
   // The model year, as the app writes it beside the name - "Cube Nuroad 2025". Null on a bike
   // whose owner never filled it in.
   year: number | null;
+  // Frame size and wheel size as the owner wrote them ("L", "29"); null when not filled in.
+  bike_size: string | null;
+  wheel_size: string | null;
   // Whether Strava rides land on this bike by themselves. The gear id itself says nothing to
   // the user, so only the fact of the pairing goes out.
   strava_paired: boolean;
@@ -42,7 +45,8 @@ export type GarageToolSet = {
 const GET_GARAGE_DESCRIPTION =
   'The bikes the user owns and the parts mounted on them right now, with the ids every other ' +
   'tool takes. `strava_paired` says whether rides from Strava land on that bike by themselves, ' +
-  'and `year` is the model year. A figure nobody recorded is null, which is not a zero. ' +
+  '`year` is the model year, `bike_size` the frame size, `wheel_size` the wheel size. ' +
+  'A figure nobody recorded is null, which is not a zero. ' +
   'Call this before anything else. Takes no arguments.';
 
 // Only what is on the machine now, read by the signal the rest of the app mounts by. A part that
@@ -55,6 +59,8 @@ const garageSelect = {
   bike_brand: true,
   bike_model: true,
   year: true,
+  bike_size: true,
+  wheel_size: true,
   strava_gear_id: true,
   components_mounted: {
     where: MOUNTED,
@@ -103,6 +109,8 @@ function toGarageBikeRow(bike: GarageBike): GarageBikeRow {
     bike_brand: bike.bike_brand,
     bike_model: bike.bike_model ?? '',
     year: bike.year,
+    bike_size: bike.bike_size,
+    wheel_size: bike.wheel_size,
     strava_paired: bike.strava_gear_id != null,
     parts: bike.components_mounted.map(toGaragePartRow),
   };

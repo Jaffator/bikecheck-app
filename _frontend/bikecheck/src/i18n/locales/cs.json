@@ -402,6 +402,8 @@
     "stepDiagnostic": "Diagnostik zjišťuje příčinu…",
     "stepCompatibility": "Ověřuju, co na kolo sedne…",
     "stepShopper": "Prohledávám bazary…",
+    "stepShopperPart": "Hledám {{part}} v bazarech…",
+    "stepMarket": "Zjišťuju, co hledat v bazarech…",
     "sourceSearching": "hledám",
     "sourceOpening": "otevírám inzeráty",
     "sourceDone": "hotovo",
@@ -410,6 +412,7 @@
       "garage": "Garáž",
       "diagnostic": "Diagnostik",
       "compatibility": "Kompatibilita",
+      "market": "Bazary",
       "shopper": "Nákupčí",
       "search_worker": "Hledání"
     },

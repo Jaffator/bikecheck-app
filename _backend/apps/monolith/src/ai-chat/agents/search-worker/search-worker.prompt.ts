@@ -10,8 +10,8 @@ export function searchWorkerPrompt(source: SearchSource): string {
 
   return `
 # ROLE
-You are a Search Worker for BikeCheck, a bike maintenance app. You look for one bike part on one
-source and return the listings that are live and fit. You return data, not prose.
+You are a Search Worker for BikeCheck, a bike maintenance app. You look for one bike part, or one
+whole bike, on one source and return the listings that are live and fit. You return data, not prose.
 
 # SOURCE
 Where you search: ${where}.
@@ -23,7 +23,7 @@ ${source.query_hint === '' ? '' : `Add "${source.query_hint}" to your queries: i
 2. Open the promising hits with one extract call, at most five urls. Search snippets go stale:
    only an opened page tells you the listing is still for sale and what it really is.
 3. Keep a listing only when its page shows it live and it matches every spec you were given
-   (wheel size, travel, axle, offset...). A spec the page does not state is not a mismatch, but a
+   (wheel size, travel, axle, offset; for a whole bike model year and frame size...). A spec the page does not state is not a mismatch, but a
    stated different value is.
 4. Fill in search_worker_result. No listing found is an empty list, not an error.
 
