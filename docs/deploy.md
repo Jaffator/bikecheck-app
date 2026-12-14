@@ -75,8 +75,10 @@ BIKECHECK_SERVER=root@<server IP> npm run manuals:push
 **Switching `db-monolith` to `pgvector/pgvector:pg18`** (once, dev and production): the image is Debian (glibc), the old one Alpine (musl), so text sorts differently and text indexes must be rebuilt. Take a dump first, then after the switch:
 
 ```sh
-dc exec -T db-monolith sh -c 'psql -U "$POSTGRES_USER" -d monolith -c "REINDEX DATABASE monolith" -c "ALTER DATABASE monolith REFRESH COLLATION VERSION"'
+dc exec -T db-monolith sh -c 'psql -U "$POSTGRES_USER" -d monolith -c "REINDEX DATABASE monolith"'
 ```
+
+Alpine recorded no collation version, so there is nothing to refresh afterwards. Done on dev 2026-12-14.
 
 ## Android release
 

@@ -178,10 +178,10 @@ export class PgManualSearch implements ManualSearch, OnModuleDestroy {
   private async fullTextSearch(query: ManualQuery, k: number): Promise<ManualPassage[]> {
     const { pool } = this.connect();
     const result = await pool.query<{ id: string; text: string; metadata: ManualChunkMetadata; rank: number }>(
-      `SELECT c.id, c.text, c.metadata, ts_rank(c.tsv, q) AS rank
+      `SELECT c.id, c.text, c.metadata, ts_rank(c.tsv, w.q) AS rank
          FROM ${MANUALS_SCHEMA}.${MANUALS_TABLE} c,
-              replace(plainto_tsquery('english', $1)::text, ' & ', ' | ')::tsquery q
-        WHERE c.tsv @@ q
+              (SELECT replace(plainto_tsquery('english', $1)::text, ' & ', ' | ')::tsquery AS q) w
+        WHERE c.tsv @@ w.q
           AND ($2::text IS NULL OR c.metadata->>'brand' = $2)
           AND ($3::int IS NULL OR ((c.metadata->>'yearFrom')::int <= $3 AND (c.metadata->>'yearTo')::int >= $3))
         ORDER BY rank DESC
