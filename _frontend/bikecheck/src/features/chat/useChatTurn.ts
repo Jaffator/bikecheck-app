@@ -7,8 +7,9 @@ import { BILLING_ME_QUERY_KEY } from "@/features/billing/billing.queries";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import { isAiLimitError } from "./aiLimit";
 import { askChat, attachChatRun, resumeChat } from "./chat.api";
-import { CHAT_THREAD_KEY } from "./chat.queries";
-import type { ChatErrorReason, ChatMessage, ChatStreamEvent, ShopperAnswer } from "./chat.types";
+import { answerTraceQuery, CHAT_THREAD_KEY } from "./chat.queries";
+import type { ChatErrorReason, ChatMessage, ChatMessageStatus, ChatStreamEvent, ShopperAnswer } from "./chat.types";
+import { applyTimelineEvent, EMPTY_TIMELINE, timelineDurationMs, timelineFromTrace, type Timeline } from "./runTimeline";
 
 // How long the line may say nothing at all before it is taken for dead. The server sends a
 // keepalive every ten seconds, so this is two of them missed.
@@ -26,18 +27,18 @@ export interface PendingTurn {
   bikeId: number | null;
 }
 
-// What the run being watched is doing.
-export interface RunProgress {
-  // The agent working now; null until the first step arrives.
-  agent: string | null;
-  // The tool the current round started with; null until the first step arrives.
-  tool: string | null;
-  // During the Shopper: each source a Search Worker is on, with its latest tool.
-  sources: Record<string, string>;
-  // During the Shopper: the bike or part being searched for.
-  part: string | null;
+// The run being watched: its timeline so far, from the events on the line.
+export interface LiveRun {
+  timeline: Timeline;
+  // Where the heading's clock counts from; a resumed run counts on from its runs before the pause.
+  startedAt: number;
   // The line dropped and the run is being reattached to.
   reconnecting: boolean;
+}
+
+// ---------- A run with nothing on its timeline yet ----------
+export function freshRun(startedAt: number): LiveRun {
+  return { timeline: EMPTY_TIMELINE, startedAt, reconnecting: false };
 }
 
 // Why a question produced nothing at all, so the page can say so beside the send button. Only a
@@ -49,14 +50,12 @@ export interface ChatFailure {
 
 export interface ChatTurn {
   pending: PendingTurn | null;
-  progress: RunProgress | null;
+  live: LiveRun | null;
   failed: ChatFailure | null;
   ask: (question: string, bikeId: number | null) => void;
   // The owner's answer to the "search bazaars?" pause.
   resume: (threadId: string, answer: ShopperAnswer) => void;
 }
-
-const NO_PROGRESS: RunProgress = { agent: null, tool: null, sources: {}, part: null, reconnecting: false };
 
 type OpenStream = (onEvent: (event: ChatStreamEvent) => void, signal: AbortSignal) => Promise<void>;
 
@@ -72,7 +71,7 @@ interface StreamEnd {
 export function useChatTurn(onFailed: (question: string) => void, messages: ChatMessage[] | undefined): ChatTurn {
   const queryClient = useQueryClient();
   const [pending, setPending] = useState<PendingTurn | null>(null);
-  const [progress, setProgress] = useState<RunProgress | null>(null);
+  const [live, setLive] = useState<LiveRun | null>(null);
   const [failed, setFailed] = useState<ChatFailure | null>(null);
   // Read synchronously, so mashing send cannot put a second question on the wire.
   const running = useRef(false);
@@ -111,9 +110,6 @@ export function useChatTurn(onFailed: (question: string) => void, messages: Chat
       silence = setTimeout(() => controller.abort(), SILENCE_LIMIT_MS);
     }
 
-    // Which agent (and Search Worker source) each run on the timeline is, for its tool calls.
-    const runs = new Map<string, { agent: string; source?: string }>();
-
     heard();
     try {
       await open((event) => {
@@ -121,27 +117,9 @@ export function useChatTurn(onFailed: (question: string) => void, messages: Chat
         end.heard = true;
         if (event.type === "ping") return;
         if (event.type !== "done" && event.type !== "interrupt" && event.type !== "error") {
-          // Until the run timeline (#443): the timeline folded into the one progress line.
-          if (event.type === "agent_start") runs.set(event.run_id, { agent: event.agent, source: event.source });
-          const run =
-            event.type === "agent_start" || event.type === "tool_start" || event.type === "agent_end"
-              ? runs.get(event.run_id)
-              : undefined;
-          // The router only routes; its run is not progress.
-          if (run === undefined && event.type !== "pause") return;
-          if (run?.agent === "orchestrator") return;
-          if (event.type === "agent_end" && run?.source === undefined) return;
-
-          setProgress((now) => {
-            const was = now ?? NO_PROGRESS;
-            if (event.type === "pause") return { ...was, part: event.part, reconnecting: false };
-            const tool = event.type === "tool_start" ? event.tool : event.type === "agent_end" ? "search_worker_result" : null;
-            if (run?.source !== undefined) {
-              const sources = tool === null ? was.sources : { ...was.sources, [run.source]: tool };
-              return { ...was, agent: run.agent, sources, reconnecting: false };
-            }
-            return { ...was, agent: run?.agent ?? was.agent, tool, reconnecting: false };
-          });
+          setLive((now) =>
+            now === null ? now : { ...now, timeline: applyTimelineEvent(now.timeline, event), reconnecting: false },
+          );
           return;
         }
         end.last = event;
@@ -155,9 +133,14 @@ export function useChatTurn(onFailed: (question: string) => void, messages: Chat
 
   // ---------- A run watched to its end: asked here, or reattached to ----------
   const watch = useCallback(
-    async (first: OpenStream, question: string | null): Promise<void> => {
+    async (first: OpenStream, question: string | null, seed: () => Promise<LiveRun>): Promise<void> => {
       running.current = true;
-      setProgress(NO_PROGRESS);
+      const seeded = await seed();
+      if (!alive.current) {
+        running.current = false;
+        return;
+      }
+      setLive(seeded);
 
       let open = first;
       let until = Date.now() + RECOVERY_WINDOW_MS;
@@ -179,7 +162,7 @@ export function useChatTurn(onFailed: (question: string) => void, messages: Chat
 
         // The line went, not the run: reattach to it.
         if (end.heard) until = Date.now() + RECOVERY_WINDOW_MS;
-        setProgress((now) => ({ ...(now ?? NO_PROGRESS), reconnecting: true }));
+        setLive((now) => (now === null ? now : { ...now, reconnecting: true }));
         await wait(RECOVERY_INTERVAL_MS);
         if (!alive.current) {
           running.current = false;
@@ -204,15 +187,19 @@ export function useChatTurn(onFailed: (question: string) => void, messages: Chat
       } else {
         // A resume that failed leaves the answer paused, so the owner can answer again.
         if (resuming.current && last?.type === "error") setFailed({ reason: last.reason, retryAt: last.retry_at ?? null });
-        // The run's answer - done, paused or failed - is in the thread; read it before the local
-        // question goes, so nothing blinks out between the two.
-        await queryClient.invalidateQueries({ queryKey: CHAT_THREAD_KEY });
+        // The run's answer - done, paused or failed - is in the thread, and its timeline saved; read
+        // both before the live one goes, so nothing blinks out between the two.
+        const answer = last?.type === "done" ? last.message : last?.type === "interrupt" ? last.value.message : null;
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: CHAT_THREAD_KEY }),
+          answer === null ? undefined : queryClient.prefetchQuery(answerTraceQuery(answer.id, answer.status)),
+        ]);
         void queryClient.invalidateQueries({ queryKey: BILLING_ME_QUERY_KEY });
       }
 
       if (alive.current) {
         setPending(null);
-        setProgress(null);
+        setLive(null);
       }
       running.current = false;
       resuming.current = false;
@@ -220,12 +207,29 @@ export function useChatTurn(onFailed: (question: string) => void, messages: Chat
     [queryClient, onFailed, stream],
   );
 
+  // ---------- The timeline an answer already has: its runs before a pause ----------
+  // None saved (404) is a run never paused, which counts from `startedAt`.
+  const savedRun = useCallback(
+    async (messageId: number, status: ChatMessageStatus, startedAt: number): Promise<LiveRun> => {
+      try {
+        const timeline = timelineFromTrace(await queryClient.fetchQuery(answerTraceQuery(messageId, status)));
+        return { timeline, startedAt: Date.now() - timelineDurationMs(timeline), reconnecting: false };
+      } catch {
+        return freshRun(startedAt);
+      }
+    },
+    [queryClient],
+  );
+
   const ask = useCallback(
     (question: string, bikeId: number | null): void => {
       if (running.current) return;
       setFailed(null);
       setPending({ question, bikeId });
-      void watch((onEvent, signal) => askChat(question, bikeId, onEvent, signal), question);
+      const fresh = freshRun(Date.now());
+      // Drawn with the question, not a tick later.
+      setLive(fresh);
+      void watch((onEvent, signal) => askChat(question, bikeId, onEvent, signal), question, () => Promise.resolve(fresh));
     },
     [watch],
   );
@@ -235,7 +239,14 @@ export function useChatTurn(onFailed: (question: string) => void, messages: Chat
       if (running.current) return;
       setFailed(null);
       resuming.current = true;
-      void watch((onEvent, signal) => resumeChat(threadId, answer, onEvent, signal), null);
+      const paused = queryClient
+        .getQueryData<ChatMessage[]>(CHAT_THREAD_KEY)
+        ?.find((message) => message.pause?.thread_id === threadId);
+      void watch(
+        (onEvent, signal) => resumeChat(threadId, answer, onEvent, signal),
+        null,
+        async () => (paused === undefined ? freshRun(Date.now()) : await savedRun(paused.id, "paused", Date.now())),
+      );
       // The server marks the answer running; the thread says so at once, so the actions go.
       queryClient.setQueryData<ChatMessage[]>(CHAT_THREAD_KEY, (thread) =>
         thread?.map((message) =>
@@ -243,17 +254,22 @@ export function useChatTurn(onFailed: (question: string) => void, messages: Chat
         ),
       );
     },
-    [watch, queryClient],
+    [watch, queryClient, savedRun],
   );
 
   // A page opened mid-run - or back from the background - finds a running answer and reattaches.
   const last = messages?.[messages.length - 1];
   const runningAnswer = last?.role === "assistant" && last.status === "running";
+  const lastId = last?.id;
+  const createdAt = last?.created_at;
   useEffect(() => {
-    if (runningAnswer && !running.current) void watch(attachChatRun, null);
-  }, [runningAnswer, last?.id, watch]);
+    if (!runningAnswer || running.current || lastId === undefined) return;
+    // A resumed answer has its runs before the pause saved; a fresh one counts from its start.
+    const startedAt = Date.parse(createdAt ?? "") || Date.now();
+    void watch(attachChatRun, null, async () => await savedRun(lastId, "running", startedAt));
+  }, [runningAnswer, lastId, createdAt, watch, savedRun]);
 
-  return { pending, progress, failed, ask, resume };
+  return { pending, live, failed, ask, resume };
 }
 
 function wait(ms: number): Promise<void> {

@@ -2,7 +2,6 @@
 // on a held connection, so its body is read by hand rather than through apiFetch.
 import { apiFetch, apiFetchStream } from "@/api/client";
 import type {
-  AnswerCost,
   AnswerTrace,
   ChatMessage,
   ChatStreamEvent,
@@ -24,7 +23,7 @@ export async function deleteChatThread(): Promise<ChatThreadDeleted> {
 }
 
 // One question, answered while the caller holds the line. Every line of the NDJSON body is
-// handed to `onEvent` as it arrives, so a progress line reads as progress. `bikeId` is what the
+// handed to `onEvent` as it arrives, so the run timeline grows as the run does. `bikeId` is what the
 // picker had bound when send was pressed - null is all bikes, and the field is left out.
 export async function askChat(
   question: string,
@@ -55,14 +54,9 @@ export async function resumeChat(
   await readEvents(response, onEvent);
 }
 
-// "How I got there" for one answer; 404 for an answer from before agents were traced.
+// The saved run timeline of one answer; 404 for an answer from before agents were traced.
 export async function getAnswerTrace(messageId: number): Promise<AnswerTrace> {
   return apiFetch<AnswerTrace>(`/ai-chat/messages/${String(messageId)}/trace`);
-}
-
-// Admins only: tokens and approximate CZK for one answer.
-export async function getAnswerCost(messageId: number): Promise<AnswerCost> {
-  return apiFetch<AnswerCost>(`/ai-chat/messages/${String(messageId)}/cost`);
 }
 
 // GET /ai-chat/run - back on the page during a run: the steps so far, then the rest live. The

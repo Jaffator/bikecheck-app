@@ -42,38 +42,57 @@ export interface ChatMessage {
   listings?: ChatListing[];
 }
 
-// "How I got there": the agents behind one answer, in the order they ran, routing left out.
+// The saved run timeline of one answer: the rows the live events drew, read back. Admins also
+// get the router, the models, every argument, the errors and the total.
+export interface ToolTrace {
+  call_id: string;
+  tool: string;
+  args: Record<string, string | number | boolean>;
+  status: "completed" | "failed";
+  row_count: number;
+  truncated: boolean;
+  duration_ms: number | null;
+  raw_args?: Record<string, unknown>;
+  error?: string | null;
+}
+
+// Why an agent stopped early: out of time or out of tool rounds.
+export type StopReason = "timeout" | "rounds";
+
 export interface AgentTrace {
+  run_id: string;
+  parent_id: string | null;
   agent: string;
   // A Search Worker's source; null on every other agent.
   source: string | null;
   status: "completed" | "stopped" | "failed";
-  summary: string | null;
+  reason: StopReason | null;
+  duration_ms: number | null;
+  model?: string;
+  tools: ToolTrace[];
+}
+
+export interface TraceTotal {
+  input_tokens: number;
+  cached_tokens: number;
+  output_tokens: number;
+  // Null when a model has no price.
+  cost_czk: number | null;
+}
+
+// The pause the answer stopped at; `answer` stays null until the owner answers.
+export interface TracePause {
+  kind: ChatPause["kind"];
+  part: string;
+  answer: ShopperAnswer | null;
 }
 
 export interface AnswerTrace {
   message_id: number;
+  intent: string | null;
   agents: AgentTrace[];
-}
-
-// What an answer cost, admins only: tokens and approximate CZK, per agent and model.
-export interface AgentCost {
-  agent: string;
-  model: string;
-  input_tokens: number;
-  cached_tokens: number;
-  output_tokens: number;
-  // Null when the model has no price.
-  cost_czk: number | null;
-}
-
-export interface AnswerCost {
-  message_id: number;
-  input_tokens: number;
-  cached_tokens: number;
-  output_tokens: number;
-  cost_czk: number | null;
-  agents: AgentCost[];
+  pause: TracePause | null;
+  total?: TraceTotal;
 }
 
 // The owner's answer to the "search bazaars?" pause.
@@ -92,7 +111,7 @@ export type ChatErrorReason = "timeout" | "failed" | "budget";
 export type ChatTimelineEvent =
   | { type: "understood"; text: string }
   | { type: "agent_start"; run_id: string; parent_id: string | null; agent: string; source?: string }
-  | { type: "agent_end"; run_id: string; status: "completed" | "stopped" | "failed"; reason?: "timeout" | "rounds"; duration_ms: number }
+  | { type: "agent_end"; run_id: string; status: "completed" | "stopped" | "failed"; reason?: StopReason; duration_ms: number }
   | { type: "tool_start"; call_id: string; run_id: string; tool: string; args: Record<string, string | number | boolean> }
   | {
       type: "tool_end";

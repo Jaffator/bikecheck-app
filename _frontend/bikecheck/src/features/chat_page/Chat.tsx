@@ -32,7 +32,7 @@ export function Chat(): ReactElement {
 
 function ChatPhone(): ReactElement {
   const page = useChatPage();
-  const { isLoading, isError, turnCount, running, progress } = page;
+  const { isLoading, isError, turnCount, running, live } = page;
   // A page with no turns on it takes its height from the viewport rather than its content.
   const empty = !isLoading && !isError && turnCount === 0;
 
@@ -40,7 +40,7 @@ function ChatPhone(): ReactElement {
   useEffect(() => {
     if (turnCount === 0) return;
     window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
-  }, [turnCount, progress?.tool]);
+  }, [turnCount, live?.timeline]);
 
   return (
     <Box

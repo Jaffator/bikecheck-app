@@ -7,8 +7,8 @@ import {
   type UseMutationResult,
   type UseQueryResult,
 } from "@tanstack/react-query";
-import { deleteChatThread, getAnswerCost, getAnswerTrace, getChatThread } from "./chat.api";
-import type { AnswerCost, AnswerTrace, ChatMessage, ChatMessageStatus, ChatThreadDeleted } from "./chat.types";
+import { deleteChatThread, getAnswerTrace, getChatThread } from "./chat.api";
+import type { AnswerTrace, ChatMessage, ChatMessageStatus, ChatThreadDeleted } from "./chat.types";
 
 export const CHAT_THREAD_KEY = ["ai-chat", "thread"];
 
@@ -33,24 +33,22 @@ export function useDeleteChatThread(): UseMutationResult<ChatThreadDeleted, Erro
   });
 }
 
-// "How I got there", read only once the owner expands it. Keyed by status: a resumed answer gains agents.
-export function useAnswerTrace(messageId: number, status: ChatMessageStatus, enabled: boolean): UseQueryResult<AnswerTrace> {
-  return useQuery({
+// ---------- The saved run timeline of an answer ----------
+// Keyed by status: a resumed answer gains agents. Read once; an untraced answer is not asked again.
+export function answerTraceQuery(messageId: number, status: ChatMessageStatus): {
+  queryKey: (string | number)[];
+  queryFn: () => Promise<AnswerTrace>;
+  staleTime: number;
+  retry: false;
+} {
+  return {
     queryKey: ["ai-chat", "trace", messageId, status],
     queryFn: () => getAnswerTrace(messageId),
-    enabled,
     staleTime: Infinity,
     retry: false,
-  });
+  };
 }
 
-// Admins only; an answer from before costs were traced has none, and is not asked again.
-export function useAnswerCost(messageId: number, status: ChatMessageStatus, enabled: boolean): UseQueryResult<AnswerCost> {
-  return useQuery({
-    queryKey: ["ai-chat", "cost", messageId, status],
-    queryFn: () => getAnswerCost(messageId),
-    enabled,
-    staleTime: Infinity,
-    retry: false,
-  });
+export function useAnswerTrace(messageId: number, status: ChatMessageStatus): UseQueryResult<AnswerTrace> {
+  return useQuery(answerTraceQuery(messageId, status));
 }

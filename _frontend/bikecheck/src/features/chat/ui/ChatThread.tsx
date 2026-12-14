@@ -1,17 +1,16 @@
-// The thread itself: alternating turns, and one muted line while a turn is still being worked
-// out. An answer is prose; only the Shopper's listings are cards.
+// The thread itself: alternating turns, each answer led by its run timeline - live while the turn
+// is worked out, saved once it is. An answer is prose; only the Shopper's listings are cards.
 import { Fragment, type ReactElement, type ReactNode } from "react";
-import { Box, Divider, Group, Loader, Stack, Text } from "@mantine/core";
+import { Box, Divider, Group, Stack, Text } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import Bikecheck from "@/assets/icons/bikecheck/bikecheck.svg?react";
 import type { Bike } from "@/features/bikes/bikes.types";
 import { bikeTitle } from "@/features/bikes/bikeTitle";
-import { sourceStepKey, stepKey } from "../toolStepLabels";
 import type { ChatMessage, ShopperAnswer } from "../chat.types";
-import type { PendingTurn, RunProgress } from "../useChatTurn";
-import { AnswerTrace } from "./AnswerTrace";
+import { freshRun, type LiveRun, type PendingTurn } from "../useChatTurn";
 import { ListingCards } from "./ListingCards";
+import { RunTimeline, SavedRunTimeline } from "./RunTimeline";
 import { ShopperPauseActions } from "./ShopperPauseActions";
 
 const MARK_SIZE = 24;
@@ -22,15 +21,15 @@ interface ChatThreadProps {
   bikes: Bike[];
   // The owner's question before the thread holds it, drawn after the saved ones.
   pending: PendingTurn | null;
-  // What the run being watched is doing, drawn on its running answer.
-  progress: RunProgress | null;
+  // The run being watched, drawn as the running answer's timeline.
+  live: LiveRun | null;
   // The owner's answer to a paused run's "search bazaars?".
   onResume: (threadId: string, answer: ShopperAnswer) => void;
   // A run is being watched, so a pause cannot be answered yet.
   running: boolean;
 }
 
-export function ChatThread({ messages, bikes, pending, progress, onResume, running }: ChatThreadProps): ReactElement {
+export function ChatThread({ messages, bikes, pending, live, onResume, running }: ChatThreadProps): ReactElement {
   const { t } = useTranslation();
   const last = messages.length === 0 ? null : messages[messages.length - 1];
   // What the thread was about when the last saved message was written, which is what the turn
@@ -51,15 +50,12 @@ export function ChatThread({ messages, bikes, pending, progress, onResume, runni
             {message.role === "user" ? (
               <Question text={message.content} />
             ) : message.status === "running" ? (
-              // A resumed answer already says something; the progress goes under it.
-              <>
-                {message.content !== "" && <Answer message={message} />}
-                <ProgressLine progress={progress} />
-              </>
+              // A resumed answer already says something; it stays under the growing timeline.
+              <Answer message={message} bikes={bikes} live={live ?? freshRun(Date.parse(message.created_at))} />
             ) : message.status === "failed" ? (
               <FailedAnswer />
             ) : (
-              <Answer message={message} onResume={onResume} running={running} />
+              <Answer message={message} bikes={bikes} onResume={onResume} running={running} />
             )}
           </Fragment>
         );
@@ -70,7 +66,11 @@ export function ChatThread({ messages, bikes, pending, progress, onResume, runni
             <SubjectDivider label={bikeLabel(bikes, pending.bikeId, t)} />
           )}
           <Question text={pending.question} />
-          <ProgressLine progress={progress} />
+          {live !== null && (
+            <AssistantTurn>
+              <RunTimeline timeline={live.timeline} live={live} bikes={bikes} />
+            </AssistantTurn>
+          )}
         </>
       )}
     </Stack>
@@ -114,76 +114,54 @@ function Question({ text }: { text: string }): ReactElement {
 
 interface AnswerProps {
   message: ChatMessage;
-  // Left out on an answer still running: it has no actions and no trace yet.
+  bikes: Bike[];
+  // Set on an answer still running (before the attach: counting from its start); no actions yet.
+  live?: LiveRun;
   onResume?: (threadId: string, answer: ShopperAnswer) => void;
   running?: boolean;
 }
 
-// Bare text, so a long answer reads as one continuous sentence rather than a document; under it
-// the listings, the pause's actions and "How I got there".
-function Answer({ message, onResume, running = false }: AnswerProps): ReactElement {
+// The timeline, then bare text, so a long answer reads as one continuous sentence rather than a
+// document; under it the listings and the pause's actions.
+function Answer({ message, bikes, live, onResume, running = false }: AnswerProps): ReactElement {
   return (
     <AssistantTurn>
-      <Text size="sm" c="text.6" className="leading-relaxed" style={{ whiteSpace: "pre-wrap" }}>
-        {message.content}
-      </Text>
+      <Stack gap={12}>
+        {live === undefined ? <SavedRunTimeline message={message} bikes={bikes} /> : <RunTimeline timeline={live.timeline} live={live} bikes={bikes} />}
+        {message.content !== "" && (
+          <Text size="sm" c="text.6" className="leading-relaxed" style={{ whiteSpace: "pre-wrap" }}>
+            {message.content}
+          </Text>
+        )}
+      </Stack>
       {message.listings !== undefined && <ListingCards listings={message.listings} />}
       {onResume !== undefined && message.pause !== undefined && (
         <ShopperPauseActions pause={message.pause} onResume={onResume} disabled={running} />
       )}
-      {onResume !== undefined && <AnswerTrace message={message} />}
     </AssistantTurn>
   );
 }
 
-// The app's mark leads every turn of its own, the progress line included.
+// The app's mark leads every turn of its own on the desktop; the phone gives the width to the text.
 function AssistantTurn({ children }: { children: ReactNode }): ReactElement {
   return (
     <Group gap={12} wrap="nowrap" align="flex-start">
-      <Box
-        w={MARK_SIZE}
-        h={MARK_SIZE}
-        bg="primary.6"
-        c="textDark.6"
-        style={{ flexShrink: 0, borderRadius: 6, display: "flex", alignItems: "center", justifyContent: "center" }}
-      >
-        <Bikecheck width={16} height={10} />
+      {/* visibleFrom on a wrapper: an inline display on the mark itself would override it. */}
+      <Box visibleFrom="md" style={{ flexShrink: 0 }}>
+        <Box
+          w={MARK_SIZE}
+          h={MARK_SIZE}
+          bg="primary.6"
+          c="textDark.6"
+          style={{ borderRadius: 6, display: "flex", alignItems: "center", justifyContent: "center" }}
+        >
+          <Bikecheck width={16} height={10} />
+        </Box>
       </Box>
-      <Box pt={2} style={{ minWidth: 0 }}>
+      <Box pt={2} style={{ minWidth: 0, flexGrow: 1 }}>
         {children}
       </Box>
     </Group>
-  );
-}
-
-// One line: which agent is working, or that the run is being reattached to. During the Shopper,
-// one more line per source it is searching.
-function ProgressLine({ progress }: { progress: RunProgress | null }): ReactElement {
-  const { t } = useTranslation();
-  const sources = Object.entries(progress?.sources ?? {});
-
-  return (
-    <AssistantTurn>
-      <Group gap={8} wrap="nowrap">
-        <Loader size={12} color="var(--color-text-dim)" />
-        <Text size="xs" c="var(--color-text-dim)" className="tabular-nums">
-          {progress?.reconnecting === true
-            ? t("chat.reconnecting")
-            : t(stepKey(progress?.agent ?? null, progress?.tool ?? null, progress?.part ?? null), {
-                part: progress?.part,
-              })}
-        </Text>
-      </Group>
-      {sources.length > 0 && (
-        <Stack gap={2} mt={6} pl={20}>
-          {sources.map(([source, tool]) => (
-            <Text key={source} size="xs" c="var(--color-text-dim)">
-              {`${source}: ${t(sourceStepKey(tool))}`}
-            </Text>
-          ))}
-        </Stack>
-      )}
-    </AssistantTurn>
   );
 }
 

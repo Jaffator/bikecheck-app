@@ -18,7 +18,7 @@ const CARD_HEIGHT = "calc(100dvh - 112px - var(--safe-area-inset-top, env(safe-a
 export function ChatDesktop(): ReactElement {
   const { t } = useTranslation();
   const page = useChatPage();
-  const { turnCount, running, progress } = page;
+  const { turnCount, running, live } = page;
   const threadRef = useRef<HTMLDivElement>(null);
   // The empty state keeps its own place from the top, as every empty page does.
   const empty = !page.isLoading && !page.isError && turnCount === 0;
@@ -28,7 +28,7 @@ export function ChatDesktop(): ReactElement {
     const thread = threadRef.current;
     if (turnCount === 0 || thread === null) return;
     thread.scrollTo({ top: thread.scrollHeight, behavior: "smooth" });
-  }, [turnCount, progress?.tool]);
+  }, [turnCount, live?.timeline]);
 
   return (
     // The header leaves 4px under its row; 12 more makes the page's 16px gap.

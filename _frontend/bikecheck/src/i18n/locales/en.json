@@ -372,32 +372,8 @@
     "placeholder": "Ask anything…",
     "question": "Question",
     "send": "Send",
-    "thinking": "Thinking…",
-    "stepGarage": "Looking through the garage…",
-    "stepParts": "Tracing parts…",
-    "stepServices": "Reading services…",
-    "stepSetup": "Reading the bike setup…",
-    "stepReports": "Looking through reports…",
-    "stepTrackedActions": "Checking wear…",
     "reconnecting": "I lost the connection, reconnecting…",
     "answerFailed": "This one could not be answered. Please ask again.",
-    "stepDiagnostic": "Diagnostic is looking for the cause…",
-    "stepCompatibility": "Checking what fits the bike…",
-    "stepShopper": "Searching bazaars…",
-    "stepShopperPart": "Looking for {{part}} in bazaars…",
-    "stepMarket": "Working out what to look for in bazaars…",
-    "sourceSearching": "searching",
-    "sourceOpening": "opening listings",
-    "sourceDone": "done",
-    "agent": {
-      "orchestrator": "Router",
-      "garage": "Garage",
-      "diagnostic": "Diagnostic",
-      "compatibility": "Compatibility",
-      "market": "Bazaars",
-      "shopper": "Shopper",
-      "search_worker": "Search"
-    },
     "pause": {
       "searchQuestion": "Search bazaars for {{part}}?",
       "search": "Search bazaars",
@@ -407,15 +383,6 @@
     "listings": {
       "range_one": "{{count}} listing · {{range}}",
       "range_other": "{{count}} listings · {{range}}"
-    },
-    "trace": {
-      "toggle": "How I got there",
-      "unavailable": "How this answer was found is not available.",
-      "stopped": "unfinished",
-      "sourceFailed": "source unavailable",
-      "sourceFound_one": "{{count}} listing",
-      "sourceFound_other": "{{count}} listings",
-      "cost": "{{tokens}} tokens · ~{{czk}} CZK"
     },
     "failed": "The answer could not be fetched. Please try again.",
     "timeout": "The answer took too long. Try a simpler question.",
@@ -452,6 +419,126 @@
       "month10": "October's",
       "month11": "November's",
       "month12": "December's"
+    },
+    "timeline": {
+      "working": "Working",
+      "seconds": "{{value}} s",
+      "steps_one": "{{count}} step",
+      "steps_other": "{{count}} steps",
+      "stopped": "stopped",
+      "stoppedNote": "Stopped, ran out of time",
+      "waiting": "waiting for you",
+      "writing": "Writing the answer…",
+      "understood": "Understood: {{text}}",
+      "agentWord": "Agent",
+      "sourceFailed": "unavailable",
+      "failed": "failed",
+      "listings_one": "{{count}} listing",
+      "listings_other": "{{count}} listings",
+      "pauseAsking": "Asking whether to search bazaars",
+      "pauseAsked": "Asked whether to search bazaars",
+      "pauseProOffer": "Offered the bazaar search with Pro",
+      "pauseYes": "Yes",
+      "pauseNo": "No",
+      "total": "Total {{tokens}} tokens · ~{{czk}} CZK",
+      "viewLabel": "Timeline view",
+      "viewDetail": "Detail",
+      "viewUser": "As user",
+      "quoted": "“{{text}}”",
+      "since": "from {{date}}",
+      "until": "until {{date}}",
+      "mounted": "mounted",
+      "removed": "removed",
+      "unknownBike": "unknown bike",
+      "agent": {
+        "orchestrator": "Router",
+        "garage": "Mechanic",
+        "diagnostic": "Diagnostician",
+        "compatibility": "Compatibility",
+        "market": "Bazaars",
+        "shopper": "Shopper",
+        "search_worker": "Searcher",
+        "unknown": "Helper"
+      },
+      "result": {
+        "bikes_one": "{{count}} bike",
+        "bikes_other": "{{count}} bikes",
+        "items_one": "{{count}} item",
+        "items_other": "{{count}} items",
+        "results_one": "{{count}} result",
+        "results_other": "{{count}} results",
+        "pages_one": "{{count}} page",
+        "pages_other": "{{count}} pages"
+      },
+      "tool": {
+        "get_garage": {
+          "name": "Garage",
+          "running": "Loading your bikes",
+          "completed": "Loaded your bikes",
+          "failed": "Couldn't load the bikes"
+        },
+        "list_parts": {
+          "name": "Parts",
+          "running": "Going through parts",
+          "completed": "Went through parts",
+          "failed": "Couldn't load the parts"
+        },
+        "list_services": {
+          "name": "Services",
+          "running": "Going through services",
+          "completed": "Went through services",
+          "failed": "Couldn't load the services"
+        },
+        "get_setup": {
+          "name": "Setup",
+          "running": "Reading the bike setup",
+          "completed": "Read the bike setup",
+          "failed": "Couldn't load the setup"
+        },
+        "list_reports": {
+          "name": "Reports",
+          "running": "Going through reports",
+          "completed": "Went through reports",
+          "failed": "Couldn't load the reports"
+        },
+        "list_tracked_actions": {
+          "name": "Tracked actions",
+          "running": "Checking wear",
+          "completed": "Checked wear",
+          "failed": "Couldn't load the wear"
+        },
+        "web_search": {
+          "name": "Web",
+          "running": "Searching the web",
+          "completed": "Searched the web",
+          "failed": "The web search failed"
+        },
+        "search_manuals": {
+          "name": "Manuals",
+          "running": "Searching the manuals",
+          "completed": "Searched the manuals",
+          "failed": "Couldn't search the manuals"
+        },
+        "search": {
+          "name": "Search",
+          "running": "Searching listings",
+          "completed": "Searched listings",
+          "failed": "The listing search failed"
+        },
+        "extract": {
+          "name": "Open pages",
+          "running": "Opening pages",
+          "completed": "Opened pages",
+          "failed": "Couldn't open the pages"
+        },
+        "unknown": {
+          "name": "Step",
+          "running": "Working",
+          "completed": "Done",
+          "failed": "A step failed"
+        }
+      },
+      "dateFormat": "D MMM YYYY"
     }
   },
   "checkIn": {

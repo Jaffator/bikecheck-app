@@ -28,7 +28,7 @@ export function ChatBody({ page }: { page: ChatPage }): ReactElement {
           messages={page.messages ?? []}
           bikes={page.garage}
           pending={page.pending}
-          progress={page.progress}
+          live={page.live}
           onResume={page.resume}
           running={page.running}
         />
