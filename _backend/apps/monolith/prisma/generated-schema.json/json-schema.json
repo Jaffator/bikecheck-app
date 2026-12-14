@@ -2189,6 +2189,30 @@
             "null"
           ]
         },
+        "intent": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pause_kind": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pause_part": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pause_answer": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "created_at": {
           "type": "string",
           "format": "date-time"
@@ -2255,6 +2279,16 @@
             "null"
           ]
         },
+        "status": {
+          "type": "string",
+          "default": "completed"
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "created_at": {
           "type": "string",
           "format": "date-time"
@@ -2290,6 +2324,12 @@
           "type": "string"
         },
         "source": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "stop_reason": {
           "type": [
             "string",
             "null"
