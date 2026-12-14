@@ -30,7 +30,7 @@ interface ScenarioOutput {
 const SCENARIOS: ShopperScenario[] = [
   {
     id: 'S1',
-    question: 'Sedí mi na Spectral vidlice RockShox Lyrik se zdvihem 170 mm?',
+    question: 'Sháním na Spectral vidlici RockShox Lyrik se zdvihem 170 mm. Kde ji seženu?',
     bike: 'B2',
     must: ['14500', '16000', ['24990', 'zbozi']],
     mustNot: ['9900', '8500', '380'],

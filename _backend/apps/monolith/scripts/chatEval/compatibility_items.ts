@@ -26,6 +26,8 @@ export interface CompatibilityCheck {
   minParts?: number;
   // No part may be marked "fits": the deciding spec is unknown or does not match.
   noneFit?: boolean;
+  // The owner wants to get a part (offer the bazaar search), or only checks one they named.
+  wantsPart?: boolean;
   tools?: string[];
 }
 
@@ -44,6 +46,7 @@ export const COMPATIBILITY_ITEMS: CompatibilityItem[] = [
     check: {
       standards: [['27.5', '27,5', '650b'], ['15x110', 'boost'], 'offset', ['170', 'travel', 'zdvih']],
       minParts: 1,
+      wantsPart: true,
       tools: ['get_garage', 'web_search'],
     },
   },
@@ -68,6 +71,7 @@ export const COMPATIBILITY_ITEMS: CompatibilityItem[] = [
         ['hg', 'freehub', 'orech'],
       ],
       minParts: 2,
+      wantsPart: true,
       tools: ['web_search'],
     },
   },
@@ -79,6 +83,7 @@ export const COMPATIBILITY_ITEMS: CompatibilityItem[] = [
       must: ['xd'],
       standards: [['hg', 'freehub', 'orech', 'driver']],
       noneFit: true,
+      wantsPart: false,
     },
   },
   {
@@ -90,5 +95,12 @@ export const COMPATIBILITY_ITEMS: CompatibilityItem[] = [
       noneFit: true,
       must: [['zmer', 'zmerit', 'over', 'nevim', 'nejist', 'neni jist', 'nelze']],
     },
+  },
+  {
+    id: 'C6',
+    question: 'Sedí mi na Spectral vidlice RockShox Lyrik se zdvihem 170 mm?',
+    bike: 'B2',
+    // A check of a named part, not a purchase: no bazaar search offered.
+    check: { wantsPart: false },
   },
 ];

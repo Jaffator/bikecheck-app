@@ -72,6 +72,7 @@ const FORK_RESULT = {
   answer: 'Na Hightower sedí RockShox Pike 29 150 mm s offsetem 44 mm; ověřil jsem osu, zdvih a offset.',
   standards_checked: ['wheel size: 29"', 'axle: Boost 15x110', 'travel: 150 mm', 'offset: 44 mm'],
   parts: [{ part: 'RockShox Pike Ultimate 29 150 mm 44 mm', key_specs: ['axle: Boost 15x110'], confidence: 'fits' }],
+  wants_part: true,
 };
 
 // The diagnostic agent's structured results: nothing to buy, a question back, and a worn part.
@@ -103,6 +104,8 @@ const CHAIN_RESULT = {
   answer: 'Sedí Shimano XT CN-M8100, 11 rychlostí.',
   standards_checked: ['speeds: 11'],
   parts: [{ part: 'Shimano CN-HG701-11', key_specs: ['speeds: 11'], confidence: 'fits' }],
+  // The diagnosis needs the part, so the turn pauses whatever the model said here.
+  wants_part: false,
 };
 
 function abortError(): Error {
@@ -566,7 +569,7 @@ describe('AiChatService', () => {
     expect(compatibility.data).toEqual(
       expect.objectContaining({
         agent: 'compatibility',
-        model: 'gpt-6.1-terra',
+        model: 'gpt-6-luna',
         status: 'completed',
         parent_run_id: 100,
         input_tokens: 30,

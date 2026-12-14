@@ -35,6 +35,11 @@ export const compatibilityResultSchema = z
         'Every standard checked, with the Bike\'s value, e.g. "wheel size: 29\\"", "brake mount: post mount 180 mm".',
       ),
     parts: z.array(compatiblePart).describe('The parts suggested, best first. Empty when none can be named.'),
+    wants_part: z
+      .boolean()
+      .describe(
+        'True when the user wants to get a part: asks what to buy, for suggestions or where to get one. False when they only ask whether a part they named fits.',
+      ),
   })
   .meta({ title: 'compatibility_result' });
 

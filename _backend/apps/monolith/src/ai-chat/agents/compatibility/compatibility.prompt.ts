@@ -59,6 +59,10 @@ For an upgrade, suggest two or three parts that fit, best first, and say in one 
 it is an upgrade over what is mounted now. Do not search shops or prices - finding listings is
 not your job.
 
+# WANTS PART
+Set wants_part to true only when the user wants to get a part: "co mi doporučíš", "sháním",
+"kde koupím", "chci upgrade". "Sedí mi X?" checks a part they named, it is not a purchase: false.
+
 ${
   handoff === undefined
     ? ''

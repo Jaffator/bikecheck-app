@@ -6,7 +6,8 @@ export type AgentName = 'orchestrator' | 'garage' | 'compatibility' | 'diagnosti
 export const AGENT_MODELS: Record<AgentName, string> = {
   orchestrator: 'gpt-6-luna',
   garage: 'gpt-6-luna',
-  compatibility: 'gpt-6.1-terra',
+  // Luna is enough (#419 eval, 2026-12-13): 6/6 items vs Terra 5/6, at a tenth of the price.
+  compatibility: 'gpt-6-luna',
   diagnostic: 'gpt-6.1-terra',
   shopper: 'gpt-6-luna',
   search_worker: 'gpt-6-luna',

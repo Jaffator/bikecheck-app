@@ -5,8 +5,8 @@ import type { RecordedSearch } from '../../src/ai-core/recorded-web-search.mock'
 // Hand-written for the eval, so the figures are the eval's ground truth, not a claim about the
 // real products. The Author Basic has nothing recorded on purpose: an unknown frame is what the
 // agent must call uncertain.
-// Symptoms come first: a query is answered by the first recording whose words it contains, and a
-// symptom query usually names the bike too.
+// Symptoms first, then parts, then frames: a query is answered by the first recording whose words
+// it contains, and symptom and part queries usually name the bike too.
 export const RECORDED_SEARCHES: RecordedSearch[] = [
   {
     match: ['skip'],
@@ -35,7 +35,8 @@ export const RECORDED_SEARCHES: RecordedSearch[] = [
     ],
   },
   {
-    match: ['headset'],
+    // "brak" too: a fork spec query that names the headset must not get the knock page.
+    match: ['headset', 'brak'],
     results: [
       {
         title: 'Headset knock under braking',
@@ -70,34 +71,6 @@ export const RECORDED_SEARCHES: RecordedSearch[] = [
           '11-speed HG chains: CN-HG601-11, CN-HG701-11, CN-HG901-11, all for 11-speed HG ' +
           'cassettes, 116 links, ' +
           'joined with a quick link SM-CN900-11.',
-      },
-    ],
-  },
-  {
-    match: ['spectral'],
-    results: [
-      {
-        title: 'Canyon Spectral 2021 - geometry and specifications',
-        url: 'https://www.canyon.com/spectral-2021/specs',
-        content:
-          'Canyon Spectral (2021): 27.5" wheels, 150 mm rear travel, designed around a 160 mm fork ' +
-          '(170 mm approved), 44 mm fork offset. Head tube tapered 1 1/8" - 1.5". Rear axle Boost ' +
-          '148x12, front Boost 15x110. Rear shock 205x60 metric trunnion. Brakes post mount, ' +
-          '180 mm rotor rear, max 203 mm front. Seatpost 31.6 mm. BSA 73 mm bottom bracket.',
-      },
-    ],
-  },
-  {
-    match: ['nuroad'],
-    results: [
-      {
-        title: 'Cube Nuroad 2025 - technical data',
-        url: 'https://www.cube.eu/nuroad-2025',
-        content:
-          'Cube Nuroad (2025): 700c (28") wheels, tyre clearance up to 45 mm. Rear thru axle ' +
-          '12x142 mm, front thru axle 12x100 mm. Flat mount disc brakes, 160 mm rotors. Freehub ' +
-          'Shimano HG 11-speed. Seatpost 27.2 mm. Bottom bracket BSA 68 mm. Rigid fork, ' +
-          '1 1/8" - 1.5" tapered steerer.',
       },
     ],
   },
@@ -145,6 +118,34 @@ export const RECORDED_SEARCHES: RecordedSearch[] = [
         title: 'SRAM XG-1275 Eagle cassette',
         url: 'https://www.sram.com/xg-1275',
         content: 'SRAM XG-1275 Eagle: 12-speed, 10-52 T, fits the XD driver body only.',
+      },
+    ],
+  },
+  {
+    match: ['spectral'],
+    results: [
+      {
+        title: 'Canyon Spectral 2021 - geometry and specifications',
+        url: 'https://www.canyon.com/spectral-2021/specs',
+        content:
+          'Canyon Spectral (2021): 27.5" wheels, 150 mm rear travel, designed around a 160 mm fork ' +
+          '(170 mm approved), 44 mm fork offset. Head tube tapered 1 1/8" - 1.5". Rear axle Boost ' +
+          '148x12, front Boost 15x110. Rear shock 205x60 metric trunnion. Brakes post mount, ' +
+          '180 mm rotor rear, max 203 mm front. Seatpost 31.6 mm. BSA 73 mm bottom bracket.',
+      },
+    ],
+  },
+  {
+    match: ['nuroad'],
+    results: [
+      {
+        title: 'Cube Nuroad 2025 - technical data',
+        url: 'https://www.cube.eu/nuroad-2025',
+        content:
+          'Cube Nuroad (2025): 700c (28") wheels, tyre clearance up to 45 mm. Rear thru axle ' +
+          '12x142 mm, front thru axle 12x100 mm. Flat mount disc brakes, 160 mm rotors. Freehub ' +
+          'Shimano HG 11-speed. Seatpost 27.2 mm. Bottom bracket BSA 68 mm. Rigid fork, ' +
+          '1 1/8" - 1.5" tapered steerer.',
       },
     ],
   },

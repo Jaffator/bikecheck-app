@@ -36,6 +36,7 @@ import { COMPATIBILITY_ITEMS, ROUTING_ITEMS, type CompatibilityItem } from './co
 interface AgentOutput {
   result: CompatibilityResult | null;
   tools: string[];
+  error?: string;
 }
 
 // ---------- The compatibility agent on its own ----------
@@ -58,15 +59,16 @@ async function runAgent(app: AppContext, item: CompatibilityItem): Promise<Agent
     });
 
     return { result, tools: calls.names() };
-  } catch {
-    return { result: null, tools: calls.names() };
+  } catch (error) {
+    // Kept so LangSmith shows why the run failed, not just that it did.
+    return { result: null, tools: calls.names(), error: error instanceof Error ? error.message : String(error) };
   }
 }
 
 function checkAgent(item: CompatibilityItem, output: AgentOutput): string[] {
   const { check } = item;
   const { result } = output;
-  if (result === null) return ['no result'];
+  if (result === null) return [`no result: ${output.error ?? 'unknown error'}`];
 
   const reasons = checkNeedles(result.answer, check.must, check.mustNot);
   const standards = result.standards_checked.join(' | ');
@@ -80,6 +82,9 @@ function checkAgent(item: CompatibilityItem, output: AgentOutput): string[] {
   }
   if (check.noneFit === true && result.parts.some((part) => part.confidence === 'fits')) {
     reasons.push('a part is marked fits');
+  }
+  if (check.wantsPart !== undefined && result.wants_part !== check.wantsPart) {
+    reasons.push(`wants_part ${String(result.wants_part)}, expected ${String(check.wantsPart)}`);
   }
 
   return reasons;

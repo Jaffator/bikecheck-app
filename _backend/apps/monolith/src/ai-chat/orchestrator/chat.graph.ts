@@ -241,10 +241,13 @@ export function buildChatGraph(deps: ChatGraphDeps): ChatGraph {
       .addNode('shopper', shopper)
       .addEdge(START, 'orchestrator')
       .addEdge('garage', END)
-      // Parts that fit are worth searching for; none ends the turn.
+      // Search only for a part the owner wants (asked for one, or the diagnosis needs one); a fit check ends the turn.
       .addConditionalEdges(
         'compatibility',
-        ({ fitting_parts }) => ((fitting_parts?.parts.length ?? 0) > 0 ? 'save_before_pause' : END),
+        ({ fitting_parts, diagnosis }) =>
+          (fitting_parts?.wants_part === true || partNeeded(diagnosis)) && (fitting_parts?.parts.length ?? 0) > 0
+            ? 'save_before_pause'
+            : END,
         ['save_before_pause', END],
       )
       .addEdge('save_before_pause', 'shopper_gate')

@@ -27,6 +27,7 @@ const FORK_RESULT = {
   answer: 'Na Hightower sedí RockShox Pike 29 150 mm s offsetem 44 mm.',
   standards_checked: ['wheel size: 29"', 'axle: Boost 15x110'],
   parts: [{ part: PART, key_specs: ['wheel size: 29"', 'travel: 150 mm'], confidence: 'fits' }],
+  wants_part: true,
 };
 
 const BAZOS_LISTING = 'https://sport.bazos.cz/inzerat/190001/rockshox-pike-29.php';
@@ -228,6 +229,16 @@ describe('AiChatService - Shopper', () => {
     models.compatibility = new FakeChatModel([callsTool('compatibility_result', 'c-1', { ...FORK_RESULT, parts: [] })]);
 
     await service.ask(OWNER_ID, { question: QUESTION }, emit);
+
+    expect(events).toEqual([{ type: 'done', message: expect.objectContaining({ content: FORK_RESULT.answer }) }]);
+  });
+
+  it('does not pause when the owner only checks a part they named', async () => {
+    models.compatibility = new FakeChatModel([
+      callsTool('compatibility_result', 'c-1', { ...FORK_RESULT, wants_part: false }),
+    ]);
+
+    await service.ask(OWNER_ID, { question: 'Sedí mi na Hightower Pike 150 mm?' }, emit);
 
     expect(events).toEqual([{ type: 'done', message: expect.objectContaining({ content: FORK_RESULT.answer }) }]);
   });
