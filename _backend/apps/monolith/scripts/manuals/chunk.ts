@@ -16,7 +16,9 @@ export interface ManualMeta {
 
 export interface ManualChunk {
   text: string;
+  // First and last page the chunk's text is on; a chunk often runs over a page break.
   page: number;
+  pageTo: number;
   section: string;
 }
 
@@ -64,7 +66,7 @@ export function contextHeader(meta: ManualMeta, section: string): string {
 }
 
 // ---------- Chunk ----------
-// Heading-aware split; each chunk carries the page it starts on and the last heading above it.
+// Heading-aware split; each chunk carries the pages it spans and the last heading above it.
 export async function chunkManual(markdown: string, meta: ManualMeta, chunkSize = CHUNK_SIZE): Promise<ManualChunk[]> {
   const lines = cleanMarkdown(markdown).split('\n');
 
@@ -96,12 +98,14 @@ export async function chunkManual(markdown: string, meta: ManualMeta, chunkSize 
   return documents
     .filter((document) => document.pageContent.trim() !== '')
     .map((document) => {
-      const from = (document.metadata as { loc: { lines: { from: number } } }).loc.lines.from - 1;
+      const { lines: span } = (document.metadata as { loc: { lines: { from: number; to: number } } }).loc;
+      const from = span.from - 1;
       const chunkSection = sectionOfLine[from] || meta.products;
 
       return {
         text: `${contextHeader(meta, chunkSection)}\n\n${document.pageContent.trim()}`,
         page: pageOfLine[from],
+        pageTo: pageOfLine[span.to - 1],
         section: chunkSection,
       };
     });

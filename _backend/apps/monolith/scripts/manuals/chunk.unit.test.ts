@@ -61,7 +61,7 @@ describe('chunkManual', () => {
     // Small chunks, so the two pages land in separate chunks.
     const chunks = await chunkManual(md, META, 60);
 
-    expect(chunks[0]).toMatchObject({ page: 1, section: 'Lower Leg Service' });
+    expect(chunks[0]).toMatchObject({ page: 1, pageTo: 1, section: 'Lower Leg Service' });
     expect(chunks[0].text).toContain('Remove the lower legs.');
     expect(chunks[0].text.startsWith(contextHeader(META, 'Lower Leg Service'))).toBe(true);
 
@@ -69,6 +69,15 @@ describe('chunkManual', () => {
     expect(torque).toMatchObject({ page: 2, section: 'Torque' });
     // Docling's markers are not text for the model.
     expect(chunks.some((chunk) => chunk.text.includes('<!--'))).toBe(false);
+  });
+
+  it('gives a chunk that runs over a page break the page it ends on too', async () => {
+    const md = '<!-- page 14 -->\n\n## Closing\n\nScrew in the screws.\n\n<!-- page 15 -->\n\nTighten them to 12 Nm.\n';
+
+    const chunks = await chunkManual(md, META);
+
+    expect(chunks).toHaveLength(1);
+    expect(chunks[0]).toMatchObject({ page: 14, pageTo: 15 });
   });
 
   it('leaves no chunk for a page that holds only images', async () => {

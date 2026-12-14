@@ -32,6 +32,7 @@ export interface ManualChunkMetadata {
   yearFrom: number;
   yearTo: number;
   page: number;
+  pageTo: number;
   section: string;
   hash: string;
 }
@@ -46,7 +47,9 @@ export interface ManualPassage {
   brand: string;
   product: string;
   source: string;
+  // The passage runs from page to pageTo; usually one page.
   page: number;
+  pageTo: number;
   score: number;
 }
 
@@ -111,6 +114,7 @@ function toPassage(id: string, text: string, metadata: ManualChunkMetadata, scor
     product: metadata.products,
     source: manual.replace(/\.pdf$/i, ''),
     page: metadata.page,
+    pageTo: metadata.pageTo,
     score,
   };
 }

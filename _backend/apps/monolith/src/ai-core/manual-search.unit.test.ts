@@ -1,7 +1,7 @@
 import { reciprocalRankFusion, type ManualPassage } from './manual-search';
 
 function passage(id: string): ManualPassage {
-  return { id, text: `text ${id}`, brand: 'Fox', product: '36', source: 'Fox 36', page: 1, score: 0 };
+  return { id, text: `text ${id}`, brand: 'Fox', product: '36', source: 'Fox 36', page: 1, pageTo: 1, score: 0 };
 }
 
 describe('reciprocalRankFusion', () => {

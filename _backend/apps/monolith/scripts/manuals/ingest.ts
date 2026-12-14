@@ -27,6 +27,8 @@ config({ path: resolve(__dirname, '../../.env') });
 
 const TABLE = `${MANUALS_SCHEMA}.${MANUALS_TABLE}`;
 const PARALLEL = 4;
+// Part of every hash: raise it when chunking changes, and every Manual is ingested again.
+const CHUNKER_VERSION = '2';
 
 // ---------- Table ----------
 // PGVectorStore creates the table; full-text column and indexes are added here, idempotently.
@@ -59,6 +61,7 @@ async function ingestManual(pool: Pool, file: ManualFile, hash: string): Promise
           yearFrom: meta.yearFrom ?? ANY_YEAR_FROM,
           yearTo: meta.yearTo ?? ANY_YEAR_TO,
           page: chunk.page,
+          pageTo: chunk.pageTo,
           section: chunk.section,
           hash,
         },
@@ -99,12 +102,16 @@ async function main(): Promise<void> {
   if (withoutMeta.length > 0)
     console.log(`${withoutMeta.length} Manuals skipped without .meta.json (npm run manuals:meta)`);
 
-  // The hash covers the text and the metadata, so a hand-edited .meta.json is ingested again.
+  // The hash covers the chunker, the text and the metadata, so a hand-edited .meta.json is ingested again.
   const todo = files
     .filter((file) => existsSync(file.meta))
     .map((file) => ({
       file,
-      hash: createHash('sha256').update(readFileSync(file.markdown)).update(readFileSync(file.meta)).digest('hex'),
+      hash: createHash('sha256')
+        .update(CHUNKER_VERSION)
+        .update(readFileSync(file.markdown))
+        .update(readFileSync(file.meta))
+        .digest('hex'),
     }))
     .filter(({ file, hash }) => storedHash.get(file.source) !== hash);
   console.log(`${todo.length} Manuals to ingest, ${files.length - withoutMeta.length - todo.length} unchanged`);

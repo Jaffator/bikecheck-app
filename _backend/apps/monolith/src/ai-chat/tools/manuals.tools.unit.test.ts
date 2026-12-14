@@ -8,6 +8,7 @@ const PASSAGE: ManualPassage = {
   product: 'Lyrik',
   source: 'Service Manual - 2027+ ZEB and Lyrik',
   page: 41,
+  pageTo: 41,
   score: 0.03,
 };
 
@@ -33,12 +34,20 @@ describe('search_manuals', () => {
           brand: 'RockShox',
           product: 'Lyrik',
           source: 'Service Manual - 2027+ ZEB and Lyrik',
-          page: 41,
+          pages: '41',
           score: 0.03,
         },
       ],
       total_count: 1,
     });
+  });
+
+  it('gives the pages a passage runs over, ready to cite', async () => {
+    search.mockResolvedValue([{ ...PASSAGE, page: 14, pageTo: 15 }]);
+
+    const page = await tool.execute(tool.inputSchema.parse({ query: 'F 535 lower unit screw torque' }));
+
+    expect(page.rows[0].pages).toBe('14-15');
   });
 
   it('drops a year of 0, which a filling model reaches for, so no year filter applies', async () => {

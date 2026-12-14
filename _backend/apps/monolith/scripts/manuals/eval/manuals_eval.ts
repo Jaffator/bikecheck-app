@@ -50,11 +50,15 @@ function byId(id: string): ManualsItem {
 }
 
 // ---------- Retrieval ----------
-// 1-based rank of the first passage from the expected Manual and page; null when none is in the list.
+// 1-based rank of the first passage from an expected Manual and page; null when none is in the list.
 function firstHit(item: ManualsItem, passages: ManualPassage[]): number | null {
   const expected = item.expected;
   if (expected === null) return null;
-  const index = passages.findIndex((row) => row.source === expected.source && expected.pages.includes(row.page));
+  const index = passages.findIndex((row) =>
+    expected.some(
+      (place) => row.source === place.source && place.pages.some((page) => page >= row.page && page <= row.pageTo),
+    ),
+  );
 
   return index === -1 ? null : index + 1;
 }
@@ -152,7 +156,7 @@ async function answers(items: ManualsItem[], examples: Awaited<ReturnType<typeof
         async ({ inputs, outputs }): Promise<EvaluationResult[]> => {
           const item = byId(String(inputs.item_id));
           const verdict = await judge.invoke(
-            `Question: ${item.question}\nReference: ${item.expected === null ? 'No Manual holds this.' : `${item.answer} (${item.expected.source}, page ${item.expected.pages.join('/')})`}\n\nAnswer to judge:\n${String(outputs.answer)}`,
+            `Question: ${item.question}\nReference: ${item.expected === null ? 'No Manual holds this.' : `${item.answer} (${item.expected.map((place) => `${place.source}, page ${place.pages.join('/')}`).join('; ')})`}\n\nAnswer to judge:\n${String(outputs.answer)}`,
           );
           return [
             { key: 'correct', score: verdict.correct ? 1 : 0, comment: verdict.reason },
