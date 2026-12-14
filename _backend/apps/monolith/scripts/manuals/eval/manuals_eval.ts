@@ -145,8 +145,13 @@ async function answers(items: ManualsItem[], examples: Awaited<ReturnType<typeof
     async (inputs: Record<string, unknown>): Promise<{ answer: string }> => {
       const agent = garageAgent({
         model: models.model('garage'),
-        tools: [langChainTool('search_manuals', manualsTools(search).search_manuals, () => undefined)],
-        emit: () => undefined,
+        tools: [
+          langChainTool('search_manuals', manualsTools(search).search_manuals, {
+            runId: 'manuals-eval',
+            emit: () => undefined,
+            onCall: () => undefined,
+          }),
+        ],
       });
       const result = await agent.invoke({ context, messages: [new HumanMessage(String(inputs.question))] });
 
