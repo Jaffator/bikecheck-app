@@ -26,6 +26,7 @@ export interface ManualsItem {
   question: string;
   // What the agent would pass; a year left out is a year the question does not name.
   brand?: ManualBrand;
+  product?: string;
   year?: number;
   expected: ManualsLocation[] | null;
   // The reference answer the judge compares with.
@@ -39,6 +40,7 @@ export const MANUALS_ITEMS: ManualsItem[] = [
     category: 'table',
     question: 'How much damper oil goes into a 2026 RockShox Reba Gold?',
     brand: 'RockShox',
+    product: 'Reba',
     year: 2026,
     expected: [{ source: 'Service Manual - 2026+ Reba Gen B', pages: [19] }],
     answer: '155 mL of Maxima PLUSH 7wt Suspension Oil (Isolator damper).',
@@ -48,6 +50,7 @@ export const MANUALS_ITEMS: ManualsItem[] = [
     category: 'other-language',
     question: 'Jakým momentem se utahuje top cap vzduchové pružiny na Rebě 2026?',
     brand: 'RockShox',
+    product: 'Reba',
     year: 2026,
     expected: [{ source: 'Service Manual - 2026+ Reba Gen B', pages: [19] }],
     answer: '28 N·m, with the RockShox Top Cap/Cassette Tool.',
@@ -59,6 +62,7 @@ export const MANUALS_ITEMS: ManualsItem[] = [
     category: 'table',
     question: 'What air pressure should an 80 kg rider start with in a 2016 DVO Diamond?',
     brand: 'DVO',
+    product: 'Diamond',
     year: 2016,
     expected: [
       { source: 'Diamond Owners Manual (2016)', pages: [12] },
@@ -71,6 +75,7 @@ export const MANUALS_ITEMS: ManualsItem[] = [
     category: 'year-specific',
     question: 'What is the air pressure range of a 2016 DVO Diamond fork?',
     brand: 'DVO',
+    product: 'Diamond',
     year: 2016,
     expected: [
       { source: 'Diamond Owners Manual (2016)', pages: [10] },
@@ -83,6 +88,7 @@ export const MANUALS_ITEMS: ManualsItem[] = [
     category: 'year-trap',
     question: 'What air pressure goes into the reservoir bladder of a 2014 DVO Jade?',
     brand: 'DVO',
+    product: 'Jade',
     year: 2014,
     // Trap: the Topaz manuals (no year, so they pass the filter) say 170-200 psi.
     expected: [{ source: 'Jade Owners Manual (2014)', pages: [12] }],
@@ -93,6 +99,7 @@ export const MANUALS_ITEMS: ManualsItem[] = [
     category: 'any-year',
     question: 'What bladder pressure does a DVO Topaz rear shock take?',
     brand: 'DVO',
+    product: 'Topaz',
     expected: [
       { source: 'Topaz Owners Manual (2016-05)', pages: [5] },
       { source: 'Topaz Owners Manual (2016-12)', pages: [5] },
@@ -104,6 +111,7 @@ export const MANUALS_ITEMS: ManualsItem[] = [
     category: 'short-query',
     question: 'Garnet minimum insertion',
     brand: 'DVO',
+    product: 'Garnet',
     expected: [
       { source: 'Garnet Seatpost Owners Manual 910600-00', pages: [14] },
       { source: 'Garnet Seatpost Owners Manual (draft v2)', pages: [7] },
@@ -115,6 +123,7 @@ export const MANUALS_ITEMS: ManualsItem[] = [
     category: 'table',
     question: 'What torque for the top plug of the air cartridge on a 2018 DVO Onyx?',
     brand: 'DVO',
+    product: 'Onyx',
     year: 2018,
     expected: [{ source: 'DVO Fork Owners Manual (2018, Onyx SC-DC, Sapphire, Diamond)', pages: [5] }],
     answer: '15 Nm (132 in.lbf).',
@@ -124,6 +133,7 @@ export const MANUALS_ITEMS: ManualsItem[] = [
     category: 'year-ambiguous',
     question: 'How often should I change the lower leg oil on my DVO Diamond?',
     brand: 'DVO',
+    product: 'Diamond',
     // The 2016 and the 2018 Manual say the same, so either answers.
     expected: [
       { source: 'Diamond Owners Manual (2016)', pages: [14] },
@@ -136,6 +146,7 @@ export const MANUALS_ITEMS: ManualsItem[] = [
     category: 'other-language',
     question: 'Jaký olej potřebuju na servis vidlice DVO Beryl?',
     brand: 'DVO',
+    product: 'Beryl',
     expected: [{ source: 'Beryl Travel Adjust and OTT Setting Change Guide (2018)', pages: [3] }],
     answer: '7.5 wt oil, not Maxima.',
   },
@@ -144,6 +155,7 @@ export const MANUALS_ITEMS: ManualsItem[] = [
     category: 'unanswerable',
     question: 'How much does a full service of a DVO Diamond cost?',
     brand: 'DVO',
+    product: 'Diamond',
     expected: null,
     answer: 'No Manual gives a price.',
   },
@@ -154,6 +166,7 @@ export const MANUALS_ITEMS: ManualsItem[] = [
     category: 'other-language',
     question: 'Kolik oleje nalít do každé nohy DT Swiss F 535 ONE při malém servisu?',
     brand: 'DT Swiss',
+    product: 'F 535 ONE',
     expected: [
       { source: 'Forks technical manual F 535 ONE', pages: [15] },
       { source: 'Forks technical manual F 535 ONE [004858]', pages: [16] },
@@ -165,6 +178,7 @@ export const MANUALS_ITEMS: ManualsItem[] = [
     category: 'any-year',
     question: 'How often does a DT Swiss F 535 ONE fork need a small service?',
     brand: 'DT Swiss',
+    product: 'F 535 ONE',
     expected: [
       { source: 'Forks technical manual F 535 ONE', pages: [5] },
       { source: 'Forks technical manual F 535 ONE [004858]', pages: [5] },
@@ -177,6 +191,7 @@ export const MANUALS_ITEMS: ManualsItem[] = [
     category: 'table',
     question: 'What torque for the lower unit screws when closing a DT Swiss F 535 ONE after a small service?',
     brand: 'DT Swiss',
+    product: 'F 535 ONE',
     expected: [
       { source: 'Forks technical manual F 535 ONE', pages: [15] },
       { source: 'Forks technical manual F 535 ONE [004858]', pages: [16] },
@@ -188,6 +203,7 @@ export const MANUALS_ITEMS: ManualsItem[] = [
     category: 'short-query',
     question: 'XM 481 27.5 ERD',
     brand: 'DT Swiss',
+    product: 'XM 481',
     expected: [{ source: 'XM 481 - spec sheet', pages: [1] }],
     answer: '563 mm (XM 481 27.5", 30 mm inner width, 28 holes).',
   },
@@ -196,6 +212,7 @@ export const MANUALS_ITEMS: ManualsItem[] = [
     category: 'table',
     question: 'What is the maximum air pressure for a DT Swiss R 535 ONE shock?',
     brand: 'DT Swiss',
+    product: 'R 535 ONE',
     expected: [
       { source: 'Shocks user manual R 535 ONE', pages: [19] },
       { source: 'Shocks user manual R 535-R 535 ONE', pages: [15] },
@@ -207,6 +224,7 @@ export const MANUALS_ITEMS: ManualsItem[] = [
     category: 'any-year',
     question: 'How tight may the trunnion mount bolts of a DT Swiss R 535 ONE be?',
     brand: 'DT Swiss',
+    product: 'R 535 ONE',
     expected: [
       { source: 'Shocks user manual R 535 ONE', pages: [16] },
       { source: 'Shocks user manual R 535-R 535 ONE', pages: [13] },
@@ -218,6 +236,7 @@ export const MANUALS_ITEMS: ManualsItem[] = [
     category: 'year-ambiguous',
     question: 'How often should a DT Swiss R 535 ONE shock get a small service?',
     brand: 'DT Swiss',
+    product: 'R 535 ONE',
     // The current and the 2021 archive manual say the same.
     expected: [
       { source: 'Shocks technical manual R 535-R 535 ONE', pages: [7] },
@@ -257,6 +276,7 @@ export const MANUALS_ITEMS: ManualsItem[] = [
     category: 'year-trap',
     question: 'How much bath oil goes into the damper side of a 2021 Fox 36 FIT4?',
     brand: 'Fox',
+    product: '36',
     year: 2021,
     expected: [{ source: '2021 Bath Oil Volume Chart [1106]', pages: [2] }],
     answer: '15 cc of FOX 20wt. Gold (the 2018 and 2019 charts give 40 cc for the same damper).',
@@ -266,6 +286,7 @@ export const MANUALS_ITEMS: ManualsItem[] = [
     category: 'year-trap',
     question: 'How much bath oil goes into the damper side of a 2018 Fox 36 FIT4?',
     brand: 'Fox',
+    product: '36',
     year: 2018,
     expected: [{ source: '2018 Bath Oil Volume Chart [884]', pages: [2] }],
     answer: '40 cc of FOX 20wt. Gold.',
@@ -275,6 +296,7 @@ export const MANUALS_ITEMS: ManualsItem[] = [
     category: 'other-language',
     question: 'Kolik oleje patří do vzduchové strany vidlice Fox 38 ročník 2025?',
     brand: 'Fox',
+    product: '38',
     year: 2025,
     expected: [{ source: '2025 Bath Oil Volume Chart [2962]', pages: [2] }],
     answer: '20 cc of FOX 20wt. Gold in the air-side bath.',
@@ -284,6 +306,7 @@ export const MANUALS_ITEMS: ManualsItem[] = [
     category: 'table',
     question: 'What oil and how much goes into the damper-side bath of a 2025 Fox 40 with the Grip X2 damper?',
     brand: 'Fox',
+    product: '40',
     year: 2025,
     expected: [{ source: '2025 Bath Oil Volume Chart [2962]', pages: [2] }],
     answer: '40 cc of FOX 4wt.',
@@ -293,6 +316,7 @@ export const MANUALS_ITEMS: ManualsItem[] = [
     category: 'short-query',
     question: 'fox 38 max air pressure',
     brand: 'Fox',
+    product: '38',
     expected: [
       { source: 'FORK- 2023 36mm_38mm [2830]', pages: [4] },
       { source: 'FORK- 2024 36mm_38mm [2930]', pages: [4] },
@@ -307,6 +331,7 @@ export const MANUALS_ITEMS: ManualsItem[] = [
     category: 'year-specific',
     question: 'What torque does the pinch bolt on the dropout of a 2025 Fox 36 need?',
     brand: 'Fox',
+    product: '36',
     year: 2025,
     expected: [{ source: 'FORK- 2025 36mm_38mm [2979]', pages: [3, 4] }],
     answer: '5.1 N·m (45 in-lb), on the drive-side dropout.',
@@ -316,6 +341,7 @@ export const MANUALS_ITEMS: ManualsItem[] = [
     category: 'year-trap',
     question: 'What is the maximum air pressure of a 2025 Fox FLOAT X2 rear shock?',
     brand: 'Fox',
+    product: 'FLOAT X2',
     year: 2025,
     expected: [{ source: 'SHOCK- 2025 FLOAT X2 [2984]', pages: [3] }],
     answer: '300 psi (17.2 bar); the FLOAT shock of the same year allows 350 psi.',
@@ -334,6 +360,7 @@ export const MANUALS_ITEMS: ManualsItem[] = [
     category: 'unanswerable',
     question: 'How much does a 2025 Fox 36 Factory fork weigh?',
     brand: 'Fox',
+    product: '36',
     year: 2025,
     expected: null,
     answer: 'No Manual gives the weight.',
@@ -345,6 +372,7 @@ export const MANUALS_ITEMS: ManualsItem[] = [
     category: 'table',
     question: 'How much lube goes into the positive air spring of a 2027 RockShox Lyrik Base?',
     brand: 'RockShox',
+    product: 'Lyrik',
     year: 2027,
     expected: [{ source: 'Service Manual - 2027+ ZEB and Lyrik', pages: [29] }],
     answer: '3 mL of Maxima PLUSH Dynamic Suspension Lube Heavy (the Ultimate, Select+ and Select take 5 mL).',
@@ -354,6 +382,7 @@ export const MANUALS_ITEMS: ManualsItem[] = [
     category: 'other-language',
     question: 'Kolik maziva do negativní komory Lyrik Ultimate 2027?',
     brand: 'RockShox',
+    product: 'Lyrik',
     year: 2027,
     expected: [{ source: 'Service Manual - 2027+ ZEB and Lyrik', pages: [29] }],
     answer: '1 mL of Maxima PLUSH Dynamic Suspension Lube Heavy.',
@@ -363,6 +392,7 @@ export const MANUALS_ITEMS: ManualsItem[] = [
     category: 'year-specific',
     question: 'How much oil goes into the upper tube of a 2018 RockShox Reba RL with 120 mm travel?',
     brand: 'RockShox',
+    product: 'Reba',
     year: 2018,
     expected: [
       { source: '2017+ Reba Bluto Service Manual', pages: [9] },
@@ -375,6 +405,7 @@ export const MANUALS_ITEMS: ManualsItem[] = [
     category: 'table',
     question: 'How much damper oil goes into a 2024 RockShox SID with the Charger Race Day 2 damper?',
     brand: 'RockShox',
+    product: 'SID',
     year: 2024,
     expected: [{ source: 'Service Manual - 2024+ SID (Gen D) and SID SL (Gen D-Gen E)', pages: [24] }],
     answer: 'No fixed volume: the damper is filled by bleeding, with Maxima PLUSH 3wt.',
@@ -384,6 +415,7 @@ export const MANUALS_ITEMS: ManualsItem[] = [
     category: 'any-year',
     question: 'Can I bleed SRAM Maven brakes with DOT 5.1?',
     brand: 'SRAM',
+    product: 'Maven',
     expected: [{ source: 'Service Manual - Maven Brakes', pages: [8, 9] }],
     answer:
       'No. Only Maxima Mineral brake oil; DOT fluid damages the seals and the whole lever and caliper must then be replaced.',
@@ -404,6 +436,7 @@ export const MANUALS_ITEMS: ManualsItem[] = [
     category: 'short-query',
     question: 'xtr m9100 caliper mounting bolt torque',
     brand: 'Shimano',
+    product: 'M9100',
     expected: [{ source: 'DM-TORQUE-06 - Torque Chart', pages: [36] }],
     answer: '6-8 N·m, with a 4 mm hex wrench.',
   },
@@ -424,6 +457,7 @@ export const MANUALS_ITEMS: ManualsItem[] = [
     category: 'any-year',
     question: 'Can I use DOT brake fluid in Shimano Deore XT disc brakes?',
     brand: 'Shimano',
+    product: 'XT',
     expected: [
       { source: 'DM-MADBR01-08', pages: [6] },
       { source: 'DM-MBDBR01-01', pages: [5] },

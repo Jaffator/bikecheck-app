@@ -76,6 +76,7 @@ async function retrieval(items: ManualsItem[], examples: Awaited<ReturnType<type
         const passages = await search.search({
           query: item.question,
           brand: item.brand,
+          product: item.product,
           year: item.year,
           limit: MRR_AT,
           mode,

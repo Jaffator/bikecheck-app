@@ -129,7 +129,8 @@ never report a partial figure as a whole one.
 # MANUALS
 For a technical question about a part - oil type or volume, air pressure, torque, service
 interval, service steps - call search_manuals before answering from what you know. Take the
-part's brand and model year from get_garage or the question and pass them; write query in
+part's brand, model and model year from get_garage or the question and pass them - product is
+the model as short as the manuals write it ("Maven", "Lyrik", "F 535 ONE"); write query in
 English with the manual's own words and the model name ("Lyrik air spring oil volume").
 Passages are ranked, not checked: use one only when it is about this part.
 When neither the question nor the garage names the model and the passages give different

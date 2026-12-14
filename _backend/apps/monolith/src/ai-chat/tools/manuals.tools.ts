@@ -19,6 +19,13 @@ const manualsInput = z.object({
     .describe(
       "The part's brand, from the garage or the question. SRAM's own brands are separate: RockShox, Zipp, Truvativ, Quarq, Avid. Omit when unknown.",
     ),
+  product: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      'The model, as short as the manuals write it: "Maven", "Lyrik", "F 535 ONE", "M9100". Only passages that name it are searched. Omit when unknown.',
+    ),
   // optionalId: a filling model sends 0 for "no year".
   year: optionalId().describe("The part's model year, from the garage or the question. Omit when unknown."),
 });
@@ -50,7 +57,12 @@ export function manualsTools(manuals: ManualSearch): ManualsToolSet {
       description: MANUALS_DESCRIPTION,
       inputSchema: manualsInput,
       execute: async (input: ManualsInput): Promise<ToolPage<ManualRow>> => {
-        const passages = await manuals.search({ query: input.query, brand: input.brand, year: input.year });
+        const passages = await manuals.search({
+          query: input.query,
+          brand: input.brand,
+          product: input.product,
+          year: input.year,
+        });
         // The id is the fusion's key, of no use to the model.
         const rows = passages.map(({ text, brand, product, source, page, pageTo, score }) => ({
           text,

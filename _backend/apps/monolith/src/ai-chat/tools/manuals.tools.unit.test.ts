@@ -21,12 +21,22 @@ describe('search_manuals', () => {
     search.mockResolvedValue([PASSAGE]);
   });
 
-  it('searches with the brand and year the agent filled in and returns the passages without ids', async () => {
-    const input = tool.inputSchema.parse({ query: 'Lyrik top cap torque', brand: 'RockShox', year: 2027 });
+  it('searches with the brand, model and year the agent filled in and returns the passages without ids', async () => {
+    const input = tool.inputSchema.parse({
+      query: 'Lyrik top cap torque',
+      brand: 'RockShox',
+      product: 'Lyrik',
+      year: 2027,
+    });
 
     const page = await tool.execute(input);
 
-    expect(search).toHaveBeenCalledWith({ query: 'Lyrik top cap torque', brand: 'RockShox', year: 2027 });
+    expect(search).toHaveBeenCalledWith({
+      query: 'Lyrik top cap torque',
+      brand: 'RockShox',
+      product: 'Lyrik',
+      year: 2027,
+    });
     expect(page).toEqual({
       rows: [
         {
@@ -55,7 +65,12 @@ describe('search_manuals', () => {
 
     await tool.execute(input);
 
-    expect(search).toHaveBeenCalledWith({ query: 'Lyrik oil volume', brand: undefined, year: undefined });
+    expect(search).toHaveBeenCalledWith({
+      query: 'Lyrik oil volume',
+      brand: undefined,
+      product: undefined,
+      year: undefined,
+    });
   });
 
   it('refuses a brand with no Manuals, so the agent cannot filter everything away', () => {

@@ -58,6 +58,8 @@ export type ManualSearchMode = 'hybrid' | 'vector' | 'fulltext';
 export interface ManualQuery {
   query: string;
   brand?: ManualBrand;
+  // Only chunks that name this model (text, context header or Manual name); none, then all again.
+  product?: string;
   year?: number;
   limit?: number;
   // Hybrid in the app; the retrieval eval compares all three.
@@ -120,6 +122,18 @@ function toPassage(id: string, text: string, metadata: ManualChunkMetadata, scor
   };
 }
 
+// ---------- Filters ----------
+// Shared by both searches: $2 brand, $3 year, $4 model as an ILIKE pattern.
+const FILTERS = `($2::text IS NULL OR c.metadata->>'brand' = $2)
+          AND ($3::int IS NULL OR ((c.metadata->>'yearFrom')::int <= $3 AND (c.metadata->>'yearTo')::int >= $3))
+          AND ($4::text IS NULL OR c.text ILIKE $4 OR c.metadata->>'source' ILIKE $4)`;
+
+function filterParams(query: ManualQuery): [string | null, number | null, string | null] {
+  const product = query.product?.trim().replace(/[\\%_]/g, '\\$&');
+
+  return [query.brand ?? null, query.year ?? null, product ? `%${product}%` : null];
+}
+
 @Injectable()
 export class PgManualSearch implements ManualSearch, OnModuleDestroy {
   // Created on first use, so the app boots without OPENAI_API_KEY and fails only when searching.
@@ -133,14 +147,21 @@ export class PgManualSearch implements ManualSearch, OnModuleDestroy {
     const candidates = Math.max(limit * 3, 20);
 
     try {
-      if (mode === 'vector') return (await this.vectorSearch(query, limit)).slice(0, limit);
-      if (mode === 'fulltext') return (await this.fullTextSearch(query, limit)).slice(0, limit);
+      const run = async (filtered: ManualQuery): Promise<ManualPassage[]> => {
+        if (mode === 'vector') return this.vectorSearch(filtered, limit);
+        if (mode === 'fulltext') return this.fullTextSearch(filtered, limit);
 
-      const [vector, fullText] = await Promise.all([
-        this.vectorSearch(query, candidates),
-        this.fullTextSearch(query, candidates),
-      ]);
-      return reciprocalRankFusion([vector, fullText], limit);
+        const [vector, fullText] = await Promise.all([
+          this.vectorSearch(filtered, candidates),
+          this.fullTextSearch(filtered, candidates),
+        ]);
+        return reciprocalRankFusion([vector, fullText], limit);
+      };
+
+      const found = await run(query);
+      // A model no Manual names (a typo, a name the Manuals spell otherwise): search without it.
+      if (found.length === 0 && query.product !== undefined) return run({ ...query, product: undefined });
+      return found;
     } catch (error) {
       // No Manuals ingested here (a fresh dev or test database): nothing found, not a failure.
       if ((error as { code?: string }).code === UNDEFINED_TABLE) return [];
@@ -165,17 +186,20 @@ export class PgManualSearch implements ManualSearch, OnModuleDestroy {
   }
 
   // ---------- Vector search ----------
+  // Raw SQL, not PGVectorStore's filter: that has no ILIKE for the model.
   private async vectorSearch(query: ManualQuery, k: number): Promise<ManualPassage[]> {
-    const { store } = this.connect();
-    const filter = {
-      ...(query.brand === undefined ? {} : { brand: query.brand }),
-      ...(query.year === undefined ? {} : { yearFrom: { lte: query.year }, yearTo: { gte: query.year } }),
-    };
-    const results = await store.similaritySearchWithScore(query.query, k, filter);
-
-    return results.map(([document, score]) =>
-      toPassage(String(document.id), document.pageContent, document.metadata as ManualChunkMetadata, score),
+    const { pool, store } = this.connect();
+    const embedding = await store.embeddings.embedQuery(query.query);
+    const result = await pool.query<{ id: string; text: string; metadata: ManualChunkMetadata; distance: number }>(
+      `SELECT c.id, c.text, c.metadata, c.embedding <=> $1::vector AS distance
+         FROM ${MANUALS_SCHEMA}.${MANUALS_TABLE} c
+        WHERE ${FILTERS}
+        ORDER BY distance
+        LIMIT $5`,
+      [`[${embedding.join(',')}]`, ...filterParams(query), k],
     );
+
+    return result.rows.map((row) => toPassage(row.id, row.text, row.metadata, 1 - Number(row.distance)));
   }
 
   // ---------- Full-text search ----------
@@ -186,12 +210,10 @@ export class PgManualSearch implements ManualSearch, OnModuleDestroy {
       `SELECT c.id, c.text, c.metadata, ts_rank(c.tsv, w.q) AS rank
          FROM ${MANUALS_SCHEMA}.${MANUALS_TABLE} c,
               (SELECT replace(plainto_tsquery('english', $1)::text, ' & ', ' | ')::tsquery AS q) w
-        WHERE c.tsv @@ w.q
-          AND ($2::text IS NULL OR c.metadata->>'brand' = $2)
-          AND ($3::int IS NULL OR ((c.metadata->>'yearFrom')::int <= $3 AND (c.metadata->>'yearTo')::int >= $3))
+        WHERE c.tsv @@ w.q AND ${FILTERS}
         ORDER BY rank DESC
-        LIMIT $4`,
-      [query.query, query.brand ?? null, query.year ?? null, k],
+        LIMIT $5`,
+      [query.query, ...filterParams(query), k],
     );
 
     return result.rows.map((row) => toPassage(row.id, row.text, row.metadata, Number(row.rank)));
