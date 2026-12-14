@@ -69,9 +69,8 @@ export class AiChatController {
   }
 
   // ---------- POST one question, answered on a held connection ----------
-  // NDJSON, one JSON per line: the run timeline (`understood`, `agent_*`, `tool_*`, `pause*`), `ping` while a round runs, then
-  // `done` with the saved message or `error` with a reason. No job and no polling - the state is
-  // the connection.
+  // NDJSON: the run timeline, `ping` while a round runs, then `done` or `error`.
+  // No job and no polling - the state is the connection.
   // Ten questions a minute, counted per user rather than per address - see
   // UserThrottlerGuard. The daily token budget is the cost limit; this is only the burst.
   @Post()

@@ -134,9 +134,9 @@ function shoppedPart(state: ChatStateValues): ShoppedPart {
 // Compiled per turn: the tools close over the user and the stream, the structure never changes.
 export function buildChatGraph(deps: ChatGraphDeps): ChatGraph {
   // ---------- An agent run's end on the timeline; returns its duration for the trace ----------
-  const agentEnd = (runId: string, started: number, status: AgentEndStatus, reason?: StopReason): number => {
+  const agentEnd = (runId: string, started: number, end: { status: AgentEndStatus; reason?: StopReason }): number => {
     const duration_ms = Math.round(performance.now() - started);
-    deps.emit({ type: 'agent_end', run_id: runId, status, ...(reason === undefined ? {} : { reason }), duration_ms });
+    deps.emit({ type: 'agent_end', run_id: runId, ...end, duration_ms });
     return duration_ms;
   };
 
@@ -164,7 +164,7 @@ export function buildChatGraph(deps: ChatGraphDeps): ChatGraph {
       input_summary: summary(state.question),
       output_summary: agent,
       ...tokenUsage([reply]),
-      duration_ms: agentEnd(key, started, 'completed'),
+      duration_ms: agentEnd(key, started, { status: 'completed' }),
       calls: [],
     };
 
@@ -193,7 +193,7 @@ export function buildChatGraph(deps: ChatGraphDeps): ChatGraph {
           tools: deps.tools(agent, { runId: key, emit: deps.emit, onCall: (record) => calls.push(record) }),
         }).invoke({ context: state.context, messages: state.messages, handoff: options.handoff?.(state) });
       } catch (error) {
-        agentEnd(key, started, 'failed');
+        agentEnd(key, started, { status: 'failed' });
         throw error;
       }
 
@@ -206,7 +206,7 @@ export function buildChatGraph(deps: ChatGraphDeps): ChatGraph {
         input_summary: summary(state.question),
         output_summary: summary(result.answer),
         ...result.usage,
-        duration_ms: agentEnd(key, started, result.status, result.stop_reason),
+        duration_ms: agentEnd(key, started, { status: result.status, reason: result.stop_reason }),
         calls,
       };
 
@@ -249,7 +249,7 @@ export function buildChatGraph(deps: ChatGraphDeps): ChatGraph {
         runId: key,
       }).invoke({ context: state.context, part });
     } catch (error) {
-      agentEnd(key, started, 'failed');
+      agentEnd(key, started, { status: 'failed' });
       throw error;
     }
 
@@ -262,7 +262,7 @@ export function buildChatGraph(deps: ChatGraphDeps): ChatGraph {
       input_summary: summary(part.part),
       output_summary: summary(result.answer),
       ...result.usage,
-      duration_ms: agentEnd(key, started, result.status),
+      duration_ms: agentEnd(key, started, { status: result.status }),
       calls: [],
     };
     const workers: AgentRunRecord[] = result.workers.map(({ source, ...worker }) => ({

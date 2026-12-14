@@ -87,11 +87,8 @@ export interface ChatThreadDeleted {
 
 export type ChatErrorReason = "timeout" | "failed" | "budget";
 
-// One line of the NDJSON body POST /ai-chat holds the connection open for. The run timeline
-// comes first (`understood`, `agent_*`, `tool_*`, `pause*`; ids build the agent → tool tree), then
-// the run's end. A `ping` carries nothing and is only proof the line is still alive. `retry_at`
-// comes with `budget` alone: the moment the token window frees up, ISO. `interrupt` is the run
-// pausing for the owner, with the answer already saved.
+// One NDJSON line of POST /ai-chat: the run timeline (ids build the agent → tool tree), then the
+// run's end. `ping` only proves the line is alive; `retry_at` (ISO) comes with `budget` alone.
 export type ChatTimelineEvent =
   | { type: "understood"; text: string }
   | { type: "agent_start"; run_id: string; parent_id: string | null; agent: string; source?: string }

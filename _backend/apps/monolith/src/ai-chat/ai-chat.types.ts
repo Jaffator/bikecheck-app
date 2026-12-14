@@ -2,14 +2,8 @@ import type { AgentName } from '../ai-core/ai.config';
 import type { StopReason } from '../ai-core/agent-loop';
 import type { ResponseChatMessageDto } from './dto/response-chat-message.dto';
 
-// What a held POST /ai-chat sends down the line, one JSON per line. The run timeline comes first:
-// `understood` (the router's intent sentence, for everyone), then `agent_*` and `tool_*` in the
-// order they happen, `run_id` and `parent_id` building the agent tree and `call_id` pairing a
-// tool's start with its end. `pause` and `pause_answer` are the "search bazaars?" row. The
-// sentences are the frontend's, in the user's language. `ping` says nothing at all: without it a
-// silent line and a thinking model read the same. `done` carries the saved answer; `error` says
-// why there is none, `retry_at` (ISO) belonging to `budget` alone. `interrupt` says the run paused
-// for the owner; `resume` continues it by `thread_id`.
+// One NDJSON line of POST /ai-chat: the run timeline, then `done`, `error` or `interrupt`.
+// `ping` only proves the line is alive; the sentences are the frontend's, in the user's language.
 export type ChatStreamEvent =
   | ChatTimelineEvent
   | { type: 'ping' }
