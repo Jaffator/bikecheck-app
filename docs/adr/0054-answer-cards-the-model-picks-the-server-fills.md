@@ -12,7 +12,7 @@ what goes in them; the server fills every number from the database.** Cards are 
   `wear` and `choices`, Agent Kompatibilita `checklist` and `choices`, Agent Diagnostik and Agent
   Nákupčí `choices` only.
 - **The model gives ids, not numbers.** A `wear` card names Tracked Actions by id; the server reads
-  their percentage and remaining distance or time. Ids that are not the owner's are dropped, and a
+  their current reading, interval and percentage. Ids that are not the owner's are dropped, and a
   Card left with nothing to show is dropped.
 - **One question at a time.** Only the last `choices` card counts. Clicking a choice sends its text as
   the next question; the choices go once that question is asked.

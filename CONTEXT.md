@@ -106,7 +106,7 @@ _Avoid_: Hard delete, purge, permanent archive
 
 **Deleting an Account**:
 Destroying the rider and everything that was theirs — every Bike with all of it, their Rides, their
-own Component Types and Actions, their Reports and their chat Conversations. Unlike Deleting a Bike it has no
+own Component Types and Actions, their Reports and Conversations. Unlike Deleting a Bike it has no
 reversible act before it: an account is never archived, because an archived account would mean the
 personal data of someone who asked to be deleted is still in the database (ADR 0028). The ceremony
 is the same one — the owner types their email back — and the sheet counts what goes before asking.
@@ -537,6 +537,6 @@ _Avoid_: Thread, chat (that is the whole feature), session, history (that is the
 
 **Card** (cs **Karta**):
 A small block of data under an answer: wear bars (`wear`), what was verified and what is missing
-(`checklist`), or 2-4 replies to send with one click (`choices`). The Agent picks the Card and what
+(`checklist`), or 2-4 replies to send with one click (`choices`). The model picks the Card and what
 goes in it; the server fills every number. Each Agent offers only its own types (ADR 0054).
 _Avoid_: Widget, attachment, tile, quick reply (that is one `choices` Card)

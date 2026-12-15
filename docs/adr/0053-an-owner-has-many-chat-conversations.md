@@ -8,8 +8,9 @@ creates it, so a Conversation is never empty. Existing messages were deleted wit
 (no real users).
 
 - **One run per owner.** At most one answer is being made for an owner at a time, whichever
-  Conversation it is in. A question elsewhere is refused with `409 RUN_IN_PROGRESS` naming the
-  running Conversation; the composer there is locked with a link to it. Reattach and resume carry the
+  Conversation it is in. A second question is refused with `409 RUN_IN_PROGRESS` naming the
+  running Conversation; the composer elsewhere is locked with a link to it, and that Conversation
+  cannot be deleted until the answer is done. Reattach and resume carry the
   Conversation.
 - **Pauses per Conversation.** The "search bazaars?" pause (ADR 0051) belongs to the Conversation it
   was asked in and is answered there.
@@ -26,7 +27,7 @@ creates it, so a Conversation is never empty. Existing messages were deleted wit
 ## Considered options
 
 - **Keep one thread, add a "clear" button**: the owner loses the old answers to start a new topic.
-- **A run per Conversation**: parallel runs per owner multiply cost and the query limit's edge cases
+- **A run per Conversation**: parallel answers per owner multiply cost and the monthly AI chat limit's edge cases
   for no real need.
 - **A separate model call for the title**: one more call per Conversation; the router already reads
   the question.
