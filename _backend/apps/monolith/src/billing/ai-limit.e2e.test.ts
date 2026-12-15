@@ -8,7 +8,7 @@ import { AppModule } from '../app.module';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ModelFactory } from '../ai-core/model-factory';
 import type { AgentName } from '../ai-core/ai.config';
-import { FakeChatModel, callsTool, saysText } from '../ai-core/fake-chat-model.mock';
+import { FakeChatModel, callsTool, fillsAnswer } from '../ai-core/fake-chat-model.mock';
 import { aiMonthStart } from './ai-month';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -96,7 +96,7 @@ describe('AI monthly limit (e2e)', () => {
     await prisma.chat_conversations.deleteMany({ where: { user_id: riderId } });
     await seedCount(0, new Date(0));
     await prisma.pro_entitlements.deleteMany({ where: { user_id: riderId } });
-    model = new FakeChatModel(() => saysText('Chain is fine.'));
+    model = new FakeChatModel(() => fillsAnswer('garage_result', { answer: 'Chain is fine.' }));
   });
 
   afterAll(async () => {
