@@ -46,6 +46,16 @@ The one connected service (Strava or Garmin) an account takes its rides from. An
 most one at a time, so no ride arrives twice; Manual Rides can be added alongside it.
 _Avoid_: Integration, provider, sync source
 
+**Ride Origin**:
+Where a single ride came from: Strava, Garmin, or a Manual Ride. Decides what the AI may read of
+it — never a Strava ride.
+_Avoid_: Ride source (that is the account's connection), ride type
+
+**Strava Waitlist**:
+Riders who asked to connect Strava while every athlete place Strava allows the app was taken, to be
+told when one opens. Doubles as the demand BikeCheck shows Strava when asking for more places.
+_Avoid_: Queue, Strava backlog
+
 **Archived Bike**:
 A Bike its owner has taken out of use. It leaves the garage, the dashboard and every list and
 total, keeps its whole history, and is reached only through the archive. Reversible, and nothing

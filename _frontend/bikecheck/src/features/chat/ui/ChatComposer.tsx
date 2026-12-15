@@ -86,7 +86,7 @@ export function ChatComposer(props: ChatComposerProps): ReactElement {
 
 // Desktop: the bar stands at the foot of the chat column, which scrolls the thread above it.
 export function ChatComposerInline(props: ChatComposerProps): ReactElement {
-  return <ComposerBar {...props} width="100%" />;
+  return <ComposerBar {...props} width="100%" sendOnEnter />;
 }
 
 function ComposerBar({
@@ -98,7 +98,8 @@ function ComposerBar({
   actions,
   chips,
   width,
-}: ChatComposerProps & { width: BoxProps["w"] }): ReactElement {
+  sendOnEnter = false,
+}: ChatComposerProps & { width: BoxProps["w"]; sendOnEnter?: boolean }): ReactElement {
   const { t, i18n } = useTranslation();
   const empty = value.trim().length === 0;
   const disabled = empty || running;
@@ -152,6 +153,12 @@ function ComposerBar({
             className="flex-1"
             styles={FIELD_STYLES}
             onChange={(event) => onChange(event.currentTarget.value)}
+            // Desktop: Enter sends, Shift+Enter breaks the line; IME composition keeps its Enter.
+            onKeyDown={(event) => {
+              if (!sendOnEnter || event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+              event.preventDefault();
+              if (!disabled) onSend();
+            }}
           />
           <ActionIcon
             size={SEND_BUTTON_SIZE}

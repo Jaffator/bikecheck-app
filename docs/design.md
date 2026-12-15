@@ -332,6 +332,25 @@ import { dropdownProps, inputStyles } from "@/features/add_bike_page/formStyles"
 
 Reference: `features/bikes_page/BikesDesktop.tsx`, `features/strava/ui/GearLinkingSheet.tsx`.
 
+### Selection highlight (pattern)
+
+Gold marks a choice in one of three ways, picked by what the element is. Never mix them on
+one element, and don't use gold text alone as the selected state.
+
+| What it is | Selected state | Reference |
+|---|---|---|
+| A choice of 2–4 options (segmented control, switch, chip) | Solid `primary.6` fill, `textDark.6` label at `fw` 700 | `features/settings_page/Settings.tsx` (`SEGMENTED_CONTROL_PROPS`) |
+| An item picked from a list or a set of cards | 1px `primary.6` border plus a filled radio dot, no fill | `features/add_bike_page/prototype/BikeSearchDesktop.tsx` |
+| Where you are in the navigation (sidebar, bottom tabs) | `primary-600/15` wash with `primary.5` text and icon | `layout/Sidebar.tsx` |
+
+- The border is always `primary.6` at 1px, never `primary.7` or a `color-mix()` tint.
+- The icon inside a selectable card keeps its normal colour, so the border alone carries the state.
+- Status colours (wear forecast, check-in) aren't selection, and keep their own tints.
+
+Not yet aligned: `BikeReportOptions.tsx` (tinted fill + border), `BikeSpecDesktop.tsx`
+(`primary.7` border), and the text-only states in `BikeCategoryRow.tsx`,
+`SetupProfileChips.tsx`, `ServiceActionsStep.tsx`.
+
 ### Drawers (pattern)
 
 Every sheet goes through `ResponsiveSheet`: motion, grabber and swipe are in
