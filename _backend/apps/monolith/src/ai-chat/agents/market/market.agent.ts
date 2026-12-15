@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { runAgentLoop, type AgentEntry, type StopReason } from '../../../ai-core/agent-loop';
 import type { TokenUsage } from '../../../ai-core/agent-run';
 import type { AgentDeps, AgentInput } from '../../orchestrator/chat.state';
+import { choicesCards, type ModelCard } from '../../answer-cards';
 import { marketPrompt } from './market.prompt';
 
 // The market agent: "what does my bike cost in bazaars", "find me a Canyon Strive". It works out
@@ -21,6 +22,7 @@ export const marketResultSchema = z
       })
       .nullable()
       .describe('What to look for in bazaars; null when the question does not say enough to search.'),
+    cards: choicesCards,
   })
   .meta({ title: 'market_result' });
 
@@ -29,6 +31,7 @@ export type MarketResult = z.infer<typeof marketResultSchema>;
 export interface MarketAgentResult {
   answer: string;
   result: MarketResult;
+  cards: ModelCard[];
   status: 'completed' | 'stopped';
   stop_reason?: StopReason;
   usage: TokenUsage;
@@ -51,6 +54,7 @@ export function marketAgent(deps: AgentDeps): AgentEntry<AgentInput, MarketAgent
       return {
         answer: result.output.answer.trim(),
         result: result.output,
+        cards: result.output.cards ?? [],
         status: result.status,
         stop_reason: result.stop_reason,
         usage: result.usage,

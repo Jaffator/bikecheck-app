@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { runAgentLoop, type AgentEntry, type StopReason } from '../../../ai-core/agent-loop';
 import type { TokenUsage } from '../../../ai-core/agent-run';
 import type { AgentDeps, AgentInput } from '../../orchestrator/chat.state';
+import { compatibilityCards, type ModelCard } from '../../answer-cards';
 import { compatibilityPrompt } from './compatibility.prompt';
 
 // The Compatibility & upgrades agent: "what fits my Bike" and "I want an upgrade", answered with
@@ -40,6 +41,7 @@ export const compatibilityResultSchema = z
       .describe(
         'True when the user wants to get a part: asks what to buy, for suggestions or where to get one. False when they only ask whether a part they named fits.',
       ),
+    cards: compatibilityCards,
   })
   .meta({ title: 'compatibility_result' });
 
@@ -48,6 +50,7 @@ export type CompatibilityResult = z.infer<typeof compatibilityResultSchema>;
 export interface CompatibilityAgentResult {
   answer: string;
   result: CompatibilityResult;
+  cards: ModelCard[];
   status: 'completed' | 'stopped';
   stop_reason?: StopReason;
   usage: TokenUsage;
@@ -71,6 +74,7 @@ export function compatibilityAgent(deps: AgentDeps): AgentEntry<AgentInput, Comp
       return {
         answer: result.output.answer.trim(),
         result: result.output,
+        cards: result.output.cards ?? [],
         status: result.status,
         stop_reason: result.stop_reason,
         usage: result.usage,

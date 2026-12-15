@@ -796,6 +796,9 @@ model chat_messages {
   thread_id       String?  @db.Uuid
   // The Shopper's listings behind the answer, drawn as cards; null on any other answer.
   listings        Json?
+  // The cards under the answer (wear, checklist, choices), wear numbers already filled from the
+  // database when saved; null when the answer has none.
+  cards           Json?
   // The router's sentence of what it understood, the first row of the run timeline.
   intent          String?
   // The "search bazaars?" pause the answer stopped at (search_bazaars | pro_offer), its part,

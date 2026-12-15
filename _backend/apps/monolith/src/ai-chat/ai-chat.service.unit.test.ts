@@ -15,7 +15,14 @@ import { MANUAL_SEARCH } from '../ai-core/manual-search';
 import { RecordedWebSearch, type RecordedSearch } from '../ai-core/recorded-web-search.mock';
 import { ModelFactory } from '../ai-core/model-factory';
 import type { AgentName } from '../ai-core/ai.config';
-import { FakeChatModel, callsTool, saysText, type FakeCall, type FakeScript } from '../ai-core/fake-chat-model.mock';
+import {
+  FakeChatModel,
+  callsTool,
+  fillsAnswer,
+  saysText,
+  type FakeCall,
+  type FakeScript,
+} from '../ai-core/fake-chat-model.mock';
 import type { ChatStreamEvent } from './ai-chat.types';
 import { endEvents, timelineLines } from './chat-events.mock';
 
@@ -111,6 +118,27 @@ const CHAIN_RESULT = {
   wants_part: false,
 };
 
+// The owner's overdue chain, as Service Tracking reads it.
+const WORN_CHAIN_READING = {
+  bike_id: BIKE_ID,
+  bike_brand: 'Santa Cruz',
+  bike_model: 'Hightower',
+  year: 2022,
+  component_mounted_id: 31,
+  component_type_id: 4,
+  component_type: 'Chain',
+  component_desc: 'Shimano XT',
+  position: null,
+  event_action_id: 5,
+  action_name: 'Replace',
+  axis: 'km',
+  measure: 'drivetrain_km',
+  current: 1320,
+  interval: 1000,
+  percentage: 132,
+  level: 'overdue',
+};
+
 function abortError(): Error {
   const error = new Error('Aborted');
   error.name = 'AbortError';
@@ -125,9 +153,14 @@ function toolNames(call: FakeCall): string[] {
   });
 }
 
-// The last word is the one call with the tools switched off.
+// The last word is the one call forced to fill in the garage agent's answer.
 function isLastWord(call: FakeCall): boolean {
-  return call.toolChoice === 'none';
+  return call.toolChoice === 'garage_result';
+}
+
+// The garage agent's answer, with no cards.
+function garageSays(text: string, tokens?: { input: number; output: number }): AIMessage {
+  return fillsAnswer('garage_result', { answer: text }, tokens);
 }
 
 // What one write of the thread was asked to store.
@@ -143,7 +176,7 @@ interface CreateArg {
 // How the answer written at the start was filled in.
 interface UpdateArg {
   where: { id: number };
-  data: { content?: string; total_tokens?: number; status: string };
+  data: { content?: string; total_tokens?: number; status: string; cards?: unknown };
 }
 
 // What one agent_runs write was asked to store.
@@ -304,6 +337,7 @@ describe('AiChatService', () => {
         bike_id: null,
         status: data.status,
         thread_id: null,
+        cards: data.cards ?? null,
         created_at: CREATED_AT,
       }),
     );
@@ -328,7 +362,7 @@ describe('AiChatService', () => {
   });
 
   it('writes the whole turn and a run per agent, but never what a tool returned', async () => {
-    stub([callsTool('get_garage', 'call-1'), saysText('You have a Santa Cruz Hightower.')]);
+    stub([callsTool('get_garage', 'call-1'), garageSays('You have a Santa Cruz Hightower.')]);
 
     await service.ask(OWNER_ID, { question: 'Jaká mám kola?' }, emit);
 
@@ -404,7 +438,7 @@ describe('AiChatService', () => {
   });
 
   it("streams the router's intent first, before any agent event, and links each run to its caller", async () => {
-    stub([callsTool('get_garage', 'call-1'), saysText('You have a Santa Cruz Hightower.')]);
+    stub([callsTool('get_garage', 'call-1'), garageSays('You have a Santa Cruz Hightower.')]);
     models.orchestrator = new FakeChatModel(() => callsTool('garage', 'route-1', { intent: ' tvoje kola ' }));
 
     await service.ask(OWNER_ID, { question: 'Jaká mám kola?' }, emit);
@@ -440,7 +474,7 @@ describe('AiChatService', () => {
       ],
       usage_metadata: { input_tokens: 10, output_tokens: 5, total_tokens: 15 },
     });
-    stub([bothAtOnce, saysText('One bike, no parts.')]);
+    stub([bothAtOnce, garageSays('One bike, no parts.')]);
 
     await service.ask(OWNER_ID, { question: 'Jaká mám kola?' }, emit);
 
@@ -456,7 +490,7 @@ describe('AiChatService', () => {
 
   it('ends a failed tool call as failed, with its error for admins', async () => {
     mockPrisma.bikes.findMany.mockRejectedValue(new Error('the database is down'));
-    stub([callsTool('get_garage', 'call-1'), saysText('I could not read the garage.')]);
+    stub([callsTool('get_garage', 'call-1'), garageSays('I could not read the garage.')]);
 
     await service.ask(OWNER_ID, { question: 'Jaká mám kola?' }, emit);
 
@@ -472,7 +506,7 @@ describe('AiChatService', () => {
   });
 
   it('counts one AI question however many agents ran', async () => {
-    stub([saysText('You have a Santa Cruz Hightower.')]);
+    stub([garageSays('You have a Santa Cruz Hightower.')]);
 
     await service.ask(OWNER_ID, { question: 'Jaká mám kola?' }, emit);
 
@@ -482,7 +516,7 @@ describe('AiChatService', () => {
 
   it('sends a last turn with the tools switched off when the rounds run out', async () => {
     const model = stub((call) =>
-      isLastWord(call) ? saysText('Ten rounds in.') : callsTool('get_garage', `call-${String(call.messages.length)}`),
+      isLastWord(call) ? garageSays('Ten rounds in.') : callsTool('get_garage', `call-${String(call.messages.length)}`),
     );
 
     await service.ask(OWNER_ID, { question: 'Jaká mám kola?' }, emit);
@@ -505,7 +539,7 @@ describe('AiChatService', () => {
     });
 
     stub(async (call) => {
-      if (isLastWord(call)) return saysText('From what I read, you have one bike.');
+      if (isLastWord(call)) return garageSays('From what I read, you have one bike.');
 
       reachedModel();
       return await new Promise<AIMessage>((_resolve, reject) => {
@@ -545,7 +579,7 @@ describe('AiChatService', () => {
       { role: 'user', content: 'question-failed', status: 'done' },
       ...storedTurn(1, 10),
     ]);
-    const model = stub([saysText('One bike.')]);
+    const model = stub([garageSays('One bike.')]);
 
     await service.ask(OWNER_ID, { question: 'Jaká mám kola?', conversation_id: CONVERSATION_ID }, emit);
 
@@ -560,7 +594,7 @@ describe('AiChatService', () => {
       _sum: { total_tokens: 200_000 },
       _min: { created_at: new Date('2026-09-09T06:00:00.000Z') },
     });
-    const model = stub([saysText('Never asked.')]);
+    const model = stub([garageSays('Never asked.')]);
 
     await service.ask(OWNER_ID, { question: 'Jaká mám kola?' }, emit);
 
@@ -576,7 +610,7 @@ describe('AiChatService', () => {
       _sum: { total_tokens: 199_999 },
       _min: { created_at: new Date('2026-09-09T06:00:00.000Z') },
     });
-    stub([saysText('You have a Santa Cruz Hightower.')]);
+    stub([garageSays('You have a Santa Cruz Hightower.')]);
 
     await service.ask(OWNER_ID, { question: 'Jaká mám kola?' }, emit);
 
@@ -588,7 +622,7 @@ describe('AiChatService', () => {
   });
 
   it('reads a bike that is not the caller as no selection at all', async () => {
-    stub([saysText('You have a Santa Cruz Hightower.')]);
+    stub([garageSays('You have a Santa Cruz Hightower.')]);
 
     await service.ask(OWNER_ID, { question: 'Jaká mám kola?', bike_id: 999 }, emit);
 
@@ -603,7 +637,7 @@ describe('AiChatService', () => {
       ...storedTurn(2, 4500),
       ...storedTurn(1, 4500),
     ]);
-    const model = stub([saysText('The other bike has 1 200 km.')]);
+    const model = stub([garageSays('The other bike has 1 200 km.')]);
 
     await service.ask(OWNER_ID, { question: 'A co to druhé kolo?', conversation_id: CONVERSATION_ID }, emit);
 
@@ -625,7 +659,7 @@ describe('AiChatService', () => {
   it('never cuts the current question, however little history fits', async () => {
     // One turn that alone costs more than the whole budget: the history goes, the question stays.
     mockPrisma.chat_messages.findMany.mockResolvedValue(storedTurn(1, 30_000));
-    const model = stub([saysText('You have a Santa Cruz Hightower.')]);
+    const model = stub([garageSays('You have a Santa Cruz Hightower.')]);
 
     await service.ask(OWNER_ID, { question: 'Jaká mám kola?', conversation_id: CONVERSATION_ID }, emit);
 
@@ -650,7 +684,12 @@ describe('AiChatService', () => {
     await declineSearch();
 
     // The orchestrator offered every agent, and only the compatibility agent ran.
-    expect(toolNames(models.orchestrator?.calls[0] as FakeCall)).toEqual(['garage', 'compatibility', 'diagnostic', 'market']);
+    expect(toolNames(models.orchestrator?.calls[0] as FakeCall)).toEqual([
+      'garage',
+      'compatibility',
+      'diagnostic',
+      'market',
+    ]);
     expect(models.garage?.calls).toHaveLength(0);
     expect(toolNames(model.calls[0])).toEqual(['get_garage', 'list_parts', 'web_search', 'compatibility_result']);
     expect(webSearch.queries).toEqual([{ query: 'Santa Cruz Hightower fork specifications' }]);
@@ -741,7 +780,12 @@ describe('AiChatService', () => {
 
     await service.ask(OWNER_ID, { question: 'Při brzdění mi cvaká přední kolo.' }, emit);
 
-    expect(toolNames(models.orchestrator?.calls[0] as FakeCall)).toEqual(['garage', 'compatibility', 'diagnostic', 'market']);
+    expect(toolNames(models.orchestrator?.calls[0] as FakeCall)).toEqual([
+      'garage',
+      'compatibility',
+      'diagnostic',
+      'market',
+    ]);
     // Bike data, wear, the Manuals and the web - and nothing that reads rides (ADR 0047).
     expect(toolNames(model.calls[0])).toEqual([
       'get_garage',
@@ -812,7 +856,7 @@ describe('AiChatService', () => {
   });
 
   it('refuses to resume a run that is not paused for this user', async () => {
-    stub([saysText('Never asked.')]);
+    stub([garageSays('Never asked.')]);
     mockPrisma.chat_messages.findFirst.mockResolvedValue(null);
 
     await service.resume(OWNER_ID, 'no-such-thread', 'search', emit);
@@ -1101,6 +1145,56 @@ describe('AiChatService', () => {
     expect(thread[0].created_at).toBe(CREATED_AT.toISOString());
   });
 
+  it('saves the cards with the wear numbers read from the database, and reads them back after a reload', async () => {
+    mockServiceTracking.getGarageTrackedActions.mockResolvedValue([WORN_CHAIN_READING]);
+    stub([
+      callsTool('list_tracked_actions', 'call-1'),
+      fillsAnswer('garage_result', {
+        answer: 'Řetěz je za intervalem. Chceš vědět víc?',
+        cards: [
+          // The model's own made-up id is dropped; the owner's reading is filled in.
+          {
+            type: 'wear',
+            tracked_actions: [
+              { component_mounted_id: 31, event_action_id: 5 },
+              { component_mounted_id: 1, event_action_id: 1 },
+            ],
+          },
+          { type: 'choices', options: ['Ano', 'Ne'] },
+        ],
+      }),
+    ]);
+
+    await service.ask(OWNER_ID, { question: 'Jak je na tom řetěz?' }, emit);
+
+    const cards = [
+      {
+        type: 'wear',
+        items: [expect.objectContaining({ bike: 'Santa Cruz Hightower', percentage: 132, current: 1320 })],
+      },
+      { type: 'choices', options: ['Ano', 'Ne'] },
+    ];
+    expect(updated().at(-1)?.data.cards).toEqual(cards);
+    expect(events.at(-1)).toEqual({ type: 'done', message: expect.objectContaining({ cards }) });
+
+    // After a reload the cards come from the saved row, as they were.
+    const saved = updated().at(-1)?.data.cards;
+    mockPrisma.chat_messages.findMany.mockResolvedValue([
+      {
+        id: 2,
+        role: 'assistant',
+        content: 'Řetěz.',
+        bike_id: null,
+        status: 'done',
+        thread_id: null,
+        cards: saved,
+        created_at: CREATED_AT,
+      },
+    ]);
+    const [answer] = await service.getConversation(OWNER_ID, CONVERSATION_ID);
+    expect(answer.cards).toEqual(saved);
+  });
+
   it('deletes every conversation of the logged-in user and nobody else, and says how much it reached', async () => {
     mockPrisma.chat_messages.findMany.mockResolvedValue([]);
     mockPrisma.chat_messages.deleteMany.mockResolvedValue({ count: 4 });
@@ -1124,7 +1218,7 @@ describe('AiChatService', () => {
 
   it('reads the history from the asked conversation only', async () => {
     mockPrisma.chat_messages.findMany.mockResolvedValue(storedTurn(1, 10));
-    const model = stub([saysText('One bike.')]);
+    const model = stub([garageSays('One bike.')]);
 
     await service.ask(OWNER_ID, { question: 'A druhé kolo?', conversation_id: CONVERSATION_ID }, emit);
 
@@ -1144,7 +1238,7 @@ describe('AiChatService', () => {
 
   it('starts a new conversation with no history at all', async () => {
     mockPrisma.chat_messages.findMany.mockResolvedValue(storedTurn(1, 10));
-    const model = stub([saysText('One bike.')]);
+    const model = stub([garageSays('One bike.')]);
 
     await service.ask(OWNER_ID, { question: 'Jaká mám kola?' }, emit);
 
@@ -1156,7 +1250,7 @@ describe('AiChatService', () => {
   });
 
   it("titles a new conversation from the router's first route, in the same call as the intent", async () => {
-    stub([saysText('One bike.')]);
+    stub([garageSays('One bike.')]);
     models.orchestrator = new FakeChatModel(() =>
       callsTool('garage', 'route-1', { intent: 'tvoje kola', title: ' Moje kola ' }),
     );
@@ -1173,7 +1267,7 @@ describe('AiChatService', () => {
   });
 
   it('does not title a conversation on a later question', async () => {
-    stub([saysText('One bike.')]);
+    stub([garageSays('One bike.')]);
     models.orchestrator = new FakeChatModel(() =>
       callsTool('garage', 'route-1', { intent: 'tvoje kola', title: 'Jiný název' }),
     );
@@ -1191,7 +1285,7 @@ describe('AiChatService', () => {
   });
 
   it('keeps a title the owner set before the router named the conversation', async () => {
-    stub([saysText('One bike.')]);
+    stub([garageSays('One bike.')]);
     models.orchestrator = new FakeChatModel(() => callsTool('garage', 'route-1', { intent: 'kola', title: 'Kola' }));
     // The owner renamed it while the run was starting: no row without a title is left.
     mockPrisma.chat_conversations.updateMany.mockResolvedValue({ count: 0 });

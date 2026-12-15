@@ -31,6 +31,7 @@ import { diagnosticAgent, type DiagnosticResult } from '../agents/diagnostic/dia
 import { marketAgent } from '../agents/market/market.agent';
 import { shopperAgent, type ShopperResult } from '../agents/shopper/shopper.agent';
 import type { ShoppedPart } from '../agents/search-worker/search-worker.agent';
+import type { ModelCard } from '../answer-cards';
 import { ChatState, type AgentDeps, type AgentInput, type ChatStateValues, type SavedTurn } from './chat.state';
 
 // The chat as a graph: the orchestrator decides which agent takes the question, the agent
@@ -114,6 +115,7 @@ export interface ChatGraph {
 // What a called agent's node needs from the agent's answer.
 interface CalledAgentResult {
   answer: string;
+  cards: ModelCard[];
   status: AgentRunRecord['status'];
   stop_reason?: StopReason;
   usage: TokenUsage;
@@ -236,7 +238,7 @@ export function buildChatGraph(deps: ChatGraphDeps): ChatGraph {
         calls,
       };
 
-      return { answer: result.answer, runs: [record], ...options.update?.(result) };
+      return { answer: result.answer, cards: result.cards, runs: [record], ...options.update?.(result) };
     };
 
   // ---------- The pause before the Shopper ----------

@@ -7,6 +7,7 @@ import type { ResponseChatMessageDto } from '../dto/response-chat-message.dto';
 import type { ShopperAnswer, ShopperPause } from '../ai-chat.types';
 import type { CompatibilityResult } from '../agents/compatibility/compatibility.agent';
 import type { DiagnosticResult } from '../agents/diagnostic/diagnostic.agent';
+import type { ModelCard } from '../answer-cards';
 import type { Listing, ShoppedPart } from '../agents/search-worker/search-worker.agent';
 
 // What every agent knows about the turn besides the conversation.
@@ -60,6 +61,11 @@ export const ChatState = Annotation.Root({
   answer: Annotation<string>({
     reducer: (all, added) => (all === '' ? added : `${all}\n\n${added}`),
     default: () => '',
+  }),
+  // The cards every agent adds under its part, as the model wrote them; filled in when saved.
+  cards: Annotation<ModelCard[]>({
+    reducer: (all, added) => all.concat(added),
+    default: () => [],
   }),
   // The diagnostic agent's finding; a needed part sends the turn on to the compatibility agent.
   diagnosis: Annotation<DiagnosticResult | undefined>,

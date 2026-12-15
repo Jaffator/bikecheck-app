@@ -17,6 +17,7 @@ import type { StopReason } from '../ai-core/agent-loop';
 import { AskChatDto } from './dto/ask-chat.dto';
 import {
   ResponseChatMessageDto,
+  type ChatCardDto,
   type ChatListingDto,
   type ChatMessageStatus,
   type ChatPauseDto,
@@ -38,6 +39,7 @@ import type {
   ShopperPause,
 } from './ai-chat.types';
 import { ChatRunRegistry } from './chat-run.registry';
+import { filledCards } from './answer-cards';
 import { buildChatGraph, searchedItem, type ChatGraphDeps } from './orchestrator/chat.graph';
 import type { ChatStateValues, SavedTurn, TurnContext } from './orchestrator/chat.state';
 import { langChainTool, shownArgs, type ToolTrace } from './tools/langchain-tool';
@@ -101,6 +103,7 @@ const MESSAGE_SELECT = {
   status: true,
   thread_id: true,
   listings: true,
+  cards: true,
   created_at: true,
 } satisfies Prisma.chat_messagesSelect;
 
@@ -721,6 +724,8 @@ export class AiChatService implements OnModuleInit {
   private async saveTurn(userId: number, state: ChatStateValues, status: ChatMessageStatus): Promise<SavedTurn> {
     const totalTokens = state.runs.reduce((sum, run) => sum + run.input_tokens + run.output_tokens, 0);
     const { saved } = state;
+    // Read before the transaction: the wear numbers come from the database, never from the model.
+    const cards = await filledCards(this.serviceTracking, userId, state.cards);
 
     return await this.prisma.$transaction(async (tx) => {
       if (saved === undefined) await this.billing.countAiQuestion(tx, userId);
@@ -732,6 +737,7 @@ export class AiChatService implements OnModuleInit {
           total_tokens: totalTokens,
           status,
           listings: state.listings,
+          cards: cards.length === 0 ? undefined : (cards as unknown as Prisma.InputJsonValue),
           intent: state.intent,
           ...(state.pause === undefined
             ? {}
@@ -852,6 +858,8 @@ function toMessageDto(message: ChatMessage): ResponseChatMessageDto {
     status: message.status as ChatMessageStatus,
     // Written by the Shopper from its validated listings, so the JSON is that shape.
     ...(Array.isArray(message.listings) ? { listings: message.listings as unknown as ChatListingDto[] } : {}),
+    // Filled in by saveTurn from the card schemas, so the JSON is that shape.
+    ...(Array.isArray(message.cards) ? { cards: message.cards as unknown as ChatCardDto[] } : {}),
   };
 }
 

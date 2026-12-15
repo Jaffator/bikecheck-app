@@ -13,7 +13,7 @@ import { WEB_SEARCH } from '../ai-core/web-search';
 import { MANUAL_SEARCH } from '../ai-core/manual-search';
 import { RecordedWebSearch } from '../ai-core/recorded-web-search.mock';
 import { ModelFactory } from '../ai-core/model-factory';
-import { FakeChatModel, callsTool, saysText } from '../ai-core/fake-chat-model.mock';
+import { FakeChatModel, callsTool, fillsAnswer } from '../ai-core/fake-chat-model.mock';
 import { ChatRunRegistry } from './chat-run.registry';
 import type { ChatStreamEvent } from './ai-chat.types';
 import { endEvents, timelineLines } from './chat-events.mock';
@@ -76,7 +76,7 @@ describe('AiChatService - a run that survives leaving /chat', () => {
       if (call.messages.length < 3) return callsTool('get_garage', 'call-1');
       reached();
       await answered;
-      return saysText(ANSWER);
+      return fillsAnswer('garage_result', { answer: ANSWER });
     });
 
     const module: TestingModule = await Test.createTestingModule({

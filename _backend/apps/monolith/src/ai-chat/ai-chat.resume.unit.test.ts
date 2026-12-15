@@ -25,6 +25,7 @@ jest.mock('./agents/garage/garage.agent', () => ({
       const said = interrupt<string, string>('Search bazaars?');
       return Promise.resolve({
         answer: `You said ${said}.`,
+        cards: [],
         status: 'completed',
         usage: { input_tokens: 10, cached_tokens: 0, output_tokens: 5 },
       });

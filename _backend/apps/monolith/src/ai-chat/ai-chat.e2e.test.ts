@@ -8,7 +8,7 @@ import { AppModule } from '../app.module';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ModelFactory } from '../ai-core/model-factory';
 import type { AgentName } from '../ai-core/ai.config';
-import { FakeChatModel, callsTool, saysText } from '../ai-core/fake-chat-model.mock';
+import { FakeChatModel, callsTool, fillsAnswer } from '../ai-core/fake-chat-model.mock';
 
 // Conversations over HTTP: the router titles a new one, the owner lists, reads, renames and
 // deletes it, and another owner's conversation is 404 everywhere.
@@ -51,7 +51,7 @@ describe('AI chat conversations (e2e)', () => {
         model: (agent: AgentName): FakeChatModel =>
           agent === 'orchestrator'
             ? new FakeChatModel(() => callsTool('garage', 'route-1', { intent: 'kola', title: 'Moje kola' }))
-            : new FakeChatModel(() => saysText('One bike.')),
+            : new FakeChatModel(() => fillsAnswer('garage_result', { answer: 'One bike.' })),
       })
       .compile();
     prisma = moduleFixture.get<PrismaService>(PrismaService);

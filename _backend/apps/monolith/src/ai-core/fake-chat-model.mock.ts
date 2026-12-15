@@ -82,3 +82,20 @@ export function callsTool(name: string, id: string, args: Record<string, unknown
     usage_metadata: { input_tokens: 10, output_tokens: 5, total_tokens: 15 },
   });
 }
+
+// A reply that fills in an agent's answer schema - the tool named by the schema's title.
+export function fillsAnswer(
+  tool: string,
+  args: Record<string, unknown>,
+  tokens: { input: number; output: number } = { input: 10, output: 5 },
+): AIMessage {
+  return new AIMessage({
+    content: '',
+    tool_calls: [{ name: tool, id: `${tool}-call`, args, type: 'tool_call' }],
+    usage_metadata: {
+      input_tokens: tokens.input,
+      output_tokens: tokens.output,
+      total_tokens: tokens.input + tokens.output,
+    },
+  });
+}

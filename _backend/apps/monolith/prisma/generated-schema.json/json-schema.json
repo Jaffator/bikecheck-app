@@ -2226,6 +2226,16 @@
             "null"
           ]
         },
+        "cards": {
+          "type": [
+            "number",
+            "string",
+            "boolean",
+            "object",
+            "array",
+            "null"
+          ]
+        },
         "intent": {
           "type": [
             "string",
