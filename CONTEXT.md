@@ -106,7 +106,7 @@ _Avoid_: Hard delete, purge, permanent archive
 
 **Deleting an Account**:
 Destroying the rider and everything that was theirs — every Bike with all of it, their Rides, their
-own Component Types and Actions, their Reports and the chat thread. Unlike Deleting a Bike it has no
+own Component Types and Actions, their Reports and their chat Conversations. Unlike Deleting a Bike it has no
 reversible act before it: an account is never archived, because an archived account would mean the
 personal data of someone who asked to be deleted is still in the database (ADR 0028). The ceremony
 is the same one — the owner types their email back — and the sheet counts what goes before asking.
@@ -527,3 +527,16 @@ and end (and, for admins, its result), opened by "Rozumím: …". Grows live whi
 made, collapses to one line when done, and is rebuilt the same from the saved answer after a reload
 (ADR 0051).
 _Avoid_: Progress line, "How I got there", trace (that is the stored data behind it), log
+
+**Conversation** (cs **Konverzace**):
+One topic of an owner's AI chat: its questions and answers, titled by the router on the first
+question and renameable. An owner has any number; the model sees only the history of the one it
+answers in, and a pause belongs to its Conversation. At most one answer is made per owner at a time,
+whichever Conversation it is in. Deleted hard, one or all (ADR 0053).
+_Avoid_: Thread, chat (that is the whole feature), session, history (that is the list of them)
+
+**Card** (cs **Karta**):
+A small block of data under an answer: wear bars (`wear`), what was verified and what is missing
+(`checklist`), or 2-4 replies to send with one click (`choices`). The Agent picks the Card and what
+goes in it; the server fills every number. Each Agent offers only its own types (ADR 0054).
+_Avoid_: Widget, attachment, tile, quick reply (that is one `choices` Card)
