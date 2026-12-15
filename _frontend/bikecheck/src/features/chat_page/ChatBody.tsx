@@ -2,7 +2,7 @@
 import type { ReactElement, ReactNode } from "react";
 import { Skeleton, Stack, Text } from "@mantine/core";
 import { useTranslation } from "react-i18next";
-import { BikeFilterChips } from "@/features/service/ui/BikeFilterChips";
+import { ChatBikeMenu } from "@/features/chat/ui/ChatBikeMenu";
 import { ChatThread } from "@/features/chat/ui/ChatThread";
 import { EmptyChat } from "./EmptyChat";
 import type { ChatPage } from "./useChatPage";
@@ -46,15 +46,8 @@ export function ChatBody({ page, composer }: { page: ChatPage; composer?: ReactN
   );
 }
 
-// A garage of one has no all-bikes chip: there is nothing else to ask about.
-export function ChatBikeChips({ page }: { page: ChatPage }): ReactElement {
-  return (
-    <BikeFilterChips
-      bikes={page.garage}
-      selected={page.selectedBikeId}
-      onSelect={page.selectBike}
-      withAllBikes={page.garage.length > 1}
-      opaque
-    />
-  );
+// The composer's bike menu; an empty garage has nothing to pick.
+export function ComposerBike({ page }: { page: ChatPage }): ReactElement | null {
+  if (page.garage.length === 0) return null;
+  return <ChatBikeMenu bikes={page.garage} selected={page.selectedBikeId} onSelect={page.selectBike} />;
 }

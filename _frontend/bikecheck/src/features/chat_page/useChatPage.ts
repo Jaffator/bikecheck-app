@@ -1,14 +1,20 @@
 // What the phone and the desktop chat share: the conversation on screen, the draft and the bike it is about.
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useBillingMe } from "@/features/billing/billing.queries";
 import type { BillingMe } from "@/features/billing/billing.types";
 import { useCountedBikes } from "@/features/billing/useLockedBikes";
+import { hasPro } from "@/features/billing/bikeLimit";
 import { isAtAiLimit } from "@/features/chat/aiLimit";
 import type { Bike } from "@/features/bikes/bikes.types";
 import { useChatConversations, useConversationMessages } from "@/features/chat/chat.queries";
 import type { ChatConversation, ChatMessage, RunConversation, ShopperAnswer } from "@/features/chat/chat.types";
-import { currentConversationId, lockingRun, type ConversationSelection } from "@/features/chat/conversations";
+import {
+  currentConversationId,
+  lastQuestionBike,
+  lockingRun,
+  type ConversationSelection,
+} from "@/features/chat/conversations";
 import { useChatTurn, type ChatFailure, type LiveRun, type PendingTurn } from "@/features/chat/useChatTurn";
 
 export interface ChatPage {
@@ -42,6 +48,8 @@ export interface ChatPage {
   turnCount: number;
   // The plan once the month's Free questions are used up: the limit card replaces the composer.
   atLimit: BillingMe | null;
+  // Free's questions this month, shown at the composer; null for Pro and while billing loads.
+  quota: { used: number; limit: number } | null;
 }
 
 // A bike id the user cannot have typed by hand reads as no selection, the same as in the
@@ -102,9 +110,33 @@ export function useChatPage(): ChatPage {
       ? garage[0].id
       : null;
 
+  // Opening a conversation picks the bike of its last question; a new one keeps the bike in use.
+  // The first one opened keeps a bike the URL came with (/chat?bike=12 from a bike).
+  const loadedMessages = currentId === null ? undefined : messagesQuery.data;
+  const bikeFor = useRef<number | null>(null);
+  const landed = useRef(false);
+  useEffect(() => {
+    if (currentId === null) bikeFor.current = null;
+    if (currentId === null || currentId === bikeFor.current || loadedMessages === undefined) return;
+    const first = !landed.current;
+    landed.current = true;
+    bikeFor.current = currentId;
+    const last = lastQuestionBike(loadedMessages);
+    if (last === undefined || (first && fromUrl !== null)) return;
+    setSearchParams(
+      (params) => {
+        const next = new URLSearchParams(params);
+        if (last === null) next.delete("bike");
+        else next.set("bike", String(last));
+        return next;
+      },
+      { replace: true },
+    );
+  }, [currentId, loadedMessages, fromUrl, setSearchParams]);
+
   const turnCount = (messages?.length ?? 0) + (pending === null || !here ? 0 : 1);
 
-  // A chip changes what the next question is about and nothing else: nothing is written until
+  // The bike menu changes what the next question is about and nothing else: nothing is written until
   // the question is sent.
   function selectBike(next: number | null): void {
     const params = new URLSearchParams(searchParams);
@@ -163,5 +195,9 @@ export function useChatPage(): ChatPage {
     resume,
     turnCount,
     atLimit: billing !== undefined && isAtAiLimit(billing) ? billing : null,
+    quota:
+      billing === undefined || hasPro(billing)
+        ? null
+        : { used: billing.ai_questions_used, limit: billing.ai_questions_limit },
   };
 }

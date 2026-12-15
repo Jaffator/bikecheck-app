@@ -1,5 +1,6 @@
 // One name for a bike across the whole app: what the bike is, not what its owner
-// calls it. The nickname lives on `bikename` and only the garage shows it.
+// calls it. The nickname lives on `bikename`; the garage shows it, and the chat tells two
+// same-named bikes apart by it (chat/bikeNames.ts).
 interface NamedBike {
   bike_brand: string;
   bike_model: string | null;

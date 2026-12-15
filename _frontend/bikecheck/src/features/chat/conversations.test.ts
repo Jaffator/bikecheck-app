@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { conversationDay, currentConversationId, lockingRun, upsertConversation } from "./conversations.ts";
+import { conversationDay, currentConversationId, lastQuestionBike, lockingRun, upsertConversation } from "./conversations.ts";
+import type { ChatMessage } from "./chat.types.ts";
 
 const LIST = [
   { id: 7, title: "Řetězy", updated_at: "2026-12-15T10:00:00.000Z" },
@@ -71,5 +72,24 @@ describe("conversationDay", () => {
     assert.equal(conversationDay(new Date(2026, 11, 14, 23, 59).toISOString(), now), "yesterday");
     assert.equal(conversationDay(new Date(2026, 11, 14, 0, 0).toISOString(), now), "yesterday");
     assert.equal(conversationDay(new Date(2026, 11, 13, 23, 59).toISOString(), now), "date");
+  });
+});
+
+describe("lastQuestionBike", () => {
+  const message = (id: number, role: "user" | "assistant", bike_id: number | null): ChatMessage => ({
+    id,
+    conversation_id: 7,
+    role,
+    content: "",
+    bike_id,
+    created_at: NOW,
+    status: "done",
+  });
+  it("is the bike of the last question", () => {
+    assert.equal(lastQuestionBike([message(1, "user", 4), message(2, "assistant", 4), message(3, "user", null), message(4, "assistant", 9)]), null);
+    assert.equal(lastQuestionBike([message(1, "user", 4), message(2, "assistant", null)]), 4);
+  });
+  it("is undefined with no question", () => {
+    assert.equal(lastQuestionBike([]), undefined);
   });
 });

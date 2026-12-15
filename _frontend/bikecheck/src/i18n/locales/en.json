@@ -372,6 +372,9 @@
     "placeholder": "Ask anything…",
     "question": "Question",
     "send": "Send",
+    "bike": "Bike for the question",
+    "quota": "{{used}} / {{limit}} questions",
+    "quotaShort": "{{used}}/{{limit}}",
     "reconnecting": "I lost the connection, reconnecting…",
     "answerFailed": "This one could not be answered. Please ask again.",
     "pause": {

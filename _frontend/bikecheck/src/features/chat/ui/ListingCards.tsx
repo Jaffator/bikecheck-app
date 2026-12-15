@@ -50,7 +50,7 @@ export function ListingCards({ listings }: { listings: ChatListing[] }): ReactEl
           style={{
             borderRadius: 16,
             border: "1px solid var(--color-border-subtle)",
-            backgroundColor: "var(--mantine-color-cards-6)",
+            backgroundColor: "var(--color-chat-surface)",
           }}
         >
           <Group justify="space-between" wrap="nowrap" align="flex-start" gap={12}>

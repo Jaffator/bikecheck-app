@@ -128,6 +128,9 @@
   --color-surface-raised: #2a2a2a;
   --color-border-raised: #373737;
   --color-surface-well: #161616;
+  /* The chat sits a step warmer than the app's cards: the question bubble, the composer and answer cards. */
+  --color-chat-bubble: #21201e;
+  --color-chat-surface: #1a1918;
 
   --font-sans: "Geist", sans-serif;
 

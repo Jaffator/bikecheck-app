@@ -7,7 +7,7 @@ import { ChatActionsMenu } from "@/features/chat/ui/ChatActionsMenu";
 import { AiLimitCard } from "@/features/chat/ui/AiLimitCard";
 import { ChatComposerInline } from "@/features/chat/ui/ChatComposer";
 import { ChatHistorySheet } from "@/features/chat/ui/ChatHistorySheet";
-import { ChatBikeChips, ChatBody } from "./ChatBody";
+import { ChatBody, ComposerBike } from "./ChatBody";
 import { useChatHeader } from "./useChatHeader";
 import { useChatPage } from "./useChatPage";
 
@@ -54,7 +54,8 @@ export function ChatDesktop(): ReactElement {
             onCleared={page.newConversation}
           />
         }
-        chips={page.garage.length === 0 ? undefined : <ChatBikeChips page={page} />}
+        bike={<ComposerBike page={page} />}
+        quota={page.quota}
       />
     );
 

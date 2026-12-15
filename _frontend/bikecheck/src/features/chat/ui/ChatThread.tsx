@@ -1,19 +1,20 @@
 // The thread itself: alternating turns, each answer led by its run timeline - live while the turn
 // is worked out, saved once it is. An answer is prose; only the Shopper's listings are cards.
-import { Fragment, type ReactElement, type ReactNode } from "react";
+import { Fragment, useMemo, type ReactElement, type ReactNode } from "react";
 import { Box, Divider, Group, Stack, Text } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import Bikecheck from "@/assets/icons/bikecheck/bikecheck.svg?react";
 import type { Bike } from "@/features/bikes/bikes.types";
 import { bikeTitle } from "@/features/bikes/bikeTitle";
+import { chatBikeNames } from "../bikeNames";
 import type { ChatMessage, ShopperAnswer } from "../chat.types";
 import { freshRun, type LiveRun, type PendingTurn } from "../useChatTurn";
 import { ListingCards } from "./ListingCards";
 import { RunTimeline, SavedRunTimeline } from "./RunTimeline";
 import { ShopperPauseActions } from "./ShopperPauseActions";
 
-const MARK_SIZE = 24;
+const MARK_SIZE = 28;
 
 interface ChatThreadProps {
   messages: ChatMessage[];
@@ -31,6 +32,7 @@ interface ChatThreadProps {
 
 export function ChatThread({ messages, bikes, pending, live, onResume, running }: ChatThreadProps): ReactElement {
   const { t } = useTranslation();
+  const names = useMemo(() => chatBikeNames(bikes, bikeTitle), [bikes]);
   const last = messages.length === 0 ? null : messages[messages.length - 1];
   // What the thread was about when the last saved message was written, which is what the turn
   // on the wire is compared against.
@@ -46,7 +48,7 @@ export function ChatThread({ messages, bikes, pending, live, onResume, running }
 
         return (
           <Fragment key={message.id}>
-            {changed && <SubjectDivider label={bikeLabel(bikes, message.bike_id, t)} />}
+            {changed && <SubjectDivider label={bikeLabel(names, message.bike_id, t)} />}
             {message.role === "user" ? (
               <Question text={message.content} />
             ) : message.status === "running" ? (
@@ -63,7 +65,7 @@ export function ChatThread({ messages, bikes, pending, live, onResume, running }
       {showPending && (
         <>
           {messages.length > 0 && pending.bikeId !== subject && (
-            <SubjectDivider label={bikeLabel(bikes, pending.bikeId, t)} />
+            <SubjectDivider label={bikeLabel(names, pending.bikeId, t)} />
           )}
           <Question text={pending.question} />
           {live !== null && (
@@ -77,12 +79,10 @@ export function ChatThread({ messages, bikes, pending, live, onResume, running }
   );
 }
 
-// The bike a turn was asked about, by the name the garage gives it. An id no bike of the
-// user's answers to - an archived one among them - reads as all bikes, as the picker does.
-function bikeLabel(bikes: Bike[], bikeId: number | null, t: TFunction): string {
-  const bike = bikeId === null ? undefined : bikes.find((candidate) => candidate.id === bikeId);
-
-  return bike === undefined ? t("service.allBikes") : bikeTitle(bike);
+// The bike a turn was asked about, by the name the bike menu gives it. An id no bike of the
+// user's answers to - an archived one among them - reads as all bikes, as the menu does.
+function bikeLabel(names: Map<number, string>, bikeId: number | null, t: TFunction): string {
+  return (bikeId === null ? undefined : names.get(bikeId)) ?? t("service.allBikes");
 }
 
 // Where the thread changed subject. It names what follows it, never what came before: the
@@ -104,7 +104,7 @@ function SubjectDivider({ label }: { label: string }): ReactElement {
 // The user's turn sits right on a raised grey; the app's mark tells the other speaker apart.
 function Question({ text }: { text: string }): ReactElement {
   return (
-    <Box className="self-end max-w-[85%] rounded-2xl rounded-br-sm bg-surface-raised px-4 py-2">
+    <Box className="self-end max-w-[85%] rounded-2xl rounded-br-sm bg-chat-bubble px-4 py-2">
       <Text size="sm" c="text.6" style={{ whiteSpace: "pre-wrap" }}>
         {text}
       </Text>
@@ -129,7 +129,7 @@ function Answer({ message, bikes, live, onResume, running = false }: AnswerProps
       <Stack gap={12}>
         {live === undefined ? <SavedRunTimeline message={message} bikes={bikes} /> : <RunTimeline timeline={live.timeline} live={live} bikes={bikes} />}
         {message.content !== "" && (
-          <Text size="sm" c="text.6" className="leading-relaxed" style={{ whiteSpace: "pre-wrap" }}>
+          <Text fz={15} c="text.6" className="leading-relaxed" style={{ whiteSpace: "pre-wrap" }}>
             {message.content}
           </Text>
         )}
@@ -153,9 +153,9 @@ function AssistantTurn({ children }: { children: ReactNode }): ReactElement {
           h={MARK_SIZE}
           bg="primary.6"
           c="textDark.6"
-          style={{ borderRadius: 6, display: "flex", alignItems: "center", justifyContent: "center" }}
+          style={{ borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center" }}
         >
-          <Bikecheck width={16} height={10} />
+          <Bikecheck width={18} height={11} />
         </Box>
       </Box>
       <Box pt={2} style={{ minWidth: 0, flexGrow: 1 }}>

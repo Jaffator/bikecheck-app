@@ -1,5 +1,5 @@
 // Chat page. Conversations per user, a question typed at the bottom, and the run timeline while
-// the answer is worked out. The bike bar rides on the composer and says what a question is about
+// the answer is worked out. The bike menu sits in the composer and says what a question is about
 // before it is sent.
 import { useCallback, useEffect, useState, type ReactElement } from "react";
 import { Box } from "@mantine/core";
@@ -8,12 +8,12 @@ import { ChatActionsMenu } from "@/features/chat/ui/ChatActionsMenu";
 import { AiLimitCardPinned } from "@/features/chat/ui/AiLimitCard";
 import { ChatHistorySheet } from "@/features/chat/ui/ChatHistorySheet";
 import { useIsDesktop } from "@/layout/breakpoints";
-import { ChatBikeChips, ChatBody } from "./ChatBody";
+import { ChatBody, ComposerBike } from "./ChatBody";
 import { ChatDesktop } from "./ChatDesktop";
 import { useChatHeader } from "./useChatHeader";
 import { useChatPage } from "./useChatPage";
 
-// Room for the composer, which floats and so keeps nothing clear of itself. The bike bar
+// Room for the composer, which floats and so keeps nothing clear of itself. The bike menu
 // rides on it, so its row is part of the gap.
 const COMPOSER_ROOM = "calc(9rem + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 10px)))";
 
@@ -60,7 +60,8 @@ function ChatPhone(): ReactElement {
               onCleared={page.newConversation}
             />
           }
-          chips={page.garage.length === 0 ? undefined : <ChatBikeChips page={page} />}
+          bike={<ComposerBike page={page} />}
+          quota={page.quota}
         />
       )}
       <ChatHistorySheet

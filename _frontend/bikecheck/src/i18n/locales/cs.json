@@ -390,6 +390,9 @@
     "placeholder": "Zeptej se na cokoliv…",
     "question": "Otázka",
     "send": "Odeslat",
+    "bike": "Kolo dotazu",
+    "quota": "{{used}} / {{limit}} dotazů",
+    "quotaShort": "{{used}}/{{limit}}",
     "reconnecting": "Ztratil jsem spojení, připojuji se zpátky…",
     "answerFailed": "Na tohle se odpověď nepovedla. Zeptej se prosím znovu.",
     "pause": {

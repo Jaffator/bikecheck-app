@@ -1,6 +1,6 @@
 // Which conversation the chat page is on and what the list says about it. No imports beyond
 // types, so `npm test` runs it under plain Node.
-import type { ChatConversation, RunConversation } from "./chat.types";
+import type { ChatConversation, ChatMessage, RunConversation } from "./chat.types";
 
 // What the owner picked: a conversation, a new one, or nothing yet (the last conversation).
 export type ConversationSelection = number | "new" | null;
@@ -44,4 +44,9 @@ export function conversationDay(iso: string, now: Date): "today" | "yesterday" |
   if (day.getTime() >= midnight) return "today";
   const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).getTime();
   return day.getTime() >= yesterday ? "yesterday" : "date";
+}
+
+// ---------- The bike of a conversation's last question; undefined when it has none ----------
+export function lastQuestionBike(messages: ChatMessage[]): number | null | undefined {
+  return messages.findLast((message) => message.role === "user")?.bike_id;
 }
