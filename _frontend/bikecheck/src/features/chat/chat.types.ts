@@ -1,5 +1,6 @@
 // Backend ai-chat response types. The streamed route is written by hand: `gen:api` reads
 // OpenAPI, which cannot describe a body delivered one line at a time.
+import type { AttentionLevel, WearAxis } from "../service_tracking/tracking.types";
 
 export type ChatRole = "user" | "assistant";
 
@@ -24,6 +25,26 @@ export interface ChatListing {
   link: string;
   source: string;
 }
+
+// One Tracked Action on a wear card; every number is the server's, read from the database.
+export interface ChatWearItem {
+  bike_id: number;
+  bike: string;
+  component_type: string;
+  component_desc: string;
+  action_name: string;
+  axis: WearAxis;
+  current: number;
+  interval: number;
+  percentage: number;
+  level: AttentionLevel;
+}
+
+// The small cards under an answer: wear bars, verified / missing, and answers to send on a click.
+export type ChatCard =
+  | { type: "wear"; items: ChatWearItem[] }
+  | { type: "checklist"; verified: string[]; missing: string[] }
+  | { type: "choices"; options: string[] };
 
 // One conversation in the owner's list, newest question first. Title null until the router names it.
 export interface ChatConversation {
@@ -54,6 +75,8 @@ export interface ChatMessage {
   pause?: ChatPause;
   // Only on the Shopper's answer.
   listings?: ChatListing[];
+  // Only on an answer the agent added cards to.
+  cards?: ChatCard[];
 }
 
 // The saved run timeline of one answer: the rows the live events drew, read back. Admins also

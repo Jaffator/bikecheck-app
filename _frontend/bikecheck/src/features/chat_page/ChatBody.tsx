@@ -40,6 +40,7 @@ export function ChatBody({ page, composer }: { page: ChatPage; composer?: ReactN
           live={page.live}
           onResume={page.resume}
           running={page.running}
+          onChoose={page.sendQuestion}
         />
       )}
     </>

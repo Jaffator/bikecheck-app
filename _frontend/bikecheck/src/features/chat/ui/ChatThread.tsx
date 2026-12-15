@@ -1,5 +1,5 @@
 // The thread itself: alternating turns, each answer led by its run timeline - live while the turn
-// is worked out, saved once it is. An answer is prose; only the Shopper's listings are cards.
+// is worked out, saved once it is. Under an answer its cards, and the Shopper's listings.
 import { Fragment, useMemo, type ReactElement, type ReactNode } from "react";
 import { Box, Divider, Group, Stack, Text } from "@mantine/core";
 import { useTranslation } from "react-i18next";
@@ -7,9 +7,11 @@ import type { TFunction } from "i18next";
 import Bikecheck from "@/assets/icons/bikecheck/bikecheck.svg?react";
 import type { Bike } from "@/features/bikes/bikes.types";
 import { bikeTitle } from "@/features/bikes/bikeTitle";
+import { latestChoicesId } from "../answerCards";
 import { chatBikeNames } from "../bikeNames";
 import type { ChatMessage, ShopperAnswer } from "../chat.types";
 import { freshRun, type LiveRun, type PendingTurn } from "../useChatTurn";
+import { AnswerCards } from "./AnswerCards";
 import { ListingCards } from "./ListingCards";
 import { RunTimeline, SavedRunTimeline } from "./RunTimeline";
 import { ShopperPauseActions } from "./ShopperPauseActions";
@@ -28,9 +30,19 @@ interface ChatThreadProps {
   onResume: (threadId: string, answer: ShopperAnswer) => void;
   // A run is being watched, so a pause cannot be answered yet.
   running: boolean;
+  // A choice clicked under the latest answer, sent as the next question.
+  onChoose: (option: string) => void;
 }
 
-export function ChatThread({ messages, bikes, pending, live, onResume, running }: ChatThreadProps): ReactElement {
+export function ChatThread({
+  messages,
+  bikes,
+  pending,
+  live,
+  onResume,
+  running,
+  onChoose,
+}: ChatThreadProps): ReactElement {
   const { t } = useTranslation();
   const names = useMemo(() => chatBikeNames(bikes, bikeTitle), [bikes]);
   const last = messages.length === 0 ? null : messages[messages.length - 1];
@@ -39,6 +51,8 @@ export function ChatThread({ messages, bikes, pending, live, onResume, running }
   const subject = last === null ? null : last.bike_id;
   // Once the thread holds the run's running answer, the local question would be a second copy.
   const showPending = pending !== null && !(last?.role === "assistant" && last.status === "running");
+  // Choices go as soon as any next question is out.
+  const choicesId = latestChoicesId(messages, pending !== null || running);
 
   return (
     <Stack gap={20}>
@@ -53,11 +67,23 @@ export function ChatThread({ messages, bikes, pending, live, onResume, running }
               <Question text={message.content} />
             ) : message.status === "running" ? (
               // A resumed answer already says something; it stays under the growing timeline.
-              <Answer message={message} bikes={bikes} live={live ?? freshRun(Date.parse(message.created_at))} />
+              <Answer
+                message={message}
+                bikes={bikes}
+                bikeNames={names}
+                live={live ?? freshRun(Date.parse(message.created_at))}
+              />
             ) : message.status === "failed" ? (
               <FailedAnswer />
             ) : (
-              <Answer message={message} bikes={bikes} onResume={onResume} running={running} />
+              <Answer
+                message={message}
+                bikes={bikes}
+                bikeNames={names}
+                onResume={onResume}
+                running={running}
+                onChoose={message.id === choicesId ? onChoose : undefined}
+              />
             )}
           </Fragment>
         );
@@ -115,15 +141,18 @@ function Question({ text }: { text: string }): ReactElement {
 interface AnswerProps {
   message: ChatMessage;
   bikes: Bike[];
+  bikeNames: Map<number, string>;
   // Set on an answer still running (before the attach: counting from its start); no actions yet.
   live?: LiveRun;
   onResume?: (threadId: string, answer: ShopperAnswer) => void;
   running?: boolean;
+  // Set only on the answer whose choices are still shown.
+  onChoose?: (option: string) => void;
 }
 
 // The timeline, then bare text, so a long answer reads as one continuous sentence rather than a
-// document; under it the listings and the pause's actions.
-function Answer({ message, bikes, live, onResume, running = false }: AnswerProps): ReactElement {
+// document; under it the cards, the listings and the pause's actions.
+function Answer({ message, bikes, bikeNames, live, onResume, running = false, onChoose }: AnswerProps): ReactElement {
   return (
     <AssistantTurn>
       <Stack gap={12}>
@@ -134,6 +163,7 @@ function Answer({ message, bikes, live, onResume, running = false }: AnswerProps
           </Text>
         )}
       </Stack>
+      {message.cards !== undefined && <AnswerCards cards={message.cards} bikeNames={bikeNames} onChoose={onChoose} />}
       {message.listings !== undefined && <ListingCards listings={message.listings} />}
       {onResume !== undefined && message.pause !== undefined && (
         <ShopperPauseActions pause={message.pause} onResume={onResume} disabled={running} />

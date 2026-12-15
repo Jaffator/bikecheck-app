@@ -387,6 +387,10 @@
       "range_one": "{{count}} listing · {{range}}",
       "range_other": "{{count}} listings · {{range}}"
     },
+    "cards": {
+      "verified": "Verified",
+      "missing": "Missing"
+    },
     "failed": "The answer could not be fetched. Please try again.",
     "timeout": "The answer took too long. Try a simpler question.",
     "budget": "Today's question limit is spent. Try again at {{time}}.",
