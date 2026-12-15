@@ -25,10 +25,24 @@ export interface ChatListing {
   source: string;
 }
 
-// One turn of the thread as GET /ai-chat/thread returns it. What the model did to answer is
-// never returned: the thread is what was said, not how it was found out.
+// One conversation in the owner's list, newest question first. Title null until the router names it.
+export interface ChatConversation {
+  id: number;
+  title: string | null;
+  updated_at: string;
+}
+
+// The conversation a run is in; id null until a new conversation's first question is saved.
+export interface RunConversation {
+  id: number | null;
+  title: string | null;
+}
+
+// One turn of a conversation as GET /ai-chat/conversations/:id/messages returns it. What the model
+// did to answer is never returned: the thread is what was said, not how it was found out.
 export interface ChatMessage {
   id: number;
+  conversation_id: number;
   role: ChatRole;
   content: string;
   // The bike the picker had bound when the question was asked; a change between consecutive
@@ -98,9 +112,8 @@ export interface AnswerTrace {
 // The owner's answer to the "search bazaars?" pause.
 export type ShopperAnswer = "search" | "decline";
 
-// What deleting the thread answers with: how many messages it reached. The count is the
-// server's, never the length of the thread the page happened to be showing.
-export interface ChatThreadDeleted {
+// What deleting a conversation, or all of them, answers with: how many messages it reached.
+export interface ChatDeleted {
   count: number;
 }
 
@@ -127,6 +140,8 @@ export type ChatTimelineEvent =
 
 export type ChatStreamEvent =
   | ChatTimelineEvent
+  // Where the run is: at its start, and again once the router titles a new conversation.
+  | { type: "conversation"; conversation_id: number; title: string | null }
   | { type: "ping" }
   | { type: "interrupt"; thread_id: string; value: { kind: ChatPause["kind"]; part: string; message: ChatMessage } }
   | { type: "done"; message: ChatMessage }

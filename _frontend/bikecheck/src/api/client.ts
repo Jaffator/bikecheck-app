@@ -14,12 +14,16 @@ export class ApiError extends Error {
   readonly status: number;
   // Server-provided validation messages.
   readonly details: string[];
+  // The whole JSON body, for fields the server adds beside its message (a 409's conversation).
+  readonly body: unknown;
 
-  constructor(status: number, message: string, details: string[] = []) {
+  constructor(status: number, message: string, body: unknown = null) {
+    const details = extractErrorDetails(body);
     super(details.length > 0 ? `${message} — ${details.join("; ")}` : message);
     this.name = "ApiError";
     this.status = status;
     this.details = details;
+    this.body = body;
   }
 }
 
@@ -108,7 +112,7 @@ async function apiRequest(path: string, options?: RequestInit, retried = false):
     throw new ApiError(
       response.status,
       `API request failed: ${response.status} ${response.statusText}`,
-      extractErrorDetails(body),
+      body,
     );
   }
 

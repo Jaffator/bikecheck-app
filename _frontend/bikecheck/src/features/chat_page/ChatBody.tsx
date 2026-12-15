@@ -1,5 +1,5 @@
 // The pieces of the chat page the phone and the desktop draw alike.
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { Skeleton, Stack, Text } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 import { BikeFilterChips } from "@/features/service/ui/BikeFilterChips";
@@ -7,8 +7,9 @@ import { ChatThread } from "@/features/chat/ui/ChatThread";
 import { EmptyChat } from "./EmptyChat";
 import type { ChatPage } from "./useChatPage";
 
-// The thread, or what stands in for it while it loads, fails or is still empty.
-export function ChatBody({ page }: { page: ChatPage }): ReactElement {
+// The thread, or what stands in for it while it loads, fails or is still empty. `composer` is
+// desktop's large one, which the empty state carries under its greeting.
+export function ChatBody({ page, composer }: { page: ChatPage; composer?: ReactNode }): ReactElement {
   const { t } = useTranslation();
   const { isLoading, isError, turnCount } = page;
 
@@ -22,7 +23,15 @@ export function ChatBody({ page }: { page: ChatPage }): ReactElement {
         </Stack>
       )}
       {isError && <Text c="red">{t("chat.loadFailed")}</Text>}
-      {!isLoading && !isError && turnCount === 0 && <EmptyChat />}
+      {!isLoading && !isError && turnCount === 0 && (
+        <EmptyChat
+          conversations={page.conversations ?? []}
+          onOpen={page.openConversation}
+          onAsk={page.sendQuestion}
+          disabled={page.running}
+          composer={composer}
+        />
+      )}
       {!isLoading && !isError && turnCount > 0 && (
         <ChatThread
           messages={page.messages ?? []}

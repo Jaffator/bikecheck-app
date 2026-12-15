@@ -1,39 +1,67 @@
-// Chat API requests. The thread is an ordinary JSON GET; the question is not - it is answered
+// Chat API requests. The conversations are ordinary JSON; the question is not - it is answered
 // on a held connection, so its body is read by hand rather than through apiFetch.
 import { apiFetch, apiFetchStream } from "@/api/client";
 import type {
   AnswerTrace,
+  ChatConversation,
+  ChatDeleted,
   ChatMessage,
   ChatStreamEvent,
-  ChatThreadDeleted,
   ShopperAnswer,
 } from "./chat.types";
 
 // The longest question the backend accepts.
 export const QUESTION_MAX_LENGTH = 2000;
 
-export async function getChatThread(): Promise<ChatMessage[]> {
-  return apiFetch<ChatMessage[]>("/ai-chat/thread");
+// The owner's conversations, newest question first.
+export async function getChatConversations(): Promise<ChatConversation[]> {
+  return apiFetch<ChatConversation[]>("/ai-chat/conversations");
 }
 
-// DELETE /ai-chat/thread - throws the whole thread away, for good. There is nothing to
-// revoke first and nothing to restore: hard deletion is what "delete my chat" has to mean.
-export async function deleteChatThread(): Promise<ChatThreadDeleted> {
-  return apiFetch<ChatThreadDeleted>("/ai-chat/thread", { method: "DELETE" });
+// One conversation's messages, oldest first.
+export async function getConversationMessages(conversationId: number): Promise<ChatMessage[]> {
+  return apiFetch<ChatMessage[]>(`/ai-chat/conversations/${String(conversationId)}/messages`);
+}
+
+export async function renameConversation(conversationId: number, title: string): Promise<ChatConversation> {
+  return apiFetch<ChatConversation>(`/ai-chat/conversations/${String(conversationId)}`, {
+    method: "PATCH",
+    body: JSON.stringify({ title }),
+  });
+}
+
+// Hard delete: nothing to restore, which is what deleting a conversation has to mean.
+export async function deleteConversation(conversationId: number): Promise<ChatDeleted> {
+  return apiFetch<ChatDeleted>(`/ai-chat/conversations/${String(conversationId)}`, { method: "DELETE" });
+}
+
+// "Delete my chat": every conversation, for good.
+export async function deleteAllConversations(): Promise<ChatDeleted> {
+  return apiFetch<ChatDeleted>("/ai-chat/conversations", { method: "DELETE" });
+}
+
+// The question asked: its text, the bike the picker had bound (null is all bikes) and the
+// conversation it is asked in (null starts a new one).
+export interface ChatQuestion {
+  question: string;
+  bikeId: number | null;
+  conversationId: number | null;
 }
 
 // One question, answered while the caller holds the line. Every line of the NDJSON body is
-// handed to `onEvent` as it arrives, so the run timeline grows as the run does. `bikeId` is what the
-// picker had bound when send was pressed - null is all bikes, and the field is left out.
+// handed to `onEvent` as it arrives, so the run timeline grows as the run does.
 export async function askChat(
-  question: string,
-  bikeId: number | null,
+  { question, bikeId, conversationId }: ChatQuestion,
   onEvent: (event: ChatStreamEvent) => void,
   signal: AbortSignal,
 ): Promise<void> {
   const response = await apiFetchStream("/ai-chat", {
     method: "POST",
-    body: JSON.stringify(bikeId === null ? { question } : { question, bike_id: bikeId }),
+    body: JSON.stringify({
+      question,
+      ...(bikeId === null ? {} : { bike_id: bikeId }),
+      ...(conversationId === null ? {} : { conversation_id: conversationId }),
+    }),
     signal,
   });
   await readEvents(response, onEvent);

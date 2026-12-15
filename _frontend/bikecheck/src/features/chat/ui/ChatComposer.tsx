@@ -1,7 +1,7 @@
 // Where the question is typed. Pinned to the bottom edge (docs/ui/pinned-action-bar.md); chat
 // is a sub-page, so no tab bar stands under it.
 import type { CSSProperties, ReactElement, ReactNode } from "react";
-import { ActionIcon, Box, Group, Stack, Text, Textarea, type BoxProps } from "@mantine/core";
+import { ActionIcon, Anchor, Box, Group, Stack, Text, Textarea, type BoxProps } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 import { Send } from "lucide-react";
 import { useKeyboardOffset } from "@/hooks/useKeyboardOffset";
@@ -28,6 +28,8 @@ const FIELD_STYLES = {
     paddingTop: 0,
     paddingBottom: 0,
     minHeight: 0,
+    // A locked field stays on the pill rather than taking Mantine's light disabled fill.
+    backgroundColor: "transparent",
   } as CSSProperties,
 };
 
@@ -43,6 +45,9 @@ interface ChatComposerProps {
   // The bike bar, which rides directly above the pill so the subject is read where the
   // question is typed.
   chips?: ReactNode;
+  // The owner's run is in another conversation: the field is locked and links to it.
+  // Title null until the router names it.
+  locked?: { title: string | null; onOpen: () => void };
 }
 
 export function ChatComposer(props: ChatComposerProps): ReactElement {
@@ -97,12 +102,13 @@ function ComposerBar({
   failed,
   actions,
   chips,
+  locked,
   width,
   sendOnEnter = false,
 }: ChatComposerProps & { width: BoxProps["w"]; sendOnEnter?: boolean }): ReactElement {
   const { t, i18n } = useTranslation();
   const empty = value.trim().length === 0;
-  const disabled = empty || running;
+  const disabled = empty || running || locked !== undefined;
 
   return (
     <>
@@ -137,6 +143,14 @@ function ComposerBar({
               : t(failed.reason === "timeout" ? "chat.timeout" : "chat.failed")}
           </Text>
         )}
+        {locked !== undefined && (
+          <Text fz={13} c="var(--color-text-dim)">
+            {t("chat.conversation.lockedPrefix")}
+            <Anchor component="button" type="button" fz={13} c="primary.6" onClick={locked.onOpen}>
+              {t("chat.conversation.lockedTitle", { title: locked.title ?? t("chat.conversation.new") })}
+            </Anchor>
+          </Text>
+        )}
         {/* Centred rather than bottom-aligned: with one line of question the button reads as
             sitting low on the pill otherwise. */}
         <Group gap={8} wrap="nowrap" align="center">
@@ -150,6 +164,7 @@ function ComposerBar({
             minRows={1}
             maxRows={4}
             maxLength={QUESTION_MAX_LENGTH}
+            disabled={locked !== undefined}
             className="flex-1"
             styles={FIELD_STYLES}
             onChange={(event) => onChange(event.currentTarget.value)}

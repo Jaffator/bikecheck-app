@@ -1,7 +1,7 @@
 # Testing
 
-All automated tests live in the backend, and the frontend has none. Each check below is run
-from the folder named in its command.
+Most automated tests live in the backend. Each check below is run from the folder named in its
+command.
 
 ## Typecheck
 
@@ -11,6 +11,15 @@ cd _backend && npx tsc --noEmit -p apps/monolith/tsconfig.app.json
 ```
 
 A bare `npx tsc --noEmit` checks nothing in either app.
+
+## Frontend: unit tests
+
+Pure logic only (no React, no imports beyond types), as `*.test.ts` beside the file, run by
+Node's own test runner. `tsconfig.node.json` typechecks them.
+
+```bash
+cd _frontend/bikecheck && npm test
+```
 
 ## Backend: Jest projects
 

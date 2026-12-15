@@ -1,4 +1,4 @@
-// What the phone and the desktop chat share: the thread, the draft and the bike it is about.
+// What the phone and the desktop chat share: the conversation on screen, the draft and the bike it is about.
 import { useCallback, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useBillingMe } from "@/features/billing/billing.queries";
@@ -6,12 +6,22 @@ import type { BillingMe } from "@/features/billing/billing.types";
 import { useCountedBikes } from "@/features/billing/useLockedBikes";
 import { isAtAiLimit } from "@/features/chat/aiLimit";
 import type { Bike } from "@/features/bikes/bikes.types";
-import { useChatThread } from "@/features/chat/chat.queries";
-import type { ChatMessage, ShopperAnswer } from "@/features/chat/chat.types";
+import { useChatConversations, useConversationMessages } from "@/features/chat/chat.queries";
+import type { ChatConversation, ChatMessage, RunConversation, ShopperAnswer } from "@/features/chat/chat.types";
+import { currentConversationId, lockingRun, type ConversationSelection } from "@/features/chat/conversations";
 import { useChatTurn, type ChatFailure, type LiveRun, type PendingTurn } from "@/features/chat/useChatTurn";
 
 export interface ChatPage {
   garage: Bike[];
+  conversations: ChatConversation[] | undefined;
+  // The conversation on screen; null is the empty state.
+  conversation: ChatConversation | null;
+  openConversation: (id: number) => void;
+  // The empty state; the first question there creates the conversation.
+  newConversation: () => void;
+  // The run in another conversation that locks the composer here, with the way to it.
+  lockedBy: RunConversation | null;
+  locked: { title: string | null; onOpen: () => void } | undefined;
   messages: ChatMessage[] | undefined;
   isLoading: boolean;
   isError: boolean;
@@ -25,10 +35,10 @@ export interface ChatPage {
   selectedBikeId: number | null;
   selectBike: (next: number | null) => void;
   send: () => void;
+  // A suggestion: sent at once rather than put in the field.
+  sendQuestion: (question: string) => void;
   // The owner's answer to a paused run's "search bazaars?".
   resume: (threadId: string, answer: ShopperAnswer) => void;
-  // What is actually stored, which is the only thing deleting the thread can reach.
-  storedCount: number;
   turnCount: number;
   // The plan once the month's Free questions are used up: the limit card replaces the composer.
   atLimit: BillingMe | null;
@@ -45,12 +55,40 @@ function parseBikeId(raw: string | null): number | null {
 export function useChatPage(): ChatPage {
   const [searchParams, setSearchParams] = useSearchParams();
   const { data: bikes } = useCountedBikes();
-  const { data: messages, isLoading, isError } = useChatThread();
+  const conversationsQuery = useChatConversations();
+  const conversations = conversationsQuery.data;
+  const [selection, setSelection] = useState<ConversationSelection>(null);
+  const currentId = currentConversationId(selection, conversations);
+  const messagesQuery = useConversationMessages(currentId);
+  const messages = currentId === null ? [] : messagesQuery.data;
+  const isLoading = conversationsQuery.isLoading || (currentId !== null && messagesQuery.isLoading);
+  const isError = conversationsQuery.isError || (currentId !== null && messagesQuery.isError);
   const { data: billing } = useBillingMe();
   const [draft, setDraft] = useState("");
   // A turn that produced nothing puts its question back where it was typed.
   const restoreQuestion = useCallback((question: string): void => setDraft(question), []);
-  const { pending, live, failed, ask, resume } = useChatTurn(restoreQuestion, messages);
+  const { pending, live, failed, runConversation, ask, resume } = useChatTurn(restoreQuestion, currentId, messages);
+
+  // Opening shows the last conversation, pinned so a run moving another one up does not swap it.
+  const newest = conversations?.[0]?.id ?? null;
+  if (selection === null && newest !== null) setSelection(newest);
+
+  // A question from the empty state follows its new conversation once the server names it -
+  // once, so "Nová konverzace" during that run is not pulled back.
+  const createdId = pending?.conversationId === null ? (runConversation?.id ?? null) : null;
+  const [followed, setFollowed] = useState<number | null>(null);
+  if (createdId !== null && createdId !== followed) {
+    setFollowed(createdId);
+    if (selection === "new" || selection === null) setSelection(createdId);
+  }
+
+  // Stable, so the header hung from an effect is not rebuilt on every render.
+  const openConversation = useCallback((id: number): void => setSelection(id), []);
+  const newConversation = useCallback((): void => setSelection("new"), []);
+
+  const lockedBy = lockingRun(runConversation, currentId);
+  // The run's question and timeline belong to its own conversation only.
+  const here = lockedBy === null;
 
   const garage = bikes ?? [];
   // The selection lives in the URL alone, as it does in the history: /chat?bike=12 is the way
@@ -64,8 +102,7 @@ export function useChatPage(): ChatPage {
       ? garage[0].id
       : null;
 
-  const storedCount = messages?.length ?? 0;
-  const turnCount = storedCount + (pending === null ? 0 : 1);
+  const turnCount = (messages?.length ?? 0) + (pending === null || !here ? 0 : 1);
 
   // A chip changes what the next question is about and nothing else: nothing is written until
   // the question is sent.
@@ -79,29 +116,51 @@ export function useChatPage(): ChatPage {
     setSearchParams(params, { replace: true });
   }
 
+  function sendQuestion(question: string): void {
+    if (question.length === 0 || lockedBy !== null) return;
+    ask({ question, bikeId: selectedBikeId, conversationId: currentId });
+  }
+
   function send(): void {
     const question = draft.trim();
-    if (question.length === 0) return;
+    if (question.length === 0 || lockedBy !== null) return;
     setDraft("");
-    ask(question, selectedBikeId);
+    sendQuestion(question);
   }
 
   return {
     garage,
+    conversations,
+    conversation:
+      currentId === null
+        ? null
+        : (conversations?.find((row) => row.id === currentId) ?? { id: currentId, title: null, updated_at: "" }),
+    openConversation,
+    newConversation,
+    lockedBy,
+    locked:
+      lockedBy === null
+        ? undefined
+        : {
+            title: conversations?.find((row) => row.id === lockedBy.id)?.title ?? lockedBy.title,
+            onOpen: () => {
+              if (lockedBy.id !== null) setSelection(lockedBy.id);
+            },
+          },
     messages,
     isLoading,
     isError,
     draft,
     setDraft,
-    pending,
-    live,
+    pending: here ? pending : null,
+    live: here ? live : null,
     running: pending !== null || live !== null,
     failed,
     selectedBikeId,
     selectBike,
     send,
+    sendQuestion,
     resume,
-    storedCount,
     turnCount,
     atLimit: billing !== undefined && isAtAiLimit(billing) ? billing : null,
   };
