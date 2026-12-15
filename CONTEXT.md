@@ -494,3 +494,26 @@ A manufacturer's document about a part (owner's guide, service manual, spec shee
 chat searches and cites by name and page. It belongs to one brand and, when known, a range of model
 years; one with no years counts for every year.
 _Avoid_: Docs, guide, RAG data, knowledge base
+
+### AI chat
+
+**Agent**:
+One specialist of the AI chat that takes a question, or a part of one, and works it through with its
+own Tools. Always shown named, as text: Agent Mechanik (garage, the owner's bikes, parts and
+services), Agent Diagnostik (what is wrong), Agent Kompatibilita (what fits the bike), Agent Nákupčí
+(where to buy), Agent Hledač · `<source>` (one bazaar or shop, under the Nákupčí), and Agent
+Rozcestník (the router that hands the question on; admins only). No icons (ADR 0051).
+_Avoid_: Bot, assistant, worker, Garáž (now Mechanik), Hledání (now Hledač), orchestrator in the UI
+
+**Tool** (cs **Nástroj**):
+One thing an Agent can do to the app or the web — read the garage, list parts, search the web. A
+regular user sees each call as one sentence in the right tense, never its name; admins see the name,
+arguments and result.
+_Avoid_: Function, action (that is Maintenance)
+
+**Run Timeline**:
+The tree above an answer of which Agents worked and which Tools they called, each with its start
+and end (and, for admins, its result), opened by "Rozumím: …". Grows live while the answer is
+made, collapses to one line when done, and is rebuilt the same from the saved answer after a reload
+(ADR 0051).
+_Avoid_: Progress line, "How I got there", trace (that is the stored data behind it), log
