@@ -93,7 +93,7 @@ describe('AI monthly limit (e2e)', () => {
   });
 
   beforeEach(async () => {
-    await prisma.chat_messages.deleteMany({ where: { user_id: riderId } });
+    await prisma.chat_conversations.deleteMany({ where: { user_id: riderId } });
     await seedCount(0, new Date(0));
     await prisma.pro_entitlements.deleteMany({ where: { user_id: riderId } });
     model = new FakeChatModel(() => saysText('Chain is fine.'));
@@ -148,7 +148,7 @@ describe('AI monthly limit (e2e)', () => {
     await seedCount(FREE_QUESTIONS - 1, aiMonthStart(new Date()));
     await expectAnswered();
 
-    await as(request(app.getHttpServer()).delete('/api/ai-chat/thread')).expect(200);
+    await as(request(app.getHttpServer()).delete('/api/ai-chat/conversations')).expect(200);
     expect(await used()).toBe(FREE_QUESTIONS);
     await expectRefused();
   });

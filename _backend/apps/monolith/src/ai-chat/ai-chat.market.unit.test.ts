@@ -97,9 +97,16 @@ describe('AiChatService - market route', () => {
         }),
       ),
       updateManyAndReturn: jest.fn().mockResolvedValue([]),
-      findFirst: jest.fn().mockResolvedValue({ id: 2 }),
+      findFirst: jest.fn().mockResolvedValue({ id: 2, conversation_id: 3, chat_conversations: { title: null } }),
       findMany: jest.fn().mockResolvedValue([]),
       aggregate: jest.fn().mockResolvedValue({ _sum: { total_tokens: 0 }, _min: { created_at: null } }),
+    },
+    // A new conversation per question unless one is named; its title is set while it has none.
+    chat_conversations: {
+      create: jest.fn().mockResolvedValue({ id: 3 }),
+      update: jest.fn().mockResolvedValue({ id: 3 }),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      findFirst: jest.fn().mockResolvedValue({ id: 3, title: null }),
     },
     agent_runs: { create: jest.fn(() => Promise.resolve({ id: nextRunId++ })) },
     $transaction: jest.fn((work: (tx: unknown) => Promise<unknown>) => work(mockPrisma)),
@@ -227,7 +234,7 @@ describe('AiChatService - market route', () => {
       },
     ]);
 
-    const thread = await service.getThread(OWNER_ID);
+    const thread = await service.getConversation(OWNER_ID, 3);
 
     expect(thread[0].pause).toEqual({ thread_id: threadId, kind: 'search_bazaars', part: BIKE });
   });

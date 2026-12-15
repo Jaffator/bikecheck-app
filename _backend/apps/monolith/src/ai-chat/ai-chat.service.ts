@@ -28,6 +28,7 @@ import {
   type TraceTotalDto,
 } from './dto/response-answer-trace.dto';
 import { ResponseAnswerCostDto, type AgentCostDto } from './dto/response-answer-cost.dto';
+import { ResponseChatConversationDto } from './dto/response-chat-conversation.dto';
 import type {
   AgentEndStatus,
   ChatErrorReason,
@@ -82,10 +83,18 @@ interface GraphRun {
   threadId: string;
   answerId: number;
   input: ChatGraphInput | Command;
+  // Only on a new conversation's first question: the router's title for it.
+  nameConversation?: (title: string) => Promise<void>;
 }
+
+const CONVERSATION_SELECT = { id: true, title: true, updated_at: true } satisfies Prisma.chat_conversationsSelect;
+
+// A conversation of the owner's, as a run names it.
+type OwnedConversation = { id: number; title: string | null };
 
 const MESSAGE_SELECT = {
   id: true,
+  conversation_id: true,
   role: true,
   content: true,
   bike_id: true,
@@ -151,8 +160,8 @@ interface HistoryTurn {
   tokens: number;
 }
 
-// The chat: one thread per user, read-only over their own data. The thread, the budget and the
-// trace live here; who answers is the orchestrator graph's, the queries are the tool sets'.
+// The chat: conversations per user, read-only over their own data. The conversations, the
+// budget and the trace live here; who answers is the orchestrator graph's, the queries are the tool sets'.
 @Injectable()
 export class AiChatService implements OnModuleInit {
   constructor(
@@ -178,11 +187,23 @@ export class AiChatService implements OnModuleInit {
     await this.prisma.chat_messages.updateMany({ where: { status: 'running' }, data: { status: 'paused' } });
   }
 
-  // The whole thread of the logged-in user, oldest first. There is no thread in the path
-  // because there is only ever one. A paused answer carries its pause, read from the checkpointer.
-  async getThread(userId: number): Promise<ResponseChatMessageDto[]> {
-    const messages = await this.prisma.chat_messages.findMany({
+  // ---------- The owner's conversations, newest question first ----------
+  async listConversations(userId: number): Promise<ResponseChatConversationDto[]> {
+    const conversations = await this.prisma.chat_conversations.findMany({
       where: { user_id: userId },
+      orderBy: [{ updated_at: 'desc' }, { id: 'desc' }],
+      select: CONVERSATION_SELECT,
+    });
+
+    return conversations.map((row) => ({ ...row, updated_at: row.updated_at.toISOString() }));
+  }
+
+  // ---------- One conversation's messages, oldest first ----------
+  // A paused answer carries its pause, read from the checkpointer.
+  async getConversation(userId: number, conversationId: number): Promise<ResponseChatMessageDto[]> {
+    await this.ownedConversation(userId, conversationId);
+    const messages = await this.prisma.chat_messages.findMany({
+      where: { user_id: userId, conversation_id: conversationId },
       orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
       select: MESSAGE_SELECT,
     });
@@ -192,12 +213,59 @@ export class AiChatService implements OnModuleInit {
     );
   }
 
-  // The whole thread of the logged-in user, gone for good - hard, not soft, because "delete my
-  // chat" has to mean deleted. What the model did goes with it, cascaded from the messages.
-  async deleteThread(userId: number): Promise<number> {
-    const { count } = await this.prisma.chat_messages.deleteMany({ where: { user_id: userId } });
+  // ---------- The owner's own title, which the router never overwrites ----------
+  async renameConversation(
+    userId: number,
+    conversationId: number,
+    title: string,
+  ): Promise<ResponseChatConversationDto> {
+    await this.ownedConversation(userId, conversationId);
+    const renamed = await this.prisma.chat_conversations.update({
+      where: { id: conversationId },
+      data: { title: title.trim() },
+      select: CONVERSATION_SELECT,
+    });
 
-    return count;
+    return { ...renamed, updated_at: renamed.updated_at.toISOString() };
+  }
+
+  // ---------- One conversation gone for good, or all of them without an id ----------
+  // Hard, because "delete my chat" has to mean deleted; a live run would write into deleted rows, so 409.
+  async deleteConversations(userId: number, conversationId?: number): Promise<number> {
+    if (conversationId !== undefined) await this.ownedConversation(userId, conversationId);
+    const running = this.runs.running(userId);
+    if (running !== undefined && (conversationId === undefined || running.conversation_id === conversationId)) {
+      throw new ConflictException({ message: 'RUN_IN_PROGRESS', ...running });
+    }
+    const where = { user_id: userId, ...(conversationId === undefined ? {} : { conversation_id: conversationId }) };
+
+    const paused = await this.prisma.chat_messages.findMany({
+      where: { ...where, status: 'paused' },
+      select: { thread_id: true },
+    });
+    for (const { thread_id } of paused) {
+      if (thread_id !== null) await this.checkpointer.deleteThread(thread_id);
+    }
+
+    return await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.chat_messages.deleteMany({ where });
+      await tx.chat_conversations.deleteMany({
+        where: { user_id: userId, ...(conversationId === undefined ? {} : { id: conversationId }) },
+      });
+      return count;
+    });
+  }
+
+  // ---------- A conversation of the owner's, or 404 ----------
+  // Another owner's conversation reads as none at all.
+  async ownedConversation(userId: number, conversationId: number): Promise<OwnedConversation> {
+    const conversation = await this.prisma.chat_conversations.findFirst({
+      where: { id: conversationId, user_id: userId },
+      select: { id: true, title: true },
+    });
+    if (conversation === null) throw new NotFoundException('Conversation not found');
+
+    return conversation;
   }
 
   // Checked before the line opens, so the refusal is a plain 403.
@@ -205,9 +273,11 @@ export class AiChatService implements OnModuleInit {
     await this.billing.refuseOverAiLimit(userId);
   }
 
-  // One run per owner; checked before the line opens, so the refusal is a plain 409.
+  // One run per owner; checked before the line opens, so the refusal is a plain 409 that names
+  // the conversation the run is in, for the client to link to.
   refuseRunInProgress(userId: number): void {
-    if (this.runs.isRunning(userId)) throw new ConflictException('RUN_IN_PROGRESS');
+    const running = this.runs.running(userId);
+    if (running !== undefined) throw new ConflictException({ message: 'RUN_IN_PROGRESS', ...running });
   }
 
   // A reattaching client: the timeline of the run in progress, then its further events. Ends at once with none.
@@ -249,13 +319,17 @@ export class AiChatService implements OnModuleInit {
     const refusal = await this.budgetRefusal(userId);
     if (refusal !== null) return refusal;
 
+    // Read again rather than trusted from the controller's check: the run must not start in another's.
+    const asked = dto.conversation_id === undefined ? null : await this.ownedConversation(userId, dto.conversation_id);
+    if (asked !== null) this.runs.emit(userId, { type: 'conversation', conversation_id: asked.id, title: asked.title });
+
     const [user, selectedBike, history] = await Promise.all([
       this.prisma.users.findUnique({
         where: { id: userId },
         select: { language: true, currency: true, strava_athlete_id: true },
       }),
       this.selectedBike(userId, dto.bike_id),
-      this.history(userId),
+      asked === null ? [] : this.history(asked.id),
     ]);
 
     const context: TurnContext = {
@@ -269,34 +343,40 @@ export class AiChatService implements OnModuleInit {
       stravaConnected: user?.strava_athlete_id != null,
     };
 
-    // A new question ends any pause before it: its "search bazaars?" is no longer on offer.
-    const ended = await this.prisma.chat_messages.updateManyAndReturn({
-      where: { user_id: userId, status: 'paused' },
-      data: { status: 'done' },
-      select: { thread_id: true },
-    });
-    for (const { thread_id } of ended) {
-      if (thread_id !== null) await this.checkpointer.deleteThread(thread_id);
+    // A new question ends a pause in its own conversation only: a pause elsewhere stays answerable.
+    if (asked !== null) {
+      const ended = await this.prisma.chat_messages.updateManyAndReturn({
+        where: { user_id: userId, conversation_id: asked.id, status: 'paused' },
+        data: { status: 'done' },
+        select: { thread_id: true },
+      });
+      for (const { thread_id } of ended) {
+        if (thread_id !== null) await this.checkpointer.deleteThread(thread_id);
+      }
     }
 
-    // Saved before the run, so the thread shows the question and a running answer to a returning client.
+    // Saved before the run, so the conversation shows the question and a running answer to a
+    // returning client. A new conversation is created by this question, so it is never empty.
     const threadId = randomUUID();
     const bikeId = selectedBike?.id ?? null;
-    const answerId = await this.prisma.$transaction(async (tx) => {
-      await tx.chat_messages.create({ data: { user_id: userId, role: 'user', content: question, bike_id: bikeId } });
+    const { conversationId, answerId } = await this.prisma.$transaction(async (tx) => {
+      const conversation =
+        asked === null
+          ? await tx.chat_conversations.create({ data: { user_id: userId }, select: { id: true } })
+          : await tx.chat_conversations.update({
+              where: { id: asked.id },
+              data: { updated_at: new Date() },
+              select: { id: true },
+            });
+      const turn = { user_id: userId, conversation_id: conversation.id, bike_id: bikeId };
+      await tx.chat_messages.create({ data: { ...turn, role: 'user', content: question } });
       const answer = await tx.chat_messages.create({
-        data: {
-          user_id: userId,
-          role: 'assistant',
-          content: '',
-          bike_id: bikeId,
-          status: 'running',
-          thread_id: threadId,
-        },
+        data: { ...turn, role: 'assistant', content: '', status: 'running', thread_id: threadId },
         select: { id: true },
       });
-      return answer.id;
+      return { conversationId: conversation.id, answerId: answer.id };
     });
+    if (asked === null) this.runs.emit(userId, { type: 'conversation', conversation_id: conversationId, title: null });
 
     // The question goes in after the history, which is what keeps it from ever being cut: the
     // budget is spent on past turns only.
@@ -308,16 +388,37 @@ export class AiChatService implements OnModuleInit {
       answer_id: answerId,
     };
 
-    return await this.runGraph(userId, { threadId, answerId, input });
+    return await this.runGraph(userId, {
+      threadId,
+      answerId,
+      input,
+      nameConversation:
+        asked === null ? async (title) => await this.nameConversation(userId, conversationId, title) : undefined,
+    });
+  }
+
+  // ---------- The router's title for a new conversation ----------
+  // Only while it has none, so a title the owner already set is kept.
+  private async nameConversation(userId: number, conversationId: number, title: string): Promise<void> {
+    const { count } = await this.prisma.chat_conversations.updateMany({
+      where: { id: conversationId, title: null },
+      data: { title },
+    });
+    if (count > 0) this.runs.emit(userId, { type: 'conversation', conversation_id: conversationId, title });
   }
 
   // ---------- A resumed turn, up to its last event ----------
   private async resumeRun(userId: number, threadId: string, answer: ShopperAnswer): Promise<ChatStreamEvent> {
     const paused = await this.prisma.chat_messages.findFirst({
       where: { user_id: userId, thread_id: threadId, status: 'paused' },
-      select: { id: true },
+      select: { id: true, conversation_id: true, chat_conversations: { select: { title: true } } },
     });
     if (paused === null) return { type: 'error', reason: 'failed' };
+    this.runs.emit(userId, {
+      type: 'conversation',
+      conversation_id: paused.conversation_id,
+      title: paused.chat_conversations.title,
+    });
 
     const refusal = await this.budgetRefusal(userId);
     if (refusal !== null) return refusal;
@@ -467,6 +568,7 @@ export class AiChatService implements OnModuleInit {
         isPro: async () => await this.billing.isPro(userId),
         webSearch: this.webSearch,
         saveTurn: async (state) => await this.saveTurn(userId, state, 'paused'),
+        nameConversation: run.nameConversation,
       });
       await graph.invoke(run.input, config);
 
@@ -562,11 +664,11 @@ export class AiChatService implements OnModuleInit {
     };
   }
 
-  // The tail of the thread as the model is told it, oldest first. Read newest first because
-  // that is the end the budget is spent from, then turned back into reading order.
-  private async history(userId: number): Promise<BaseMessage[]> {
+  // The tail of the asked conversation as the model is told it, oldest first. Read newest first
+  // because that is the end the budget is spent from, then turned back into reading order.
+  private async history(conversationId: number): Promise<BaseMessage[]> {
     const rows = await this.prisma.chat_messages.findMany({
-      where: { user_id: userId },
+      where: { conversation_id: conversationId },
       orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
       take: HISTORY_READ_MESSAGES,
       select: HISTORY_SELECT,
@@ -742,6 +844,7 @@ function traceTotal(runs: TracedRun[]): TraceTotalDto {
 function toMessageDto(message: ChatMessage): ResponseChatMessageDto {
   return {
     id: message.id,
+    conversation_id: message.conversation_id,
     role: message.role === 'assistant' ? 'assistant' : 'user',
     content: message.content,
     bike_id: message.bike_id,

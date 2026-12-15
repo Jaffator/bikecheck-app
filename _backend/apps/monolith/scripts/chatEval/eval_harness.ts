@@ -244,7 +244,7 @@ export async function askChat(
   question: string,
   { bikeKey, pauseAnswer = 'decline' }: { bikeKey?: BikeKey; pauseAnswer?: ShopperAnswer } = {},
 ): Promise<{ agents: string[]; answer: string; paused: ShopperPause['kind'] | null }> {
-  await app.chat.deleteThread(app.garage.userId);
+  await app.chat.deleteConversations(app.garage.userId);
 
   const saved: { answer?: { id: number; content: string }; pause?: { thread: string; kind: ShopperPause['kind'] } } =
     {};

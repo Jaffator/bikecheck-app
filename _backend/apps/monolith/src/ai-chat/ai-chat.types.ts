@@ -11,8 +11,10 @@ export type ChatStreamEvent =
   | { type: 'done'; message: ResponseChatMessageDto }
   | { type: 'error'; reason: ChatErrorReason; retry_at?: string };
 
-// What the registry buffers for a client that reattaches mid-run.
+// What the registry buffers for a client that reattaches mid-run. `conversation` names where the
+// run is: sent at its start, and again once the router titles a new conversation.
 export type ChatTimelineEvent =
+  | { type: 'conversation'; conversation_id: number; title: string | null }
   | { type: 'understood'; text: string }
   | { type: 'agent_start'; run_id: string; parent_id: string | null; agent: AgentName; source?: string }
   | { type: 'agent_end'; run_id: string; status: AgentEndStatus; reason?: StopReason; duration_ms: number }

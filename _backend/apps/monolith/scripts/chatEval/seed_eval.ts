@@ -45,9 +45,9 @@ export function evalPrisma(): PrismaClient {
 }
 
 // Everything the eval user owns, gone. Bikes cascade to their parts, services, setups and
-// readings; the thread and the reports are the two that hang off the user instead.
+// readings; the chat and the reports are the two that hang off the user instead.
 async function wipe(prisma: PrismaClient, userId: number): Promise<void> {
-  await prisma.chat_messages.deleteMany({ where: { user_id: userId } });
+  await prisma.chat_conversations.deleteMany({ where: { user_id: userId } });
   await prisma.reports.deleteMany({ where: { user_id: userId } });
   await prisma.rides.deleteMany({ where: { user_id: userId } });
   await prisma.bikes.deleteMany({ where: { user_id: userId } });

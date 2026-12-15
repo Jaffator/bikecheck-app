@@ -1773,6 +1773,12 @@
             "$ref": "#/definitions/bikes"
           }
         },
+        "chat_conversations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/chat_conversations"
+          }
+        },
         "chat_messages": {
           "type": "array",
           "items": {
@@ -2151,6 +2157,37 @@
         }
       }
     },
+    "chat_conversations": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "users": {
+          "$ref": "#/definitions/users"
+        },
+        "chat_messages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/chat_messages"
+          }
+        }
+      }
+    },
     "chat_messages": {
       "type": "object",
       "properties": {
@@ -2219,6 +2256,9 @@
         },
         "users": {
           "$ref": "#/definitions/users"
+        },
+        "chat_conversations": {
+          "$ref": "#/definitions/chat_conversations"
         },
         "bikes": {
           "anyOf": [
@@ -2503,6 +2543,9 @@
     },
     "device_tokens": {
       "$ref": "#/definitions/device_tokens"
+    },
+    "chat_conversations": {
+      "$ref": "#/definitions/chat_conversations"
     },
     "chat_messages": {
       "$ref": "#/definitions/chat_messages"

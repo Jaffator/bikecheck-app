@@ -165,7 +165,7 @@ function checkRun(item: EvalItem, result: TurnResult): RunResult {
   return { passed: reasons.length === 0, reasons };
 }
 
-// One item, start to finish: the thread is emptied first, so the questions cannot bleed into
+// One item, start to finish: the conversations are emptied first, so the questions cannot bleed into
 // each other and the budget window starts over.
 async function runItem(
   chat: AiChatService,
@@ -173,19 +173,22 @@ async function runItem(
   garage: SeededGarage,
   item: EvalItem,
 ): Promise<TurnResult> {
-  await chat.deleteThread(garage.userId);
+  await chat.deleteConversations(garage.userId);
 
   let last: TurnResult = { answer: '', tools: [], calls: [] };
+  // The item's turns are one conversation, started by its first question.
+  let conversationId: number | undefined;
 
   for (const turn of item.turns) {
     const bikeId = turn.bike === undefined ? undefined : garage.bikeIds.get(turn.bike);
 
     let messageId: number | null = null;
     const emit = (event: ChatStreamEvent): void => {
+      if (event.type === 'conversation') conversationId = event.conversation_id;
       if (event.type === 'done') messageId = event.message.id;
     };
 
-    await chat.ask(garage.userId, { question: turn.question, bike_id: bikeId }, emit);
+    await chat.ask(garage.userId, { question: turn.question, bike_id: bikeId, conversation_id: conversationId }, emit);
 
     if (messageId === null) {
       last = { answer: '', tools: [], calls: [] };

@@ -1,8 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import type { ChatStreamEvent, ChatTimelineEvent, EmitChatEvent } from './ai-chat.types';
 
+// Where a run is, for the 409 that links to it; null until a new conversation is saved.
+export interface RunningConversation {
+  conversation_id: number | null;
+  title: string | null;
+}
+
 // One owner's run in progress: the timeline so far, for a client that reattaches, and who is listening.
 interface LiveRun {
+  conversation: RunningConversation;
   timeline: ChatTimelineEvent[];
   listeners: Set<EmitChatEvent>;
   finished: Promise<void>;
@@ -15,8 +22,9 @@ interface LiveRun {
 export class ChatRunRegistry {
   private readonly runs = new Map<number, LiveRun>();
 
-  isRunning(userId: number): boolean {
-    return this.runs.has(userId);
+  // The conversation of the owner's run in progress; undefined with nothing running.
+  running(userId: number): RunningConversation | undefined {
+    return this.runs.get(userId)?.conversation;
   }
 
   // False when the owner already has a run; synchronous, so two questions cannot both start.
@@ -25,7 +33,13 @@ export class ChatRunRegistry {
 
     let finish = (): void => undefined;
     const finished = new Promise<void>((resolve) => (finish = resolve));
-    this.runs.set(userId, { timeline: [], listeners: new Set([listener]), finished, finish });
+    this.runs.set(userId, {
+      conversation: { conversation_id: null, title: null },
+      timeline: [],
+      listeners: new Set([listener]),
+      finished,
+      finish,
+    });
     return true;
   }
 
@@ -34,6 +48,8 @@ export class ChatRunRegistry {
     const run = this.runs.get(userId);
     if (run === undefined) return;
 
+    if (event.type === 'conversation')
+      run.conversation = { conversation_id: event.conversation_id, title: event.title };
     run.timeline.push(event);
     for (const listener of run.listeners) {
       if (listener(event) === false) run.listeners.delete(listener);

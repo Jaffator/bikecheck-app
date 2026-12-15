@@ -45,10 +45,10 @@ export class ChatClient {
     this.cookie = cookieHeader(raw);
   }
 
-  // The thread, emptied before a run: a question answered out of an earlier turn's answer is not
+  // The conversations, emptied before a run: a question answered out of an earlier turn's answer is not
   // the question the eval asked.
-  async deleteThread(): Promise<number> {
-    const response = await axios.delete<ResponseChatDeletedDto>(`${this.baseUrl}/ai-chat/thread`, {
+  async deleteConversations(): Promise<number> {
+    const response = await axios.delete<ResponseChatDeletedDto>(`${this.baseUrl}/ai-chat/conversations`, {
       headers: this.headers(),
     });
 

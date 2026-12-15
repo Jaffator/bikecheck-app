@@ -50,6 +50,8 @@ export interface ChatGraphDeps {
   webSearch: WebSearch;
   // Writes the turn so far, so an owner who never answers the pause still has the answer.
   saveTurn: (state: ChatStateValues) => Promise<SavedTurn>;
+  // Set on a new conversation's first question only: the router titles it in the same call.
+  nameConversation?: (title: string) => Promise<void>;
 }
 
 // The agents the orchestrator can hand a question to, described for its model.
@@ -81,13 +83,27 @@ const routeSchema = z.object({
     ),
 });
 
+// The first question of a conversation also names it.
+const titledRouteSchema = routeSchema.extend({
+  title: z
+    .string()
+    .describe(
+      'A 2-5 word title of the conversation in the language of the user\'s message, e.g. "Kazeta pro Megatower".',
+    ),
+});
+
+const TITLE_MAX_CHARS = 80;
+
 const ROUTES = Object.entries(AGENTS).map(([name, description]) => ({ name, description, schema: routeSchema }));
+const TITLED_ROUTES = ROUTES.map((route) => ({ ...route, schema: titledRouteSchema }));
 
 const ORCHESTRATOR_PROMPT = `
 You route the user's last message in a bike maintenance app to exactly one agent. Read the
 conversation for context and call the tool of the agent that should answer, with a short intent
 phrase saying what you understood. Never answer yourself.
 `.trim();
+
+const TITLE_PROMPT = 'This message starts the conversation: also give it a short title.';
 
 // The compiled graph as the service drives it.
 export interface ChatGraph {
@@ -143,10 +159,14 @@ export function buildChatGraph(deps: ChatGraphDeps): ChatGraph {
   const orchestrator = async (state: ChatStateValues): Promise<Command> => {
     const key = randomUUID();
     const started = performance.now();
-    const router = deps.models.model('orchestrator').bindTools?.(ROUTES, { tool_choice: 'required' });
+    const titling = deps.nameConversation !== undefined;
+    const router = deps.models
+      .model('orchestrator')
+      .bindTools?.(titling ? TITLED_ROUTES : ROUTES, { tool_choice: 'required' });
     if (router === undefined) throw new Error('the orchestrator model cannot bind tools');
 
-    const reply = await router.invoke([new SystemMessage(ORCHESTRATOR_PROMPT), ...state.messages]);
+    const prompt = titling ? `${ORCHESTRATOR_PROMPT}\n${TITLE_PROMPT}` : ORCHESTRATOR_PROMPT;
+    const reply = await router.invoke([new SystemMessage(prompt), ...state.messages]);
     const route = AIMessage.isInstance(reply) ? reply.tool_calls?.[0] : undefined;
     const agent: CalledAgent = route !== undefined && route.name in AGENTS ? (route.name as CalledAgent) : 'garage';
 
@@ -154,6 +174,10 @@ export function buildChatGraph(deps: ChatGraphDeps): ChatGraph {
     const said: unknown = route?.args.intent;
     const intent = typeof said === 'string' && said.trim() !== '' ? said.trim() : undefined;
     if (intent !== undefined) deps.emit({ type: 'understood', text: intent });
+    const titled: unknown = route?.args.title;
+    if (typeof titled === 'string' && titled.trim() !== '') {
+      await deps.nameConversation?.(titled.trim().slice(0, TITLE_MAX_CHARS));
+    }
     deps.emit({ type: 'agent_start', run_id: key, parent_id: null, agent: 'orchestrator' });
 
     const run: AgentRunRecord = {

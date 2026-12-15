@@ -6,7 +6,12 @@ import { Prisma } from '@prisma/client';
 interface ErrorBody {
   status: number;
   message: string;
+  // Fields an HttpException adds beside its message, e.g. the conversation a 409 names.
+  details?: Record<string, unknown>;
 }
+
+// What Nest puts in every exception body itself; anything else was added on purpose.
+const NEST_FIELDS = ['message', 'error', 'statusCode'];
 
 // Global filter: turns Prisma + unexpected errors into clean HTTP responses
 // and hides internal details (stack traces) from clients on 5xx.
@@ -19,7 +24,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
     const { httpAdapter } = this.httpAdapterHost;
     const ctx = host.switchToHttp();
-    const { status, message } = this.resolve(exception);
+    const { status, message, details } = this.resolve(exception);
 
     // Only server errors are unexpected -> log the real cause for debugging.
     if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
@@ -29,6 +34,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     httpAdapter.reply(
       ctx.getResponse(),
       {
+        ...details,
         statusCode: status,
         message,
         timestamp: new Date().toISOString(),
@@ -45,7 +51,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
         typeof response === 'string'
           ? response
           : ((response as { message?: string | string[] }).message ?? exception.message);
-      return { status: exception.getStatus(), message: Array.isArray(raw) ? raw.join(', ') : raw };
+      const details =
+        typeof response === 'string'
+          ? undefined
+          : Object.fromEntries(Object.entries(response).filter(([key]) => !NEST_FIELDS.includes(key)));
+      return { status: exception.getStatus(), message: Array.isArray(raw) ? raw.join(', ') : raw, details };
     }
 
     if (exception instanceof Prisma.PrismaClientKnownRequestError) {

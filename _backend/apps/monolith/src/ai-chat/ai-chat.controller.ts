@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, ParseIntPipe, Post, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Res, UseGuards } from '@nestjs/common';
 import { ApiResponse } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
@@ -11,6 +11,8 @@ import { ResponseAnswerCostDto } from './dto/response-answer-cost.dto';
 import { ResponseAnswerTraceDto } from './dto/response-answer-trace.dto';
 import { ResponseChatDeletedDto } from './dto/response-chat-deleted.dto';
 import { ResponseChatMessageDto } from './dto/response-chat-message.dto';
+import { ResponseChatConversationDto } from './dto/response-chat-conversation.dto';
+import { RenameChatConversationDto } from './dto/rename-chat-conversation.dto';
 import type { ChatStreamEvent, EmitChatEvent } from './ai-chat.types';
 
 // How often a line is sent while the loop has nothing to say. Between two tool rounds the loop
@@ -25,22 +27,52 @@ const KEEPALIVE_MS = 10_000;
 export class AiChatController {
   constructor(private readonly aiChatService: AiChatService) {}
 
-  // ---------- GET the thread of the logged-in user ----------
-  // No thread in the path: there is one per user, implied by being logged in.
-  @Get('thread')
-  @ApiResponse({ status: 200, type: ResponseChatMessageDto, isArray: true })
-  async getThread(@CurrentUser('userId') userId: string): Promise<ResponseChatMessageDto[]> {
-    return await this.aiChatService.getThread(Number(userId));
+  // ---------- GET the conversations of the logged-in user, newest question first ----------
+  @Get('conversations')
+  @ApiResponse({ status: 200, type: ResponseChatConversationDto, isArray: true })
+  async listConversations(@CurrentUser('userId') userId: string): Promise<ResponseChatConversationDto[]> {
+    return await this.aiChatService.listConversations(Number(userId));
   }
 
-  // ---------- DELETE the thread of the logged-in user ----------
-  // The same path as the GET, and the same reason there is no id in it.
-  @Delete('thread')
+  // ---------- DELETE every conversation of the logged-in user ("delete my chat") ----------
+  @Delete('conversations')
   @ApiResponse({ status: 200, type: ResponseChatDeletedDto })
-  async deleteThread(@CurrentUser('userId') userId: string): Promise<ResponseChatDeletedDto> {
-    const count = await this.aiChatService.deleteThread(Number(userId));
+  async deleteAllConversations(@CurrentUser('userId') userId: string): Promise<ResponseChatDeletedDto> {
+    return { count: await this.aiChatService.deleteConversations(Number(userId)) };
+  }
 
-    return { count };
+  // ---------- GET one conversation's messages, oldest first ----------
+  @Get('conversations/:id/messages')
+  @ApiResponse({ status: 200, type: ResponseChatMessageDto, isArray: true })
+  @ApiResponse({ status: 404, description: 'Not a conversation of the logged-in user' })
+  async getConversation(
+    @CurrentUser('userId') userId: string,
+    @Param('id', ParseIntPipe) conversationId: number,
+  ): Promise<ResponseChatMessageDto[]> {
+    return await this.aiChatService.getConversation(Number(userId), conversationId);
+  }
+
+  // ---------- PATCH the title of one conversation ----------
+  @Patch('conversations/:id')
+  @ApiResponse({ status: 200, type: ResponseChatConversationDto })
+  @ApiResponse({ status: 404, description: 'Not a conversation of the logged-in user' })
+  async renameConversation(
+    @CurrentUser('userId') userId: string,
+    @Param('id', ParseIntPipe) conversationId: number,
+    @Body() dto: RenameChatConversationDto,
+  ): Promise<ResponseChatConversationDto> {
+    return await this.aiChatService.renameConversation(Number(userId), conversationId, dto.title);
+  }
+
+  // ---------- DELETE one conversation, hard ----------
+  @Delete('conversations/:id')
+  @ApiResponse({ status: 200, type: ResponseChatDeletedDto })
+  @ApiResponse({ status: 404, description: 'Not a conversation of the logged-in user' })
+  async deleteConversation(
+    @CurrentUser('userId') userId: string,
+    @Param('id', ParseIntPipe) conversationId: number,
+  ): Promise<ResponseChatDeletedDto> {
+    return { count: await this.aiChatService.deleteConversations(Number(userId), conversationId) };
   }
 
   // ---------- GET what one answer cost, admins only ----------
@@ -78,12 +110,20 @@ export class AiChatController {
   @ApiResponse({
     status: 200,
     description:
-      'NDJSON stream, one JSON per line: {"type":"understood"|"agent_start"|"agent_end"|"tool_start"|"tool_end"|"pause"|"pause_answer"|"ping"|"interrupt"|"done"|"error", ...}',
+      'NDJSON stream, one JSON per line: {"type":"conversation"|"understood"|"agent_start"|"agent_end"|"tool_start"|"tool_end"|"pause"|"pause_answer"|"ping"|"interrupt"|"done"|"error", ...}',
   })
   @ApiResponse({ status: 403, description: "AI_MONTHLY_LIMIT: the month's Free questions are used up" })
-  @ApiResponse({ status: 409, description: 'RUN_IN_PROGRESS: the owner already has a run going' })
+  @ApiResponse({ status: 404, description: 'conversation_id is not a conversation of the logged-in user' })
+  @ApiResponse({
+    status: 409,
+    description: 'RUN_IN_PROGRESS: the owner already has a run going; the body names its conversation_id and title',
+  })
   async ask(@CurrentUser('userId') userId: string, @Body() dto: AskChatDto, @Res() res: Response): Promise<void> {
     await this.aiChatService.refuseOverMonthlyLimit(Number(userId));
+    // Before the line opens, so another owner's conversation is a plain 404 rather than a stream error.
+    if (dto.conversation_id !== undefined) {
+      await this.aiChatService.ownedConversation(Number(userId), dto.conversation_id);
+    }
     // Right before the stream with no await between, so start() in ask cannot be raced.
     this.aiChatService.refuseRunInProgress(Number(userId));
 
@@ -96,7 +136,7 @@ export class AiChatController {
   @Post('resume')
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @ApiResponse({ status: 200, description: 'NDJSON stream, as POST /ai-chat' })
-  @ApiResponse({ status: 409, description: 'RUN_IN_PROGRESS: the owner already has a run going' })
+  @ApiResponse({ status: 409, description: 'RUN_IN_PROGRESS: as POST /ai-chat' })
   async resume(@CurrentUser('userId') userId: string, @Body() dto: ResumeChatDto, @Res() res: Response): Promise<void> {
     this.aiChatService.refuseRunInProgress(Number(userId));
     await streamEvents(

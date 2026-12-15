@@ -41,11 +41,14 @@ export class ChatListingDto {
   source!: string;
 }
 
-// One turn of the thread as it is read back. What the model did to answer is stored beside it
+// One turn of a conversation as it is read back. What the model did to answer is stored beside it
 // and never returned: the thread is what was said, not how it was found out.
 export class ResponseChatMessageDto {
   @ApiProperty({ example: 1 })
   id!: number;
+
+  @ApiProperty({ example: 3 })
+  conversation_id!: number;
 
   @ApiProperty({ enum: ['user', 'assistant'], example: 'assistant' })
   role!: ChatRole;

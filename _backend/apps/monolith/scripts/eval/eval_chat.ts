@@ -100,8 +100,8 @@ export class RunChatEval {
     const client = new ChatClient(this.baseUrl);
 
     await client.login(EVAL_USER_EMAIL, EVAL_USER_PASSWORD);
-    const cleared = await client.deleteThread();
-    console.log(`logged in as ${EVAL_USER_EMAIL} (user ${userId}), thread cleared of ${cleared} messages`);
+    const cleared = await client.deleteConversations();
+    console.log(`logged in as ${EVAL_USER_EMAIL} (user ${userId}), chat cleared of ${cleared} messages`);
     const decoy = `${EVAL_DECOY_BIKE_BRAND} ${EVAL_DECOY_BIKE_MODEL}`;
     console.log(`reading the data of ${year}; the ${decoy} belongs to the other user`);
 

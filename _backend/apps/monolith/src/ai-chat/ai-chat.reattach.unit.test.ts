@@ -1,3 +1,4 @@
+import { ConflictException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getLoggerToken } from 'nestjs-pino';
 import { MemorySaver } from '@langchain/langgraph';
@@ -51,6 +52,13 @@ describe('AiChatService - a run that survives leaving /chat', () => {
       updateManyAndReturn: jest.fn().mockResolvedValue([]),
       findMany: jest.fn().mockResolvedValue([]),
       aggregate: jest.fn().mockResolvedValue({ _sum: { total_tokens: 0 }, _min: { created_at: null } }),
+    },
+    // A new conversation per question unless one is named; its title is set while it has none.
+    chat_conversations: {
+      create: jest.fn().mockResolvedValue({ id: 3 }),
+      update: jest.fn().mockResolvedValue({ id: 3 }),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      findFirst: jest.fn().mockResolvedValue({ id: 3, title: null }),
     },
     agent_runs: { create: jest.fn().mockResolvedValue({ id: 100 }) },
     $transaction: jest.fn((work: (tx: unknown) => Promise<unknown>) => work(mockPrisma)),
@@ -154,6 +162,36 @@ describe('AiChatService - a run that survives leaving /chat', () => {
     release();
     await asking;
     expect(() => service.refuseRunInProgress(OWNER_ID)).not.toThrow();
+  });
+
+  it('names the conversation of the run in progress in the 409, and gives it to a reattaching client', async () => {
+    mockPrisma.chat_conversations.findFirst.mockResolvedValueOnce({ id: 5, title: 'Moje kola' });
+    const asking = service.ask(OWNER_ID, { question: 'Jaká mám kola?', conversation_id: 5 }, () => undefined);
+    await garageReached;
+
+    let refusal: unknown;
+    try {
+      service.refuseRunInProgress(OWNER_ID);
+    } catch (error) {
+      refusal = error;
+    }
+    expect(refusal).toBeInstanceOf(ConflictException);
+    expect((refusal as ConflictException).getResponse()).toEqual({
+      message: 'RUN_IN_PROGRESS',
+      conversation_id: 5,
+      title: 'Moje kola',
+    });
+    // Its conversation, or all of them, cannot be deleted under the live run.
+    await expect(service.deleteConversations(OWNER_ID, 5)).rejects.toThrow('RUN_IN_PROGRESS');
+    await expect(service.deleteConversations(OWNER_ID)).rejects.toThrow('RUN_IN_PROGRESS');
+
+    const back: ChatStreamEvent[] = [];
+    const attached = service.attach(OWNER_ID, (event) => {
+      back.push(event);
+    });
+    release();
+    await Promise.all([asking, attached]);
+    expect(back[0]).toEqual({ type: 'conversation', conversation_id: 5, title: 'Moje kola' });
   });
 
   it('ends at once for a client that attaches with nothing running', async () => {

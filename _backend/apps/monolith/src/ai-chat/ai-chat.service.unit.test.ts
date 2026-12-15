@@ -21,6 +21,7 @@ import { endEvents, timelineLines } from './chat-events.mock';
 
 const OWNER_ID = 7;
 const BIKE_ID = 21;
+const CONVERSATION_ID = 3;
 const CREATED_AT = new Date('2026-09-09T08:39:40.000Z');
 
 // The garage the tool reads, in the shape the query selects it.
@@ -176,6 +177,14 @@ describe('AiChatService', () => {
       aggregate: jest.fn(),
       deleteMany: jest.fn(),
     },
+    chat_conversations: {
+      create: jest.fn(),
+      update: jest.fn(),
+      updateMany: jest.fn(),
+      findFirst: jest.fn(),
+      findMany: jest.fn(),
+      deleteMany: jest.fn(),
+    },
     agent_runs: { create: jest.fn(), findMany: jest.fn() },
     $transaction: jest.fn(),
   };
@@ -300,7 +309,15 @@ describe('AiChatService', () => {
     );
     mockPrisma.chat_messages.updateManyAndReturn.mockResolvedValue([]);
     // The paused answer a resume continues.
-    mockPrisma.chat_messages.findFirst.mockResolvedValue({ id: 2 });
+    mockPrisma.chat_messages.findFirst.mockResolvedValue({
+      id: 2,
+      conversation_id: CONVERSATION_ID,
+      chat_conversations: { title: null },
+    });
+    mockPrisma.chat_conversations.create.mockResolvedValue({ id: CONVERSATION_ID });
+    mockPrisma.chat_conversations.update.mockResolvedValue({ id: CONVERSATION_ID });
+    mockPrisma.chat_conversations.updateMany.mockResolvedValue({ count: 1 });
+    mockPrisma.chat_conversations.findFirst.mockResolvedValue({ id: CONVERSATION_ID, title: 'Kazeta pro Hightower' });
     mockPrisma.agent_runs.create.mockImplementation(({ data }: AgentRunArg) =>
       Promise.resolve({ id: data.agent === 'orchestrator' ? 100 : 101 }),
     );
@@ -392,7 +409,11 @@ describe('AiChatService', () => {
 
     await service.ask(OWNER_ID, { question: 'Jaká mám kola?' }, emit);
 
-    expect(events[0]).toEqual({ type: 'understood', text: 'tvoje kola' });
+    // The new conversation it is in, then the intent before any agent event.
+    expect(events.slice(0, 2)).toEqual([
+      { type: 'conversation', conversation_id: CONVERSATION_ID, title: null },
+      { type: 'understood', text: 'tvoje kola' },
+    ]);
     expect(timelineLines(events).slice(0, 2)).toEqual(['understood tvoje kola', 'agent_start orchestrator']);
 
     const starts = events.flatMap((event) => (event.type === 'agent_start' ? [event] : []));
@@ -526,7 +547,7 @@ describe('AiChatService', () => {
     ]);
     const model = stub([saysText('One bike.')]);
 
-    await service.ask(OWNER_ID, { question: 'Jaká mám kola?' }, emit);
+    await service.ask(OWNER_ID, { question: 'Jaká mám kola?', conversation_id: CONVERSATION_ID }, emit);
 
     const sent = JSON.stringify(model.calls[0].messages);
     expect(sent).toContain('question-1');
@@ -584,7 +605,7 @@ describe('AiChatService', () => {
     ]);
     const model = stub([saysText('The other bike has 1 200 km.')]);
 
-    await service.ask(OWNER_ID, { question: 'A co to druhé kolo?' }, emit);
+    await service.ask(OWNER_ID, { question: 'A co to druhé kolo?', conversation_id: CONVERSATION_ID }, emit);
 
     // Question and answer, twice, then the new question - never a question without its answer.
     const prompt = model.calls[0].messages;
@@ -606,7 +627,7 @@ describe('AiChatService', () => {
     mockPrisma.chat_messages.findMany.mockResolvedValue(storedTurn(1, 30_000));
     const model = stub([saysText('You have a Santa Cruz Hightower.')]);
 
-    await service.ask(OWNER_ID, { question: 'Jaká mám kola?' }, emit);
+    await service.ask(OWNER_ID, { question: 'Jaká mám kola?', conversation_id: CONVERSATION_ID }, emit);
 
     const prompt = model.calls[0].messages;
     expect(prompt.map((message) => message.type)).toEqual(['system', 'human']);
@@ -1049,7 +1070,7 @@ describe('AiChatService', () => {
     await expect(service.getAnswerTrace(OWNER_ID, 2)).rejects.toThrow('No agent runs for this answer');
   });
 
-  it('reads the thread of the logged-in user, oldest first', async () => {
+  it('reads one conversation of the logged-in user, oldest first', async () => {
     mockPrisma.chat_messages.findMany.mockResolvedValue([
       {
         id: 1,
@@ -1071,21 +1092,132 @@ describe('AiChatService', () => {
       },
     ]);
 
-    const thread = await service.getThread(OWNER_ID);
+    const thread = await service.getConversation(OWNER_ID, CONVERSATION_ID);
 
     expect(mockPrisma.chat_messages.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { user_id: OWNER_ID } }),
+      expect.objectContaining({ where: { user_id: OWNER_ID, conversation_id: CONVERSATION_ID } }),
     );
     expect(thread.map((message) => message.role)).toEqual(['user', 'assistant']);
     expect(thread[0].created_at).toBe(CREATED_AT.toISOString());
   });
 
-  it('deletes the thread of the logged-in user and nobody else, and says how much it reached', async () => {
+  it('deletes every conversation of the logged-in user and nobody else, and says how much it reached', async () => {
+    mockPrisma.chat_messages.findMany.mockResolvedValue([]);
     mockPrisma.chat_messages.deleteMany.mockResolvedValue({ count: 4 });
 
-    const count = await service.deleteThread(OWNER_ID);
+    const count = await service.deleteConversations(OWNER_ID);
 
     expect(mockPrisma.chat_messages.deleteMany).toHaveBeenCalledWith({ where: { user_id: OWNER_ID } });
+    expect(mockPrisma.chat_conversations.deleteMany).toHaveBeenCalledWith({ where: { user_id: OWNER_ID } });
     expect(count).toBe(4);
+  });
+
+  it("reads another owner's conversation as none at all", async () => {
+    mockPrisma.chat_conversations.findFirst.mockResolvedValue(null);
+
+    await expect(service.getConversation(OWNER_ID, 99)).rejects.toThrow('Conversation not found');
+    expect(mockPrisma.chat_conversations.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 99, user_id: OWNER_ID } }),
+    );
+    expect(mockPrisma.chat_messages.findMany).not.toHaveBeenCalled();
+  });
+
+  it('reads the history from the asked conversation only', async () => {
+    mockPrisma.chat_messages.findMany.mockResolvedValue(storedTurn(1, 10));
+    const model = stub([saysText('One bike.')]);
+
+    await service.ask(OWNER_ID, { question: 'A druhé kolo?', conversation_id: CONVERSATION_ID }, emit);
+
+    expect(mockPrisma.chat_messages.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { conversation_id: CONVERSATION_ID } }),
+    );
+    expect(JSON.stringify(model.calls[0].messages)).toContain('question-1');
+    // Saved into that conversation, which moves to the top of the list.
+    expect(created().map((write) => (write.data as { conversation_id?: number }).conversation_id)).toEqual([
+      CONVERSATION_ID,
+      CONVERSATION_ID,
+    ]);
+    expect(mockPrisma.chat_conversations.update).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: CONVERSATION_ID } }),
+    );
+  });
+
+  it('starts a new conversation with no history at all', async () => {
+    mockPrisma.chat_messages.findMany.mockResolvedValue(storedTurn(1, 10));
+    const model = stub([saysText('One bike.')]);
+
+    await service.ask(OWNER_ID, { question: 'Jaká mám kola?' }, emit);
+
+    expect(mockPrisma.chat_conversations.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { user_id: OWNER_ID } }),
+    );
+    expect(model.calls[0].messages.map((message) => message.type)).toEqual(['system', 'human']);
+    expect(JSON.stringify(model.calls[0].messages)).not.toContain('question-1');
+  });
+
+  it("titles a new conversation from the router's first route, in the same call as the intent", async () => {
+    stub([saysText('One bike.')]);
+    models.orchestrator = new FakeChatModel(() =>
+      callsTool('garage', 'route-1', { intent: 'tvoje kola', title: ' Moje kola ' }),
+    );
+
+    await service.ask(OWNER_ID, { question: 'Jaká mám kola?' }, emit);
+
+    // The router was asked for a title.
+    expect(JSON.stringify(models.orchestrator.calls[0].tools)).toContain('title');
+    expect(mockPrisma.chat_conversations.updateMany).toHaveBeenCalledWith({
+      where: { id: CONVERSATION_ID, title: null },
+      data: { title: 'Moje kola' },
+    });
+    expect(events).toContainEqual({ type: 'conversation', conversation_id: CONVERSATION_ID, title: 'Moje kola' });
+  });
+
+  it('does not title a conversation on a later question', async () => {
+    stub([saysText('One bike.')]);
+    models.orchestrator = new FakeChatModel(() =>
+      callsTool('garage', 'route-1', { intent: 'tvoje kola', title: 'Jiný název' }),
+    );
+
+    await service.ask(OWNER_ID, { question: 'A druhé?', conversation_id: CONVERSATION_ID }, emit);
+
+    expect(JSON.stringify(models.orchestrator.calls[0].tools)).not.toContain('title');
+    expect(mockPrisma.chat_conversations.updateMany).not.toHaveBeenCalled();
+    // The conversation is named with the title it already has.
+    expect(events[0]).toEqual({
+      type: 'conversation',
+      conversation_id: CONVERSATION_ID,
+      title: 'Kazeta pro Hightower',
+    });
+  });
+
+  it('keeps a title the owner set before the router named the conversation', async () => {
+    stub([saysText('One bike.')]);
+    models.orchestrator = new FakeChatModel(() => callsTool('garage', 'route-1', { intent: 'kola', title: 'Kola' }));
+    // The owner renamed it while the run was starting: no row without a title is left.
+    mockPrisma.chat_conversations.updateMany.mockResolvedValue({ count: 0 });
+
+    await service.ask(OWNER_ID, { question: 'Jaká mám kola?' }, emit);
+
+    expect(events.filter((event) => event.type === 'conversation')).toEqual([
+      { type: 'conversation', conversation_id: CONVERSATION_ID, title: null },
+    ]);
+  });
+
+  it("renames only the owner's conversation, trimmed", async () => {
+    mockPrisma.chat_conversations.update.mockResolvedValue({
+      id: CONVERSATION_ID,
+      title: 'Vidlice',
+      updated_at: CREATED_AT,
+    });
+
+    const renamed = await service.renameConversation(OWNER_ID, CONVERSATION_ID, '  Vidlice ');
+
+    expect(mockPrisma.chat_conversations.update).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: CONVERSATION_ID }, data: { title: 'Vidlice' } }),
+    );
+    expect(renamed).toEqual({ id: CONVERSATION_ID, title: 'Vidlice', updated_at: CREATED_AT.toISOString() });
+
+    mockPrisma.chat_conversations.findFirst.mockResolvedValue(null);
+    await expect(service.renameConversation(OWNER_ID, 99, 'Cizí')).rejects.toThrow('Conversation not found');
   });
 });

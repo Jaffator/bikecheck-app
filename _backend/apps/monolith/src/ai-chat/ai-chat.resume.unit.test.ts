@@ -60,10 +60,19 @@ describe('AiChatService interrupt and resume', () => {
       updateManyAndReturn: jest.fn().mockResolvedValue([]),
       // Only the owner's paused answer is found by its thread.
       findFirst: jest.fn(({ where }: { where: { user_id: number } }) =>
-        Promise.resolve(where.user_id === OWNER_ID ? { id: 2 } : null),
+        Promise.resolve(
+          where.user_id === OWNER_ID ? { id: 2, conversation_id: 3, chat_conversations: { title: null } } : null,
+        ),
       ),
       findMany: jest.fn().mockResolvedValue([]),
       aggregate: jest.fn().mockResolvedValue({ _sum: { total_tokens: 0 }, _min: { created_at: null } }),
+    },
+    // A new conversation per question unless one is named; its title is set while it has none.
+    chat_conversations: {
+      create: jest.fn().mockResolvedValue({ id: 3 }),
+      update: jest.fn().mockResolvedValue({ id: 3 }),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      findFirst: jest.fn().mockResolvedValue({ id: 3, title: null }),
     },
     agent_runs: { create: jest.fn().mockResolvedValue({ id: 100 }) },
     $transaction: jest.fn((work: (tx: unknown) => Promise<unknown>) => work(mockPrisma)),
@@ -134,5 +143,33 @@ describe('AiChatService interrupt and resume', () => {
 
     expect(events.at(-1)).toEqual({ type: 'error', reason: 'failed' });
     expect(mockPrisma.chat_messages.update).not.toHaveBeenCalled();
+  });
+
+  it('ends a pause only in the conversation asked in: a pause in another stays answerable', async () => {
+    const [conversationA, conversationB] = [3, 4];
+    mockPrisma.chat_conversations.findFirst.mockImplementation(({ where }: { where: { id: number } }) =>
+      Promise.resolve({ id: where.id, title: null }),
+    );
+    await service.ask(OWNER_ID, { question: 'Najdi mi vidlici.', conversation_id: conversationA }, emit);
+    const pausedInA = pausedThread();
+    // The database's paused answers: A's, found by any query not narrowed to another conversation.
+    mockPrisma.chat_messages.updateManyAndReturn.mockImplementation(
+      ({ where }: { where: { conversation_id?: number } }) =>
+        Promise.resolve(where.conversation_id === conversationB ? [] : [{ thread_id: pausedInA }]),
+    );
+
+    events = [];
+    await service.ask(OWNER_ID, { question: 'A brzdy?', conversation_id: conversationB }, emit);
+    expect(mockPrisma.chat_messages.updateManyAndReturn).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { user_id: OWNER_ID, conversation_id: conversationB, status: 'paused' } }),
+    );
+
+    events = [];
+    await service.resume(OWNER_ID, pausedInA, 'search', emit);
+
+    // The resumed run names its conversation first, and finishes from A's checkpoint.
+    expect(events[0]).toEqual({ type: 'conversation', conversation_id: conversationA, title: null });
+    expect(events.at(-1)).toEqual({ type: 'done', message: expect.objectContaining({ content: 'You said search.' }) });
+    mockPrisma.chat_messages.updateManyAndReturn.mockResolvedValue([]);
   });
 });
