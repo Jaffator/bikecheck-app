@@ -1,20 +1,20 @@
-// The chat eval on LangSmith `evaluate`: questions.ts as a dataset, each asked three times of the
+// The chat eval on Langfuse: questions.ts as a dataset, each asked three times (three dataset runs) of the
 // real models through AiChatService over the seeded eval garage. See README.md.
 //
 //   npm run chat:eval             every question
 //   npm run chat:eval -- A5 D6    only these
 //
-// Needs LANGSMITH_API_KEY (and LANGSMITH_TRACING=true for the agent traces) besides OPENAI_API_KEY.
+// Needs LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY and LANGFUSE_BASE_URL besides OPENAI_API_KEY.
 import { NestFactory } from '@nestjs/core';
 import { Module } from '@nestjs/common';
 import { BullModule } from '@nestjs/bullmq';
 import { LoggerModule } from 'nestjs-pino';
-import { Client, type Example } from 'langsmith';
-import { evaluate, type EvaluationResult } from 'langsmith/evaluation';
+import { LangfuseClient, type Evaluation } from '@langfuse/client';
 import { PrismaModule } from '../../prisma/prisma.module';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AiCoreModule } from '../../src/ai-core/ai-core.module';
 import { AGENT_MODELS } from '../../src/ai-core/ai.config';
+import { startTracing } from '../../src/ai-core/tracing';
 import { AiChatService } from '../../src/ai-chat/ai-chat.service';
 import { ChatRunRegistry } from '../../src/ai-chat/chat-run.registry';
 import { NotificationModule } from '../../src/notification/notification.module';
@@ -25,6 +25,7 @@ import type { ChatStreamEvent } from '../../src/ai-chat/ai-chat.types';
 import { CHAIN_PERCENTAGE, CHAIN_REPLACEMENT, FORK_PERCENTAGE, dayAgo } from './fixture';
 import { QUESTIONS, type EvalCheck, type EvalItem, type Needle } from './questions';
 import { evalPrisma, seedEvalGarage, type SeededGarage } from './seed_eval';
+import { itemIdOf, syncDataset } from './eval_harness';
 
 const DATASET = 'bikecheck-chat';
 
@@ -65,12 +66,6 @@ interface TurnResult {
 interface RunResult {
   passed: boolean;
   reasons: string[];
-}
-
-// What a dataset example carries: the item's id and turns in, its check as the reference.
-interface ItemInputs {
-  item_id: string;
-  turns: EvalItem['turns'];
 }
 
 // Numbers are read, not spelled: "1 620 Kc", "1620,-" and "1620" are the same answer, and so are
@@ -232,56 +227,9 @@ async function verifyReadings(tracking: ServiceTrackingService, garage: SeededGa
   }
 }
 
-// The questions as a LangSmith dataset: created once, then kept in step with questions.ts, which
-// stays the source of truth. Returns the examples of the wanted items.
-async function syncDataset(client: Client, items: EvalItem[]): Promise<Example[]> {
-  if (!(await client.hasDataset({ datasetName: DATASET }))) {
-    await client.createDataset(DATASET, { description: 'BikeCheck chat questions over the seeded eval garage' });
-  }
-
-  const existing = new Map<string, Example>();
-  for await (const example of client.listExamples({ datasetName: DATASET })) {
-    existing.set(String(example.metadata?.item_id), example);
-  }
-
-  const toCreate = QUESTIONS.filter((item) => !existing.has(item.id));
-  const toUpdate = QUESTIONS.filter((item) => existing.has(item.id));
-  const stale = [...existing.entries()].filter(([id]) => !QUESTIONS.some((item) => item.id === id));
-
-  if (toCreate.length > 0) {
-    await client.createExamples(
-      toCreate.map((item) => ({
-        dataset_name: DATASET,
-        inputs: { item_id: item.id, turns: item.turns },
-        reference_outputs: { check: item.check },
-        metadata: { item_id: item.id, category: item.category },
-      })),
-    );
-  }
-  if (toUpdate.length > 0) {
-    await client.updateExamples(
-      toUpdate.map((item) => ({
-        id: existing.get(item.id)?.id ?? '',
-        inputs: { item_id: item.id, turns: item.turns },
-        outputs: { check: item.check },
-        metadata: { item_id: item.id, category: item.category },
-      })),
-    );
-  }
-  if (stale.length > 0) await client.deleteExamples(stale.map(([, example]) => example.id));
-
-  const wanted = new Set(items.map((item) => item.id));
-  const examples: Example[] = [];
-  for await (const example of client.listExamples({ datasetName: DATASET })) {
-    if (wanted.has(String(example.metadata?.item_id))) examples.push(example);
-  }
-
-  return examples;
-}
-
-function itemOf(inputs: Record<string, unknown>): EvalItem {
-  const item = QUESTIONS.find((question) => question.id === inputs.item_id);
-  if (item === undefined) throw new Error(`No question ${String(inputs.item_id)} in questions.ts`);
+function itemOf(id: string): EvalItem {
+  const item = QUESTIONS.find((question) => question.id === id);
+  if (item === undefined) throw new Error(`No question ${id} in questions.ts`);
 
   return item;
 }
@@ -301,7 +249,21 @@ async function main(): Promise<void> {
     await seedPrisma.$disconnect();
   }
 
-  const examples = await syncDataset(new Client(), items);
+  // After evalPrisma has read .env; app.close() flushes the spans.
+  startTracing();
+  const langfuse = new LangfuseClient();
+  const data = (
+    await syncDataset(
+      langfuse,
+      { name: DATASET, description: 'BikeCheck chat questions over the seeded eval garage' },
+      QUESTIONS.map((item) => ({
+        id: item.id,
+        inputs: { item_id: item.id, turns: item.turns },
+        outputs: { check: item.check },
+        metadata: { category: item.category },
+      })),
+    )
+  ).filter((item) => items.some((question) => question.id === itemIdOf(item)));
 
   const app = await NestFactory.createApplicationContext(ChatEvalModule, { logger: false });
   const chat = app.get(AiChatService);
@@ -310,28 +272,36 @@ async function main(): Promise<void> {
 
   // Item id -> whether each of its repetitions passed.
   const passes = new Map<string, boolean[]>();
+  const prefix = `garage-${AGENT_MODELS.garage}`;
+  const startedAt = new Date().toISOString();
 
   try {
-    const results = await evaluate(
-      async (inputs: ItemInputs): Promise<TurnResult> => await runItem(chat, prisma, garage, itemOf({ ...inputs })),
-      {
-        data: examples,
+    for (let repetition = 1; repetition <= REPETITIONS; repetition++) {
+      const result = await langfuse.experiment.run({
+        name: prefix,
+        runName: `${prefix}-${startedAt}-${String(repetition)}`,
+        data,
+        task: async (item): Promise<TurnResult> => await runItem(chat, prisma, garage, itemOf(itemIdOf(item))),
         evaluators: [
-          ({ inputs, outputs }): EvaluationResult => {
-            const run = checkRun(itemOf(inputs), outputs as TurnResult);
-            passes.set(String(inputs.item_id), [...(passes.get(String(inputs.item_id)) ?? []), run.passed]);
+          ({ input, output }): Promise<Evaluation> => {
+            const id = itemIdOf({ input });
+            const run = checkRun(itemOf(id), output as TurnResult);
+            passes.set(id, [...(passes.get(id) ?? []), run.passed]);
 
-            return { key: 'checks', score: run.passed ? 1 : 0, comment: run.reasons.join('; ') || undefined };
+            return Promise.resolve({
+              name: 'checks',
+              value: run.passed ? 1 : 0,
+              comment: run.reasons.join('; ') || undefined,
+            });
           },
         ],
-        numRepetitions: REPETITIONS,
         // One eval user and one thread: the items must not run side by side.
         maxConcurrency: 1,
-        experimentPrefix: `garage-${AGENT_MODELS.garage}`,
-        metadata: { models: AGENT_MODELS },
-      },
-    );
-    console.log(`Experiment: ${results.experimentName}`);
+        metadata: { models: AGENT_MODELS, repetition },
+      });
+      console.log(`Experiment: ${result.runName}`);
+    }
+    await langfuse.flush();
   } finally {
     await app.close();
   }
@@ -343,7 +313,7 @@ async function main(): Promise<void> {
     if (ok) passed += 1;
     console.log(`${ok ? 'PASS' : 'FAIL'} ${item.id} (${String(runs.filter(Boolean).length)}/${String(runs.length)})`);
   }
-  console.log(`\n${String(passed)}/${String(items.length)} proslo. Detaily v LangSmith.`);
+  console.log(`\n${String(passed)}/${String(items.length)} proslo. Detaily v Langfuse.`);
 
   process.exitCode = passed === items.length ? 0 : 1;
 }

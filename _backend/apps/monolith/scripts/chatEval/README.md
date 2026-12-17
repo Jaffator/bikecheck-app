@@ -10,8 +10,8 @@ npm run chat:eval:seed        # jen nasypat garáž, bez ptaní modelu
 ```
 
 Vyžaduje běžící dev DB a Redis a nasazený katalog (`npm run db:devseed`) — bez něj seed spadne
-a řekne, co v katalogu chybí. Dál `OPENAI_API_KEY`, `LANGSMITH_API_KEY` a pro trace agentů
-`LANGSMITH_TRACING=true`.
+a řekne, co v katalogu chybí. Dál `OPENAI_API_KEY` a `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`,
+`LANGFUSE_BASE_URL` (dev projekt v Langfuse Cloud, EU).
 
 ## Jak to funguje
 
@@ -21,12 +21,12 @@ a řekne, co v katalogu chybí. Dál `OPENAI_API_KEY`, `LANGSMITH_API_KEY` a pro
   Vlastní uživatel drží tvoje data stranou a mazání vlákna zároveň nuluje denní token budget.
 - **`questions.ts`** — sada otázek. Jedna položka = jeden až n turnů; kontroluje se poslední
   odpověď. Zdroj pravdy o tom, co se testuje.
-- **`run.ts`** — LangSmith `evaluate`: otázky synchronizuje do datasetu `bikecheck-chat`
+- **`run.ts`** — Langfuse experiment: otázky synchronizuje do datasetu `bikecheck-chat`
   (`questions.ts` zůstává zdroj pravdy), zvedne Nest kontext a volá `AiChatService.ask()` napřímo,
-  bez HTTP, guardu a throttlu. Před každou položkou smaže vlákno. `numRepetitions: 3`, položka
+  bez HTTP, guardu a throttlu. Před každou položkou smaže vlákno. Běží 3× jako 3 dataset runy, položka
   prochází při 2 ze 3. Experiment se jmenuje podle modelu garage agenta (`garage-gpt-6-luna-…`).
 
-Výstup: zeleno/červeno v konzoli, celé odpovědi, tooly s **argumenty** a trace agentů v LangSmith
+Výstup: zeleno/červeno v konzoli, celé odpovědi, tooly s **argumenty** a trace agentů v Langfuse
 experimentu — bez argumentů se „zavolal tool" a „zavolal ho s filtrem, na který se nikdo neptal"
 čtou stejně. Modely se porovnávají jako dva experimenty nad stejným datasetem.
 
@@ -42,7 +42,7 @@ Runner navíc před první otázkou ověří přes `ServiceTrackingService`, že
 
 ## Když něco spadne
 
-Nejdřív otevři experiment v LangSmith a přečti, co chat opravdu napsal. Zkušenost z prvního běhu je, že
+Nejdřív otevři experiment v Langfuse a přečti, co chat opravdu napsal. Zkušenost z prvního běhu je, že
 většina červených jsou příliš přísná očekávání — chat řekl „jeden report" místo „1", nebo napsal
 opotřebení v kilometrech místo v procentech. Skutečné chyby chatu vypadají jinak: popře fakt,
 který v datech je, nebo si vymyslí argument toolu.
@@ -62,7 +62,7 @@ npm run chat:eval:compatibility -- agent C1 C4  # jen agent, jen tyhle položky
   „nejisté").
 - Agent se volá přes společný vstup `compatibilityAgent(deps).invoke(input)`, bez orchestrátoru.
 - Terra vs Luna: přepni `AGENT_MODELS.compatibility` v `ai.config.ts` a porovnej experimenty
-  `compatibility-<model>` v LangSmith.
+  `compatibility-<model>` v Langfuse.
 
 ## Diagnostic eval
 
@@ -78,7 +78,7 @@ npm run chat:eval:diagnostic -- scenario      # jen end-to-end scénář
   (11rychlostní HG řetěz) na nahraném hledání z `recorded_searches.ts`.
 - Sdílené věci (aplikace, datasety, experiment, routing) jsou v **`eval_harness.ts`**.
 - Terra vs Luna: přepni `AGENT_MODELS.diagnostic` v `ai.config.ts` a porovnej experimenty
-  `diagnostic-<model>` v LangSmith.
+  `diagnostic-<model>` v Langfuse.
 
 ## Shopper eval
 

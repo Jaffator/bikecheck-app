@@ -1,4 +1,4 @@
-// The diagnostic eval on LangSmith `evaluate`, over the seeded eval garage with the web replayed
+// The diagnostic eval on Langfuse, over the seeded eval garage with the web replayed
 // from recorded_searches.ts (no Tavily credits). Three experiments:
 //   routing  - the whole chat is asked a symptom; which agent took it is read from agent_runs
 //   agent    - the diagnostic agent alone, through its common entry, on its configured model
@@ -8,7 +8,7 @@
 //   npm run chat:eval:diagnostic -- agent D1 D3  one part, only these items
 //
 // Terra or Luna: switch AGENT_MODELS.diagnostic in ai.config.ts and compare the two
-// `diagnostic-<model>` experiments in LangSmith. Needs OPENAI_API_KEY and LANGSMITH_API_KEY.
+// `diagnostic-<model>` experiments in Langfuse. Needs OPENAI_API_KEY and the LANGFUSE_* keys.
 import { HumanMessage } from '@langchain/core/messages';
 import { AGENT_MODELS } from '../../src/ai-core/ai.config';
 import { diagnosticAgent, type DiagnosticResult } from '../../src/ai-chat/agents/diagnostic/diagnostic.agent';
@@ -30,6 +30,7 @@ import {
   routingExperiment,
   startEval,
   toolCalls,
+  traced,
   type AppContext,
 } from './eval_harness';
 import {
@@ -71,10 +72,13 @@ async function runAgent(app: AppContext, item: DiagnosticItem): Promise<AgentOut
   });
 
   try {
-    const { result } = await agent.invoke({
-      context: evalTurnContext(app, item.bike),
-      messages: [new HumanMessage(item.question)],
-    });
+    const { result } = await traced(
+      async () =>
+        await agent.invoke({
+          context: evalTurnContext(app, item.bike),
+          messages: [new HumanMessage(item.question)],
+        }),
+    );
 
     return { result, tools: calls.names() };
   } catch {

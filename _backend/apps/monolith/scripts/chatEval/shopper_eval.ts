@@ -1,11 +1,11 @@
-// The Shopper eval on LangSmith `evaluate`: one end-to-end scenario over the seeded eval garage.
+// The Shopper eval on Langfuse: one end-to-end scenario over the seeded eval garage.
 // A fit question goes to the compatibility agent, the turn pauses, "search" resumes it, and the
 // Search Workers run on recorded_listings.ts (no Tavily credits). The eval user gets Pro for the
 // run and loses it after, so the pause offers the search instead of the Pro offer.
 //
 //   npm run chat:eval:shopper
 //
-// Needs OPENAI_API_KEY and LANGSMITH_API_KEY.
+// Needs OPENAI_API_KEY and the LANGFUSE_* keys.
 import { AGENT_MODELS } from '../../src/ai-core/ai.config';
 import { MAX_SEARCH_WORKERS } from '../../src/ai-chat/agents/search-worker/search-sources';
 import { askChat, byId, checkNeedles, cliSelection, experiment, startEval } from './eval_harness';

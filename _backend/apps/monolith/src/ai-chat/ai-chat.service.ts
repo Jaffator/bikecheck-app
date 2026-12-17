@@ -13,6 +13,7 @@ import { ModelFactory } from '../ai-core/model-factory';
 import { WEB_SEARCH, type WebSearch } from '../ai-core/web-search';
 import { MANUAL_SEARCH, type ManualSearch } from '../ai-core/manual-search';
 import { costCzk, type ToolCallRecord } from '../ai-core/agent-run';
+import { traceCallbacks } from '../ai-core/tracing';
 import type { StopReason } from '../ai-core/agent-loop';
 import { AskChatDto } from './dto/ask-chat.dto';
 import {
@@ -573,7 +574,11 @@ export class AiChatService implements OnModuleInit {
         saveTurn: async (state) => await this.saveTurn(userId, state, 'paused'),
         nameConversation: run.nameConversation,
       });
-      await graph.invoke(run.input, config);
+      // One Langfuse trace per run, grouped by thread; nothing is sent without its keys.
+      await graph.invoke(run.input, {
+        ...config,
+        callbacks: traceCallbacks({ userId, sessionId: run.threadId }),
+      });
 
       const snapshot = await graph.getState(config);
       const pause = snapshot.tasks.flatMap((task) => task.interrupts)[0];

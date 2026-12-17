@@ -1,4 +1,4 @@
-// The compatibility eval on LangSmith `evaluate`, over the seeded eval garage with the web
+// The compatibility eval on Langfuse, over the seeded eval garage with the web
 // replayed from recorded_searches.ts (no Tavily credits). Two experiments:
 //   routing - the whole chat is asked; which agent took the question is read from agent_runs
 //   agent   - the compatibility agent alone, through its common entry, on its configured model
@@ -7,7 +7,7 @@
 //   npm run chat:eval:compatibility -- agent C1   one part, only these items
 //
 // Terra or Luna: switch AGENT_MODELS.compatibility in ai.config.ts and compare the two
-// `compatibility-<model>` experiments in LangSmith. Needs OPENAI_API_KEY and LANGSMITH_API_KEY.
+// `compatibility-<model>` experiments in Langfuse. Needs OPENAI_API_KEY and the LANGFUSE_* keys.
 import { HumanMessage } from '@langchain/core/messages';
 import { AGENT_MODELS } from '../../src/ai-core/ai.config';
 import {
@@ -29,6 +29,7 @@ import {
   routingExperiment,
   startEval,
   toolCalls,
+  traced,
   type AppContext,
 } from './eval_harness';
 import { COMPATIBILITY_ITEMS, ROUTING_ITEMS, type CompatibilityItem } from './compatibility_items';
@@ -52,14 +53,17 @@ async function runAgent(app: AppContext, item: CompatibilityItem): Promise<Agent
   });
 
   try {
-    const { result } = await agent.invoke({
-      context: evalTurnContext(app, item.bike),
-      messages: [new HumanMessage(item.question)],
-    });
+    const { result } = await traced(
+      async () =>
+        await agent.invoke({
+          context: evalTurnContext(app, item.bike),
+          messages: [new HumanMessage(item.question)],
+        }),
+    );
 
     return { result, tools: calls.names() };
   } catch (error) {
-    // Kept so LangSmith shows why the run failed, not just that it did.
+    // Kept so Langfuse shows why the run failed, not just that it did.
     return { result: null, tools: calls.names(), error: error instanceof Error ? error.message : String(error) };
   }
 }

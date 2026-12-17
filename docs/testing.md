@@ -78,7 +78,8 @@ npm run chat:eval:shopper
 ```
 
 They need the dev database, Redis, the seeded catalogue (`npm run db:devseed`) and the
-`OPENAI_API_KEY` and `LANGSMITH_API_KEY` keys.
+`OPENAI_API_KEY` and `LANGFUSE_*` keys (the dev Langfuse project). Datasets are synced to
+Langfuse from the items in code; each eval is three dataset runs, an item passing in two of three.
 
 ### Manuals eval
 
@@ -86,7 +87,7 @@ They need the dev database, Redis, the seeded catalogue (`npm run db:devseed`) a
 `retrieval` runs full-text, vector and hybrid search on the same questions and prints hit@6 and
 MRR@10 for each; `answer` runs the garage agent with only `search_manuals` and has an LLM judge
 check the figure and the Manual and page cited. Needs the dev database with Manuals ingested
-(docs/deploy.md), `OPENAI_API_KEY` and `LANGSMITH_API_KEY`.
+(docs/deploy.md), `OPENAI_API_KEY` and the `LANGFUSE_*` keys.
 
 ```bash
 npm run manuals:eval                      # both parts

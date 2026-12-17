@@ -1,11 +1,11 @@
-// What the agent evals on LangSmith share: the app with the web replayed, datasets kept in step
+// What the agent evals on Langfuse share: the app with the web replayed, datasets kept in step
 // with the items in code, one experiment run, and the routing check. Each eval script brings its items.
 import { NestFactory } from '@nestjs/core';
 import { Module } from '@nestjs/common';
 import { BullModule } from '@nestjs/bullmq';
 import { LoggerModule } from 'nestjs-pino';
-import { Client, type Example } from 'langsmith';
-import { evaluate, type EvaluationResult } from 'langsmith/evaluation';
+import { RunnableLambda } from '@langchain/core/runnables';
+import { LangfuseClient, type Evaluation, type FetchedDataset } from '@langfuse/client';
 import { PrismaModule } from '../../prisma/prisma.module';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AiCoreModule } from '../../src/ai-core/ai-core.module';
@@ -13,6 +13,7 @@ import { AGENT_MODELS } from '../../src/ai-core/ai.config';
 import type { ToolCallRecord } from '../../src/ai-core/agent-run';
 import { ModelFactory } from '../../src/ai-core/model-factory';
 import { WEB_SEARCH } from '../../src/ai-core/web-search';
+import { startTracing, traceCallbacks } from '../../src/ai-core/tracing';
 import { RecordedWebSearch } from '../../src/ai-core/recorded-web-search.mock';
 import { AiChatService } from '../../src/ai-chat/ai-chat.service';
 import { ChatRunRegistry } from '../../src/ai-chat/chat-run.registry';
@@ -60,12 +61,16 @@ export interface AppContext {
   close: () => Promise<void>;
 }
 
-// One dataset item as LangSmith keeps it.
+// One dataset item as the code keeps it; Langfuse gets inputs, outputs as the expected output, and metadata.
 export interface DatasetItem {
   id: string;
   inputs: Record<string, unknown>;
   outputs: Record<string, unknown>;
+  metadata?: Record<string, unknown>;
 }
+
+// One dataset item as Langfuse keeps it.
+export type LangfuseItem = FetchedDataset['items'][number];
 
 export interface RoutingItem {
   id: string;
@@ -83,6 +88,8 @@ export async function startEval(): Promise<AppContext> {
   } finally {
     await seedPrisma.$disconnect();
   }
+  // After evalPrisma has read .env; app.close() flushes the spans.
+  startTracing();
 
   const app = await NestFactory.createApplicationContext(ChatEvalModule, { logger: false });
 
@@ -149,49 +156,54 @@ export function checkNeedles(text: string, must: Needle[] = [], mustNot: Needle[
 }
 
 // ---------- A dataset kept in step with the items in code ----------
-// Created once, then examples added, updated and removed so the code stays the source of truth.
-export async function syncDataset(client: Client, name: string, items: DatasetItem[]): Promise<Example[]> {
-  if (!(await client.hasDataset({ datasetName: name }))) await client.createDataset(name);
-
-  const existing = new Map<string, Example>();
-  for await (const example of client.listExamples({ datasetName: name })) {
-    existing.set(String(example.metadata?.item_id), example);
+// Items upserted by id and stale ones deleted, so the code stays the source of truth.
+// Langfuse ids are unique per project, hence the dataset name in front. Returns the dataset's items.
+export async function syncDataset(
+  langfuse: LangfuseClient,
+  dataset: { name: string; description?: string },
+  items: DatasetItem[],
+): Promise<LangfuseItem[]> {
+  try {
+    await langfuse.api.datasets.get(dataset.name);
+  } catch (error) {
+    // Only a missing dataset is created; a bad key or network error stops the eval.
+    if ((error as { statusCode?: number }).statusCode !== 404) throw error;
+    await langfuse.api.datasets.create({ name: dataset.name, description: dataset.description });
   }
 
-  const toCreate = items.filter((item) => !existing.has(item.id));
-  const toUpdate = items.filter((item) => existing.has(item.id));
-  const stale = [...existing.entries()].filter(([id]) => !items.some((item) => item.id === id));
+  const ids = new Set(items.map((item) => `${dataset.name}:${item.id}`));
+  const stale = (await langfuse.dataset.get(dataset.name)).items.filter((item) => !ids.has(item.id));
+  await Promise.all(stale.map(async (item) => await langfuse.api.datasetItems.delete(item.id)));
+  await Promise.all(
+    items.map(
+      async (item) =>
+        await langfuse.dataset.createItem({
+          id: `${dataset.name}:${item.id}`,
+          datasetName: dataset.name,
+          input: item.inputs,
+          expectedOutput: item.outputs,
+          metadata: { ...item.metadata, item_id: item.id },
+        }),
+    ),
+  );
 
-  if (toCreate.length > 0) {
-    await client.createExamples(
-      toCreate.map((item) => ({
-        dataset_name: name,
-        inputs: item.inputs,
-        reference_outputs: item.outputs,
-        metadata: { item_id: item.id },
-      })),
-    );
-  }
-  if (toUpdate.length > 0) {
-    await client.updateExamples(
-      toUpdate.map((item) => ({
-        id: existing.get(item.id)?.id ?? '',
-        inputs: item.inputs,
-        outputs: item.outputs,
-        metadata: { item_id: item.id },
-      })),
-    );
-  }
-  if (stale.length > 0) await client.deleteExamples(stale.map(([, example]) => example.id));
+  return (await langfuse.dataset.get(dataset.name)).items;
+}
 
-  const examples: Example[] = [];
-  for await (const example of client.listExamples({ datasetName: name })) examples.push(example);
+// The code's item id of a Langfuse item, as syncDataset wrote it into the input.
+export function itemIdOf(item: { input?: unknown }): string {
+  return String((item.input as { item_id?: unknown } | undefined)?.item_id);
+}
 
-  return examples;
+// A hand-built agent run under the Langfuse handler, so its LLM calls and tools land in the item's trace.
+export async function traced<Output>(run: () => Promise<Output>): Promise<Output> {
+  return await RunnableLambda.from(async (): Promise<Output> => await run()).invoke(undefined, {
+    callbacks: traceCallbacks(),
+  });
 }
 
 // ---------- One experiment ----------
-// Runs it on LangSmith and prints a pass per item, two of three runs being a pass.
+// Three Langfuse dataset runs of the items, then a pass per item printed, two of three runs being a pass.
 export async function experiment<Output>(options: {
   name: string;
   prefix: string;
@@ -199,31 +211,40 @@ export async function experiment<Output>(options: {
   run: (id: string) => Promise<Output>;
   check: (id: string, output: Output) => string[];
 }): Promise<boolean> {
-  const examples = await syncDataset(new Client(), options.name, options.items);
+  const langfuse = new LangfuseClient();
   const wanted = new Set(options.items.map((item) => item.id));
+  const data = (await syncDataset(langfuse, { name: options.name }, options.items)).filter((item) =>
+    wanted.has(itemIdOf(item)),
+  );
   const passes = new Map<string, boolean[]>();
+  const startedAt = new Date().toISOString();
 
-  const results = await evaluate(
-    async (inputs: Record<string, unknown>): Promise<Output> => await options.run(String(inputs.item_id)),
-    {
-      data: examples.filter((example) => wanted.has(String(example.metadata?.item_id))),
+  for (let repetition = 1; repetition <= REPETITIONS; repetition++) {
+    const result = await langfuse.experiment.run({
+      name: options.prefix,
+      runName: `${options.prefix}-${startedAt}-${String(repetition)}`,
+      data,
+      task: async (item): Promise<Output> => await options.run(itemIdOf(item)),
       evaluators: [
-        ({ inputs, outputs }): EvaluationResult => {
-          const id = String(inputs.item_id);
-          const reasons = options.check(id, outputs as Output);
+        ({ input, output }): Promise<Evaluation> => {
+          const id = itemIdOf({ input });
+          const reasons = options.check(id, output as Output);
           passes.set(id, [...(passes.get(id) ?? []), reasons.length === 0]);
 
-          return { key: 'checks', score: reasons.length === 0 ? 1 : 0, comment: reasons.join('; ') || undefined };
+          return Promise.resolve({
+            name: 'checks',
+            value: reasons.length === 0 ? 1 : 0,
+            comment: reasons.join('; ') || undefined,
+          });
         },
       ],
-      numRepetitions: REPETITIONS,
       // One eval user and one thread: the items must not run side by side.
       maxConcurrency: 1,
-      experimentPrefix: options.prefix,
-      metadata: { models: AGENT_MODELS },
-    },
-  );
-  console.log(`Experiment: ${results.experimentName}`);
+      metadata: { models: AGENT_MODELS, repetition },
+    });
+    console.log(`Experiment: ${result.runName}`);
+  }
+  await langfuse.flush();
 
   let allPassed = true;
   for (const item of options.items) {

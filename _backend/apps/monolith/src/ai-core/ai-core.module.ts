@@ -5,6 +5,7 @@ import { CHECKPOINTER, checkpointerProvider } from './checkpointer';
 import { ModelFactory } from './model-factory';
 import { MANUAL_SEARCH, PgManualSearch } from './manual-search';
 import { TavilyWebSearch, WEB_SEARCH } from './web-search';
+import { shutdownTracing } from './tracing';
 
 // Shared AI infrastructure: the model factory, the checkpointer, the web-search and Manuals ports,
 // written once for every graph.
@@ -21,7 +22,9 @@ export class AiCoreModule implements OnModuleDestroy {
   constructor(@Inject(CHECKPOINTER) private readonly checkpointer: BaseCheckpointSaver) {}
 
   // PostgresSaver holds its own pool; closed with the app so tests and shutdown do not hang.
+  // Buffered Langfuse spans are flushed on the way out.
   async onModuleDestroy(): Promise<void> {
     if (this.checkpointer instanceof PostgresSaver) await this.checkpointer.end();
+    await shutdownTracing();
   }
 }
