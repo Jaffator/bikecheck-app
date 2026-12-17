@@ -65,15 +65,17 @@ export function BikePhoto({
             alignItems: "center",
             justifyContent: "center",
             // Lift the icon clear of the title lying at the bottom.
-            paddingBottom: "2.5rem",
+            paddingBottom: showCaption ? "2.5rem" : 0,
           }}
         >
           <Gauge size={32} color="var(--mantine-color-text-9)" />
         </Box>
       )}
 
-      {/* Carries the title on every photo and evens out how bright they are. */}
-      <Box aria-hidden style={{ position: "absolute", inset: 0, pointerEvents: "none", background: PHOTO_GRADIENT }} />
+      {/* Carries the title; a bare photo keeps its own white, so a cutout does not turn grey. */}
+      {showCaption && (
+        <Box aria-hidden style={{ position: "absolute", inset: 0, pointerEvents: "none", background: PHOTO_GRADIENT }} />
+      )}
 
       <Group
         // With no caption the badges are the only child, and must stay right.

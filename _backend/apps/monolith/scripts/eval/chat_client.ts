@@ -84,7 +84,7 @@ export class ChatClient {
       },
     );
 
-    if (response.status !== 200) {
+    if (response.status < 200 || response.status >= 300) {
       response.data.destroy();
       throw new Error(`POST /ai-chat answered ${response.status}`);
     }
@@ -122,7 +122,7 @@ async function readAnswer(stream: Readable): Promise<ChatAnswer> {
     if (line.trim() === '') continue;
 
     const event = JSON.parse(line) as ChatStreamEvent;
-    if (event.type === 'step') steps.push(event.tool);
+    if (event.type === 'tool_start') steps.push(event.tool);
     if (event.type === 'done') message = event.message;
     if (event.type === 'error') {
       failure = event.retry_at === undefined ? event.reason : `${event.reason}, free again at ${event.retry_at}`;

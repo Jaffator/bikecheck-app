@@ -1,8 +1,8 @@
 // A component only talks to hooks — no fetch, no URL, no manual loading state.
 import type { ReactElement } from "react";
-import { Group, Paper, Progress, Stack, Text } from "@mantine/core";
+import { Box, Group, Paper, Progress, SimpleGrid, Stack, Text } from "@mantine/core";
 import { useTranslation } from "react-i18next";
-import { Clock, Lock, Mountain, Route, type LucideIcon } from "lucide-react";
+import { Lock } from "lucide-react";
 import type { ListedBike } from "@/features/bikes/bikes.types";
 import { bikeTitle } from "@/features/bikes/bikeTitle";
 import { bikeFigures } from "@/features/bikes/bikeFigures";
@@ -25,37 +25,44 @@ interface BikeCardProps {
   locked?: boolean;
 }
 
-// One figure on the data line; the icon names what it counts.
-function Reading({ icon: Icon, value }: { icon: LucideIcon; value: string }): ReactElement {
+// The hairline between the card's parts — the same one its edge wears.
+const HAIRLINE = "1px solid var(--mantine-color-cards-5)";
+
+// One figure: the number leads, the unit and the label step back.
+function Reading({ value, unit, label }: { value: string; unit: string; label: string }): ReactElement {
   return (
-    <Group gap={6} wrap="nowrap">
-      <Icon size={15} color="var(--color-text-dim)" aria-hidden />
-      <Text className="tabular-nums" fz={15} fw={600} lh="20px" c="text.6" style={{ whiteSpace: "nowrap" }}>
+    <Stack gap={2} style={{ minWidth: 0 }}>
+      <Text className="tabular-nums" fz={18} fw={600} lh="22px" c="text.6" style={{ whiteSpace: "nowrap" }}>
         {value}
+        <Text span fz={13} fw={500} c="text.8" ml={3}>
+          {unit}
+        </Text>
       </Text>
-    </Group>
+      <Text fz={12} lh="16px" c="text.8">
+        {label}
+      </Text>
+    </Stack>
   );
 }
 
 // The part that needs attention first: the job and its percentage over a bar as wide as the
-// card, so the three read as one. The percentage rather than the figures behind it - a wear
-// index has no unit to make "133 / 600" mean anything here.
+// card. The percentage rather than the figures behind it - a wear index has no unit.
 function AttentionMeter({ action }: { action: TrackedAction }): ReactElement {
   const { t } = useTranslation();
   const color = attentionColor(action.percentage);
 
   return (
-    <Stack gap={6}>
+    <Stack gap={8} pt="sm" style={{ borderTop: HAIRLINE }}>
       <Group justify="space-between" wrap="nowrap" gap="sm">
-        <Text fz={12} c="text.8" lineClamp={1}>
+        <Text fz={13} c="text.8" lineClamp={1}>
           {catalogueLabel(action.action_i18n_key, action.action_name, t)}
         </Text>
         <Text
           className="tabular-nums"
-          fz={12}
-          fw={500}
+          fz={13}
+          fw={600}
           // Emphasize a reading the ramp has started to warm.
-          c={action.percentage < QUIET_BELOW ? "text.8" : color}
+          c={action.percentage < QUIET_BELOW ? "text.6" : color}
           style={{ whiteSpace: "nowrap" }}
         >
           {t("tracking.percentage", { value: action.percentage })}
@@ -63,20 +70,24 @@ function AttentionMeter({ action }: { action: TrackedAction }): ReactElement {
       </Group>
       <Progress
         value={barFill(action) * 100}
-        size={5}
+        size={4}
         radius="xl"
-        styles={{ section: { backgroundColor: color } }}
+        styles={{ root: { backgroundColor: "var(--mantine-color-cards-5)" }, section: { backgroundColor: color } }}
       />
     </Stack>
   );
 }
 
 export function BikeCard({ bike, onOpen, locked = false }: BikeCardProps): ReactElement {
-  // The card reads its own bike's Service Tracking: the badge over the photo and the meter
-  // below it are two views of one answer, so they come from one request.
+  const { t } = useTranslation();
+  // The badge and the meter are two views of one answer, so they come from one request.
   const { data: actions } = useBikeTrackedActions(bike.id);
 
   const title = bikeTitle(bike);
+  // Nickname and last ride share the line under the name.
+  const subline = [bike.bikename, bike.last_ride_at !== null ? t("bikes.lastRide", { date: lastRideDate(bike.last_ride_at) }) : null]
+    .filter((part) => part !== null && part !== "")
+    .join(" · ");
 
   return (
     <Paper
@@ -97,10 +108,7 @@ export function BikeCard({ bike, onOpen, locked = false }: BikeCardProps): React
         overflow: "hidden",
         // `bg` would emit the `background` shorthand - see docs/ui/card-surface.md.
         backgroundColor: "var(--mantine-color-cards-6)",
-        // The hairline every card wears, so the edge does not dissolve into the page.
-        border: "1px solid var(--mantine-color-cards-5)",
-        // Same three-part shadow the other cards use, one step deeper because this card is
-        // the largest on the screen.
+        border: HAIRLINE,
         boxShadow: "var(--elev-hero)",
         // Animate tap feedback before navigation.
         transition: "transform 0.12s ease, box-shadow 0.12s ease",
@@ -110,22 +118,42 @@ export function BikeCard({ bike, onOpen, locked = false }: BikeCardProps): React
       // Tailwind's active: variant handles the pressed state without tracking it.
       className="bike-card hover-veil active:scale-[0.985]"
     >
-      {/* The photo carries the name: the gradient that evens the photos out is already
-          there, and the card below it is left to the numbers. */}
-      <BikePhoto imageUrl={bike.image_url} title={title} subtitle={bike.bikename} titleSize={20} dimmed={locked}>
+      {/* The photo shows only the bike; the name is read below it, like on the bike's own page. */}
+      <BikePhoto imageUrl={bike.image_url} title={title} subtitle={null} titleSize={20} showCaption={false} dimmed={locked} />
+
+      {/* Sharing and Strava sit in the photo's top corner, clear of the wheels. */}
+      <Group gap={6} wrap="nowrap" style={{ position: "absolute", top: 10, right: 10, zIndex: 2 }}>
         {locked ? (
           <LockedBadge />
         ) : (
-          // Stack overall bike badges in the photo's bottom corner.
-          <Stack gap={6} align="flex-end">
+          <>
             <BikeShareMarks bike={bike} />
-            <HealthBadge actions={actions ?? []} />
             <StravaBikeBadge bikeId={bike.id} stravaGearId={bike.strava_gear_id} />
-          </Stack>
+          </>
         )}
-      </BikePhoto>
+      </Group>
 
-      {locked ? <LockedFoot bikeId={bike.id} /> : <CardBody bike={bike} actions={actions} />}
+      <Stack gap="md" px="md" pt={14} pb="md" style={{ position: "relative", zIndex: 2 }}>
+        <Group justify="space-between" align="flex-start" wrap="nowrap" gap="sm">
+          <Stack gap={2} style={{ minWidth: 0 }}>
+            <Text fw={700} fz={20} lh="26px" c="text.6" lineClamp={1}>
+              {title}
+            </Text>
+            {subline !== "" && (
+              <Text className="tabular-nums" fz={13} c="text.8" lineClamp={1}>
+                {subline}
+              </Text>
+            )}
+          </Stack>
+          {!locked && (
+            <Box pt={1} style={{ flexShrink: 0 }}>
+              <HealthBadge actions={actions ?? []} />
+            </Box>
+          )}
+        </Group>
+
+        {locked ? <LockedFoot bikeId={bike.id} /> : <CardBody bike={bike} actions={actions} />}
+      </Stack>
     </Paper>
   );
 }
@@ -136,7 +164,7 @@ function LockedFoot({ bikeId }: { bikeId: number }): ReactElement {
   const waiting = useWaitingRideCount(bikeId);
 
   return (
-    <Group justify="space-between" wrap="nowrap" gap="sm" px="md" py="sm" style={{ position: "relative", zIndex: 2 }}>
+    <Group justify="space-between" wrap="nowrap" gap="sm" pt="sm" style={{ borderTop: HAIRLINE }}>
       <Stack gap={2}>
         <Text fz={14} c="text.8">
           {t("billing.locked.cardNote")}
@@ -160,11 +188,11 @@ function LockedBadge(): ReactElement {
       gap={6}
       wrap="nowrap"
       px={10}
-      py={4}
+      h={26}
       style={{ borderRadius: 999, backgroundColor: "color-mix(in srgb, var(--mantine-color-cards-6) 85%, transparent)" }}
     >
-      <Lock size={14} color="var(--mantine-color-text-6)" aria-hidden />
-      <Text fz={13} fw={600} c="text.6">
+      <Lock size={12} color="var(--mantine-color-text-6)" aria-hidden />
+      <Text fz={12} fw={600} c="text.6">
         {t("billing.locked.badge")}
       </Text>
     </Group>
@@ -178,45 +206,29 @@ interface CardBodyProps {
 
 function CardBody({ bike, actions }: CardBodyProps): ReactElement {
   const { t, i18n } = useTranslation();
-  // The garage leads with the part that needs attention first; the whole list is on the
-  // bike's own page.
+  // The garage leads with the part that needs attention first; the whole list is on the bike's page.
   const worst = worstAction(actions ?? []);
-  // Three zeros read as a broken card, not as a bike that has not ridden yet. A bike with
-  // nothing on the clock shows only where its figures would come from.
+  // Three zeros read as a broken card, not as a bike that has not ridden yet.
   const figures = bikeFigures(bike);
   const hasFigures = figures.km > 0 || figures.elevationM > 0 || figures.timeMin > 0;
+  const number = (value: number): string => formatNumber(value, i18n.language);
 
   return (
     <>
-      <Stack gap="sm" px="md" py="sm" style={{ position: "relative", zIndex: 2 }}>
-        {/* The three readings a bike keeps by itself, in the order the bike's own page
-            gives them, from one edge of the card to the other. */}
-        {hasFigures ? (
-          <Group justify="space-between" wrap="nowrap" gap="sm">
-            <Reading icon={Route} value={`${formatNumber(figures.km, i18n.language)} km`} />
-            <Reading icon={Mountain} value={`${formatNumber(figures.elevationM, i18n.language)} m`} />
-            <Reading
-              icon={Clock}
-              value={`${formatNumber(Math.round(figures.timeMin / 60), i18n.language)} h`}
-            />
-          </Group>
-        ) : (
-          <Text fz={13} c="text.8">
-            {t("bikes.noRidesYet")}
-          </Text>
-        )}
+      {hasFigures ? (
+        <SimpleGrid cols={3} spacing="sm">
+          <Reading value={number(figures.km)} unit="km" label={t("bikes.distance")} />
+          <Reading value={number(figures.elevationM)} unit="m" label={t("bikes.elevation")} />
+          <Reading value={number(Math.round(figures.timeMin / 60))} unit="h" label={t("bikes.time")} />
+        </SimpleGrid>
+      ) : (
+        <Text fz={13} c="text.8">
+          {t("bikes.noRidesYet")}
+        </Text>
+      )}
 
-        {/* A bike whose worst reading is still 0% has nothing to report: the meter would
-            say so with an empty bar and a zero, which is a line of card spent on nothing. */}
-        {worst !== null && worst.percentage > 0 && <AttentionMeter action={worst} />}
-
-        {/* The figures line already says there are no rides yet. */}
-        {bike.last_ride_at !== null && (
-          <Text className="tabular-nums" fz={12} c="text.8" style={{ whiteSpace: "nowrap" }}>
-            {t("bikes.lastRide", { date: lastRideDate(bike.last_ride_at) })}
-          </Text>
-        )}
-      </Stack>
+      {/* A worst reading of 0% has nothing to report. */}
+      {worst !== null && worst.percentage > 0 && <AttentionMeter action={worst} />}
     </>
   );
 }
