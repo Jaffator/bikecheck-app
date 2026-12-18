@@ -1,4 +1,4 @@
-import { chunkManual, cleanMarkdown, contextHeader, type ManualMeta } from './chunk';
+import { chunkManual, cleanMarkdown, contextHeader, type ManualMeta } from './manuals-rag-chunk';
 
 const META: ManualMeta = {
   brand: 'RockShox',

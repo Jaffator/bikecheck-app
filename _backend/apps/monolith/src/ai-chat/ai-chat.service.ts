@@ -667,7 +667,6 @@ export class AiChatService implements OnModuleInit {
         langChainTool('get_setup', setup.get_setup, logged),
         langChainTool('list_reports', reports.list_reports, logged),
         langChainTool('list_tracked_actions', tracked.list_tracked_actions, logged),
-        langChainTool('search_manuals', manuals.search_manuals, logged),
       ];
     };
   }

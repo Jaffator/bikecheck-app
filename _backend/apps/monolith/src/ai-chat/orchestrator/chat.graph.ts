@@ -59,14 +59,14 @@ export interface ChatGraphDeps {
 const AGENTS = {
   garage:
     "Questions about the user's own bikes, mounted components, services, setup, costs and wear, " +
-    'technical specs of a part from its Manual (oil volume, air pressure, torque, service steps) - ' +
     'and anything that fits no other agent, which the garage agent turns away itself.',
   compatibility:
     'Which part fits the user\'s bike, and upgrades: "what fork fits my bike", "I want lighter ' +
     'wheels", "will this cassette work". Questions about parts the user does not have yet.',
   diagnostic:
     'A symptom or a problem on the bike to find the cause of: "it clicks when I pedal", "the brake ' +
-    'rubs", "the chain skips" - and the user\'s answer to a question the diagnostic agent asked back.',
+    'rubs", "the chain skips" - the user\'s answer to a question the diagnostic agent asked back - ' +
+    'and technical specs of a part from its Manual (oil volume, air pressure, torque, service steps).',
   market:
     'Finding a whole bike or a named part in bazaars, or what it costs there: "what is my Orbea worth ' +
     'in bazaars", "find me a Canyon Strive", "kolik stojí Lyrik v bazaru". Not which part fits - that is compatibility.',

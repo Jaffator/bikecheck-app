@@ -2,7 +2,7 @@ import { RecursiveCharacterTextSplitter } from '@langchain/textsplitters';
 import { lexer, type Tokens } from 'marked';
 import type { ManualBrand } from '../../src/ai-core/manual-search';
 
-// One Manual's Markdown (from convert.py) to the chunks the search reads. Pure, so it is tested
+// One Manual's Markdown (from manuals-rag-convert.py) to the chunks the search reads. Pure, so it is tested
 // without files, a database or embeddings.
 
 // What a Manual is about, from <name>.meta.json. A null year is an open end; both null = every year.

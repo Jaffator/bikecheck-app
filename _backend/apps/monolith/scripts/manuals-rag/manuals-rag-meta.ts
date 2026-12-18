@@ -9,8 +9,8 @@ import { basename, resolve } from 'path';
 import { ChatOpenAI } from '@langchain/openai';
 import { z } from 'zod';
 import { MANUAL_BRANDS } from '../../src/ai-core/manual-search';
-import type { ManualMeta } from './chunk';
-import { DEFAULT_MANUALS_DIR, brandFromPath, convertedManuals, type ManualFile } from './manual-files';
+import type { ManualMeta } from './manuals-rag-chunk';
+import { DEFAULT_MANUALS_DIR, brandFromPath, convertedManuals, type ManualFile } from './manuals-rag-files';
 
 config({ path: resolve(__dirname, '../../.env') });
 

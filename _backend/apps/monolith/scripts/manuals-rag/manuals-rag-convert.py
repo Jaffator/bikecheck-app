@@ -3,7 +3,7 @@
 Writes <name>.md next to each PDF, with a `<!-- page N -->` marker before every page so chunks can
 cite their page. Converts only PDFs with no .md or an older one, so a run can stop and go on.
 
-  python convert.py [MANUALS_DIR]      # default D:/Projects/Bikecheck_rag_data
+  python manuals-rag-convert.py [MANUALS_DIR]      # default D:/Projects/Bikecheck_rag_data
 
 Fast settings: OCR off, tables in FAST mode, no picture models, CUDA when there is one.
 """

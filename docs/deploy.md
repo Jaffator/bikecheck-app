@@ -63,7 +63,7 @@ Then redeploy the older tag.
 The Manuals the AI chat searches live in the `manuals` schema (ADR 0050). They are built on the owner's PC from the PDFs in `D:/Projects/Bikecheck_rag_data` (outside git) and reach production as a dump. In `_backend`, with the dev stack up:
 
 ```sh
-python apps/monolith/scripts/manuals/convert.py     # PDF → <name>.md (Docling); only new or changed PDFs
+python apps/monolith/scripts/manuals-rag/manuals-rag-convert.py     # PDF → <name>.md (Docling); only new or changed PDFs
 npm run manuals:meta                                # <name>.meta.json; never overwritten, edit by hand
 npm run manuals:ingest                              # chunks + embeddings into the dev database; incremental
 npm run manuals:eval -- retrieval                   # check before pushing (docs/testing.md)

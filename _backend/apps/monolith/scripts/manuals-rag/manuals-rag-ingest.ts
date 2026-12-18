@@ -20,8 +20,8 @@ import {
   manualsStore,
   type ManualChunkMetadata,
 } from '../../src/ai-core/manual-search';
-import { chunkManual, type ManualMeta } from './chunk';
-import { DEFAULT_MANUALS_DIR, convertedManuals, type ManualFile } from './manual-files';
+import { chunkManual, type ManualMeta } from './manuals-rag-chunk';
+import { DEFAULT_MANUALS_DIR, convertedManuals, type ManualFile } from './manuals-rag-files';
 
 config({ path: resolve(__dirname, '../../.env') });
 

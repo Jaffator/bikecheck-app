@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { brandFromPath, convertedManuals } from './manual-files';
+import { brandFromPath, convertedManuals } from './manuals-rag-files';
 
 describe('convertedManuals', () => {
   it('lists converted PDFs and leaves out the spare parts catalogues', () => {

@@ -1,7 +1,7 @@
 // The Manuals eval on Langfuse (#423), over the ingested dev database. Two parts:
 //   retrieval - search_manuals' search alone, in three modes (fulltext, vector, hybrid):
 //               hit@6 (an expected page in the top 6) and MRR@10. The winner stays in the app.
-//   answer    - the garage agent with only search_manuals; an LLM judge checks the figure
+//   answer    - the diagnostic agent with only search_manuals; an LLM judge checks the figure
 //               against the reference and that the Manual and page are cited.
 //
 //   npm run manuals:eval                    both
@@ -15,15 +15,14 @@ import { ChatOpenAI } from '@langchain/openai';
 import { LangfuseClient, type Evaluation } from '@langfuse/client';
 import { z } from 'zod';
 import { AGENT_MODELS } from '../../../src/ai-core/ai.config';
-import { ModelFactory } from '../../../src/ai-core/model-factory';
 import { shutdownTracing, startTracing } from '../../../src/ai-core/tracing';
 import { PgManualSearch, type ManualPassage, type ManualSearchMode } from '../../../src/ai-core/manual-search';
-import { garageAgent } from '../../../src/ai-chat/agents/garage/garage.agent';
+import { diagnosticAgent } from '../../../src/ai-chat/agents/diagnostic/diagnostic.agent';
 import { langChainTool } from '../../../src/ai-chat/tools/langchain-tool';
 import { manualsTools } from '../../../src/ai-chat/tools/manuals.tools';
 import type { TurnContext } from '../../../src/ai-chat/orchestrator/chat.state';
 import { itemIdOf, syncDataset, traced, type DatasetItem, type LangfuseItem } from '../../chatEval/eval_harness';
-import { MANUALS_ITEMS, type ManualsItem } from './items';
+import { MANUALS_ITEMS, type ManualsItem } from './manuals-rag-items';
 
 config({ path: resolve(__dirname, '../../../.env') });
 startTracing();
@@ -37,6 +36,13 @@ const JUDGE_MODEL = 'gpt-6.1-terra';
 const search = new PgManualSearch();
 const langfuse = new LangfuseClient();
 
+// ======================================================================
+// datasetItems
+//
+// What:    turns the repo items (manuals-rag-items.ts) into Langfuse dataset items.
+// Returns: one dataset item per question, with the reference answer as expected output.
+// Why:     the Langfuse dataset is a copy; the repo file is the single source of truth.
+// ======================================================================
 function datasetItems(items: ManualsItem[]): DatasetItem[] {
   return items.map((item) => ({
     id: item.id,
@@ -45,6 +51,13 @@ function datasetItems(items: ManualsItem[]): DatasetItem[] {
   }));
 }
 
+// ======================================================================
+// byId
+//
+// What:    finds an eval item by its id ("M1"), throws when the id does not exist.
+// Returns: the full item - question, brand/year filters, expected pages, reference answer.
+// Why:     Langfuse returns only the id, everything else is read from the repo.
+// ======================================================================
 function byId(id: string): ManualsItem {
   const item = MANUALS_ITEMS.find((candidate) => candidate.id === id);
   if (item === undefined) throw new Error(`no item ${id}`);
@@ -52,7 +65,14 @@ function byId(id: string): ManualsItem {
 }
 
 // ---------- Retrieval ----------
-// 1-based rank of the first passage from an expected Manual and page; null when none is in the list.
+// ======================================================================
+// firstHit
+//
+// What:    finds where in the search results the right Manual page first appears.
+// Returns: its position (1 = top result), or null when it is not in the results.
+// Why:     both retrieval scores come from this position. A chunk covers pages
+//          page..pageTo, so an expected page anywhere in that range counts.
+// ======================================================================
 function firstHit(item: ManualsItem, passages: ManualPassage[]): number | null {
   const expected = item.expected;
   if (expected === null) return null;
@@ -65,6 +85,16 @@ function firstHit(item: ManualsItem, passages: ManualPassage[]): number | null {
   return index === -1 ? null : index + 1;
 }
 
+// ======================================================================
+// retrieval
+//
+// What:    runs only the search (no agent, no LLM) for every question, three times:
+//          fulltext, vector and hybrid. Scores each run in Langfuse and prints a summary.
+// Scores:  hit@6  - 1 when the right page is in the top 6 results the agent gets.
+//          mrr@10 - 1 / position of the right page (1st = 1, 2nd = 0.5, ...).
+// Why:     shows which search mode finds the right page best; that mode stays in the app.
+//          Questions with no answer in any Manual are skipped - nothing to find.
+// ======================================================================
 async function retrieval(items: ManualsItem[], selected: LangfuseItem[]): Promise<void> {
   // An unanswerable question has nothing to find; it is the answer part's to check.
   const answerable = new Set(items.filter((item) => item.expected !== null).map((item) => item.id));
@@ -130,8 +160,19 @@ const verdictSchema = z
   })
   .meta({ title: 'verdict' });
 
+// ======================================================================
+// answers
+//
+// What:    the Diagnostic agent answers every question with search_manuals as its only
+//          tool; an LLM judge compares each answer with the reference.
+// Scores:  correct - the answer gives the reference figure (or says the Manuals have nothing).
+//          cites   - the answer names the Manual and page it used.
+// Why:     finding the page is not enough - this checks the agent reads it right and does
+//          not invent figures. EVAL_MODEL=<model> tries another model, config untouched.
+// ======================================================================
 async function answers(items: ManualsItem[], selected: LangfuseItem[]): Promise<void> {
-  const models = new ModelFactory();
+  // EVAL_MODEL tries the agent on another model without touching the config.
+  const modelName = process.env.EVAL_MODEL ?? AGENT_MODELS.diagnostic;
   const judge = new ChatOpenAI({ model: JUDGE_MODEL, useResponsesApi: true }).withStructuredOutput(verdictSchema);
   const context: TurnContext = {
     userId: 0,
@@ -141,15 +182,15 @@ async function answers(items: ManualsItem[], selected: LangfuseItem[]): Promise<
     selectedBike: null,
     stravaConnected: false,
   };
-  const prefix = `manuals-answer-${AGENT_MODELS.garage}`;
+  const prefix = `manuals-answer-${modelName}`;
 
   const result = await langfuse.experiment.run({
     name: prefix,
     runName: `${prefix}-${new Date().toISOString()}`,
     data: selected,
     task: async (dataItem): Promise<{ answer: string }> => {
-      const agent = garageAgent({
-        model: models.model('garage'),
+      const agent = diagnosticAgent({
+        model: new ChatOpenAI({ model: modelName, useResponsesApi: true }),
         tools: [
           langChainTool('search_manuals', manualsTools(search).search_manuals, {
             runId: 'manuals-eval',
@@ -181,6 +222,14 @@ async function answers(items: ManualsItem[], selected: LangfuseItem[]): Promise<
   console.log(`Experiment: ${result.runName}`);
 }
 
+// ======================================================================
+// main
+//
+// What:    reads the CLI args, syncs the dataset to Langfuse, runs the chosen parts.
+// Usage:   npm run manuals:eval [-- retrieval|answer [M1 M2 ...]]
+// Why:     closes the DB pool and flushes Langfuse at the end, otherwise the last
+//          results may never be sent.
+// ======================================================================
 async function main(): Promise<void> {
   const [part, ...ids] = process.argv.slice(2);
   const items = ids.length > 0 ? ids.map(byId) : MANUALS_ITEMS;

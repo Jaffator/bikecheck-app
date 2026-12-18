@@ -18,7 +18,7 @@ export interface ManualFile {
 const NOT_INDEXED = /spare parts? catalog/i;
 
 // ---------- Every converted Manual under the root ----------
-// A PDF without its .md (convert.py has not reached it) is left for the next run.
+// A PDF without its .md (manuals-rag-convert.py has not reached it) is left for the next run.
 export function convertedManuals(root: string): ManualFile[] {
   const walk = (dir: string): string[] =>
     readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
