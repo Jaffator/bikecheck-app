@@ -4,7 +4,7 @@
 # .env.production is git-ignored; .env.production.example lists every variable.
 services:
   db-monolith:
-    image: postgres:18.1-alpine
+    image: pgvector/pgvector:pg18 # Postgres 18 with pgvector, for the Manuals (ADR 0050)
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER}

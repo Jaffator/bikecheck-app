@@ -1,4 +1,3 @@
-import type { ToolCallOptions } from 'ai';
 import type { PrismaService } from '../../../prisma/prisma.service';
 import { garageTools, type GarageToolSet } from './garage.tools';
 
@@ -11,7 +10,6 @@ const CHAIN_ID = 55;
 const OLD_CHAIN_ID = 54;
 
 // What the model would send with a call. get_garage takes no arguments.
-const CALL: ToolCallOptions = { toolCallId: 'test-call', messages: [] };
 
 // One Mounted Component as the read loads it.
 interface PartRow {
@@ -33,6 +31,8 @@ interface BikeRow {
   bike_model: string | null;
   bikename: string | null;
   year: number | null;
+  bike_size: string | null;
+  wheel_size: string | null;
   strava_gear_id: string | null;
   components_mounted: PartRow[];
 }
@@ -59,6 +59,8 @@ function bike(overrides: Partial<BikeRow> = {}): BikeRow {
     bike_model: 'Hightower',
     bikename: 'Modrá bestie',
     year: 2021,
+    bike_size: 'L',
+    wheel_size: '29',
     strava_gear_id: null,
     components_mounted: [part()],
     ...overrides,
@@ -97,7 +99,7 @@ describe('garageTools', () => {
   it('names a bike by brand and model, with units in the field names and no nickname', async () => {
     garage([bike()]);
 
-    const page = await tools(OWNER_ID).get_garage.execute({}, CALL);
+    const page = await tools(OWNER_ID).get_garage.execute({});
 
     expect(page.total_count).toBe(1);
     expect(page.rows[0]).toEqual({
@@ -105,6 +107,8 @@ describe('garageTools', () => {
       bike_brand: 'Santa Cruz',
       bike_model: 'Hightower',
       year: 2021,
+      bike_size: 'L',
+      wheel_size: '29',
       strava_paired: false,
       parts: [
         {
@@ -124,7 +128,7 @@ describe('garageTools', () => {
   it('says a bike is paired with Strava without handing out the gear id', async () => {
     garage([bike({ strava_gear_id: 'b1234567' })]);
 
-    const page = await tools(OWNER_ID).get_garage.execute({}, CALL);
+    const page = await tools(OWNER_ID).get_garage.execute({});
 
     expect(page.rows[0].strava_paired).toBe(true);
     expect(JSON.stringify(page)).not.toContain('b1234567');
@@ -133,7 +137,7 @@ describe('garageTools', () => {
   it('reads a part nobody described as an empty description', async () => {
     garage([bike({ components_mounted: [part({ component_desc: null })] })]);
 
-    const [row] = (await tools(OWNER_ID).get_garage.execute({}, CALL)).rows;
+    const [row] = (await tools(OWNER_ID).get_garage.execute({})).rows;
 
     expect(row.parts[0].component_desc).toBe('');
   });
@@ -142,7 +146,7 @@ describe('garageTools', () => {
   it('hands out no distance, time or climb', async () => {
     garage([bike()]);
 
-    const page = await tools(OWNER_ID).get_garage.execute({}, CALL);
+    const page = await tools(OWNER_ID).get_garage.execute({});
 
     expect(JSON.stringify(page)).not.toMatch(/total_km|total_time_min|elevation_m/);
   });
@@ -154,7 +158,7 @@ describe('garageTools', () => {
       }),
     ]);
 
-    const [row] = (await tools(OWNER_ID).get_garage.execute({}, CALL)).rows;
+    const [row] = (await tools(OWNER_ID).get_garage.execute({})).rows;
 
     expect(row.parts.map((mounted) => mounted.component_mounted_id)).toEqual([CHAIN_ID]);
   });
@@ -162,7 +166,7 @@ describe('garageTools', () => {
   it('leaves an Archived Bike out of the garage', async () => {
     garage([bike(), bike({ id: ARCHIVED_BIKE_ID, is_deleted: true })]);
 
-    const page = await tools(OWNER_ID).get_garage.execute({}, CALL);
+    const page = await tools(OWNER_ID).get_garage.execute({});
 
     expect(page.rows.map((row) => row.bike_id)).toEqual([BIKE_ID]);
   });
@@ -170,7 +174,7 @@ describe('garageTools', () => {
   it('returns nothing for a stranger', async () => {
     garage([bike()]);
 
-    const page = await tools(STRANGER_ID).get_garage.execute({}, CALL);
+    const page = await tools(STRANGER_ID).get_garage.execute({});
 
     expect(page.rows).toEqual([]);
     expect(page.total_count).toBe(0);

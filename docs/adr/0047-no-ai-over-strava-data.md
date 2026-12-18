@@ -13,6 +13,9 @@ longer written; #375 clears them.
 see them. Wear readings (`list_tracked_actions`) stay: the owner chose to keep them, accepting that a
 percentage is derived from Strava rides and Strava may read that as Strava Data. The tool also returns the raw `current`, `interval` and `remaining` (km or minutes), so those reach the model too.
 
+**Amended by ADR 0052:** rides now keep their Ride Origin, so the AI may read Manual Rides (and Garmin
+rides once Garmin's licence allows it). Strava rides and a Bike's mixed totals stay out.
+
 ## Considered options
 
 - **Fixed-text reviews without AI**: nothing to defend, but a template reads as filler. Dropped.

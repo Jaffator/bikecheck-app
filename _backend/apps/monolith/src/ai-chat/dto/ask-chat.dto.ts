@@ -1,7 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsInt, IsNotEmpty, IsOptional, IsPositive, IsString, MaxLength } from 'class-validator';
 
-// One question. The thread is not in the body either: it is implied by the logged-in user.
+// One question, in a conversation of the logged-in user's or, without one, starting a new one.
 export class AskChatDto {
   @IsString()
   @IsNotEmpty()
@@ -16,4 +16,11 @@ export class AskChatDto {
   @IsPositive()
   @ApiPropertyOptional({ example: 12, description: 'The bike selected in the chat; absent is all bikes' })
   bike_id?: number;
+
+  // Absent starts a new conversation with this question; another owner's is 404.
+  @IsOptional()
+  @IsInt()
+  @IsPositive()
+  @ApiPropertyOptional({ example: 3, description: 'The conversation asked in; absent starts a new one' })
+  conversation_id?: number;
 }

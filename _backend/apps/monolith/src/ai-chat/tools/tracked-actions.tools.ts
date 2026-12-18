@@ -108,7 +108,9 @@ export function trackedActionTools(
     const cut = start + page.length < total_count;
 
     if (!cut || last === undefined) {
-      return await withUnfilteredFallback({ rows: page, total_count }, narrowed(input), () => list(listTrackedActionsInput.parse({})));
+      return await withUnfilteredFallback({ rows: page, total_count }, narrowed(input), () =>
+        list(listTrackedActionsInput.parse({})),
+      );
     }
 
     return { rows: page, total_count, truncated: true, next_cursor: cursorOf(last) };

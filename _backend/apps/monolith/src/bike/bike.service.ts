@@ -6,6 +6,7 @@ import {
   ResponseBikeDto,
   NewBikeFormDataDto,
   ResponseListedBikeDto,
+  ResponsePhotoToneDto,
   ResponseRiddenBikeDto,
 } from './dto/response-bike.dto';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -14,11 +15,16 @@ import { colorIndexes } from './color-index';
 import { StorageService } from '../storage/storage.service';
 import { BillingService } from '../billing/billing.service';
 import { downloadPublicImage } from './safe-image-download';
+import { readPhotoTone, type PhotoTone } from './photo-tone';
 import 'dotenv/config';
 import { Prisma, bikes } from '@prisma/client';
+import { buffer } from 'stream/consumers';
 
 @Injectable()
 export class BikeService {
+  // By address: a new photo is a new file, so what was read once holds until the restart.
+  private readonly photoToneByUrl = new Map<string, PhotoTone>();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly storageService: StorageService,
@@ -135,6 +141,35 @@ export class BikeService {
   async findAll(): Promise<ResponseBikeDto[]> {
     const bikes = await this.prisma.bikes.findMany({ where: { is_deleted: { not: true } }, include: bikeInclude });
     return bikes.map(toBikeDto);
+  }
+
+  // A bike without a photo, or with one that could not be read, is left out.
+  async photoTones(userId: number): Promise<ResponsePhotoToneDto[]> {
+    const bikes = await this.prisma.bikes.findMany({
+      where: { user_id: userId, is_deleted: { not: true }, image_url: { not: null } },
+      select: { id: true, image_url: true },
+    });
+    const tones = await Promise.all(
+      bikes.map(async ({ id, image_url }) => ({ bike_id: id, tone: await this.photoTone(image_url) })),
+    );
+    return tones.filter((read): read is ResponsePhotoToneDto => read.tone !== null);
+  }
+
+  private async photoTone(url: string | null): Promise<PhotoTone | null> {
+    if (!url) return null;
+    const known = this.photoToneByUrl.get(url);
+    if (known) return known;
+
+    try {
+      const { body } = await this.storageService.downloadFileR2CloudFare(this.storageService.storageKeyFromUrl(url));
+      const tone = await readPhotoTone(await buffer(body));
+      this.photoToneByUrl.set(url, tone);
+      return tone;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn({ custom: true }, `Bike photo could not be read: ${message}`);
+      return null;
+    }
   }
 
   // The garage, or the archive behind the Settings row - one list, one DTO, told apart

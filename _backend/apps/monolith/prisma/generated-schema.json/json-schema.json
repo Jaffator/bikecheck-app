@@ -1747,6 +1747,10 @@
           "type": "integer",
           "default": 0
         },
+        "is_admin": {
+          "type": "boolean",
+          "default": false
+        },
         "accounts": {
           "type": "array",
           "items": {
@@ -1767,6 +1771,12 @@
           "type": "array",
           "items": {
             "$ref": "#/definitions/bikes"
+          }
+        },
+        "chat_conversations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/chat_conversations"
           }
         },
         "chat_messages": {
@@ -2147,6 +2157,37 @@
         }
       }
     },
+    "chat_conversations": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "users": {
+          "$ref": "#/definitions/users"
+        },
+        "chat_messages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/chat_messages"
+          }
+        }
+      }
+    },
     "chat_messages": {
       "type": "object",
       "properties": {
@@ -2165,12 +2206,69 @@
             "null"
           ]
         },
+        "status": {
+          "type": "string",
+          "default": "done"
+        },
+        "thread_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "listings": {
+          "type": [
+            "number",
+            "string",
+            "boolean",
+            "object",
+            "array",
+            "null"
+          ]
+        },
+        "cards": {
+          "type": [
+            "number",
+            "string",
+            "boolean",
+            "object",
+            "array",
+            "null"
+          ]
+        },
+        "intent": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pause_kind": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pause_part": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pause_answer": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "created_at": {
           "type": "string",
           "format": "date-time"
         },
         "users": {
           "$ref": "#/definitions/users"
+        },
+        "chat_conversations": {
+          "$ref": "#/definitions/chat_conversations"
         },
         "bikes": {
           "anyOf": [
@@ -2186,6 +2284,12 @@
           "type": "array",
           "items": {
             "$ref": "#/definitions/chat_tool_calls"
+          }
+        },
+        "agent_runs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/agent_runs"
           }
         }
       }
@@ -2225,12 +2329,120 @@
             "null"
           ]
         },
+        "status": {
+          "type": "string",
+          "default": "completed"
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "created_at": {
           "type": "string",
           "format": "date-time"
         },
         "chat_messages": {
           "$ref": "#/definitions/chat_messages"
+        },
+        "agent_runs": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/agent_runs"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "agent_runs": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "agent": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "source": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "stop_reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "input_summary": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "output_summary": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "input_tokens": {
+          "type": "integer",
+          "default": 0
+        },
+        "cached_tokens": {
+          "type": "integer",
+          "default": 0
+        },
+        "output_tokens": {
+          "type": "integer",
+          "default": 0
+        },
+        "duration_ms": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "chat_messages": {
+          "$ref": "#/definitions/chat_messages"
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/agent_runs"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/agent_runs"
+          }
+        },
+        "chat_tool_calls": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/chat_tool_calls"
+          }
         }
       }
     }
@@ -2342,11 +2554,17 @@
     "device_tokens": {
       "$ref": "#/definitions/device_tokens"
     },
+    "chat_conversations": {
+      "$ref": "#/definitions/chat_conversations"
+    },
     "chat_messages": {
       "$ref": "#/definitions/chat_messages"
     },
     "chat_tool_calls": {
       "$ref": "#/definitions/chat_tool_calls"
+    },
+    "agent_runs": {
+      "$ref": "#/definitions/agent_runs"
     }
   }
 }

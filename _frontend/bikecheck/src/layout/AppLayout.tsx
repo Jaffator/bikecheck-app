@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from "react";
+import { useEffect, useState, type ReactElement } from "react";
 import { ActionIcon, AppShell, Box, Group, Stack, Text, UnstyledButton } from "@mantine/core";
 import { useElementSize } from "@mantine/hooks";
 import { Link, useLocation, useNavigate, useOutlet } from "react-router-dom";
@@ -27,6 +27,7 @@ import { TRANSPARENT_HEADER_CONTROL } from "./headerControl";
 import { BAR_WIDTH, CONTENT_MAX_WIDTH, SIDEBAR_WIDTH, WIDE_CONTENT_MAX_WIDTH, isWideRoute } from "./contentWidth";
 import { useIsDesktop } from "./breakpoints";
 import { PRO_MANAGE_PATH } from "@/features/billing/proManage";
+import { useChatNavStore } from "@/features/chat/chatNav.store";
 import { NAV_ITEMS, TAB_STROKE, TAB_STROKE_ACTIVE, isActivePath } from "./navItems";
 
 // The mark Home wears instead of a title. Its width follows from the artwork's ratio, and it
@@ -112,6 +113,12 @@ const DESKTOP_TOP_LEVEL_ROUTES: string[] = ["/notifications", "/follows", "/chat
 // Sub-pages that keep the overviews' header row on desktop, so their buttons stand where the list's do.
 const DESKTOP_TALL_HEADER_ROUTES: RegExp[] = [/^\/bikes\/\d+$/];
 
+// Pages that own the whole pane on desktop, as a chat does: the content runs edge to edge (its
+// scrollbar at the window's right edge) under a slimmer header ruled off by a line.
+const DESKTOP_BAR_ROUTES: string[] = ["/chat"];
+const DESKTOP_BAR_PAD = 16;
+const DESKTOP_BAR_TITLE_SIZE = 18;
+
 function isSubPage(pathname: string, isDesktop: boolean): boolean {
   if (isDesktop && DESKTOP_TOP_LEVEL_ROUTES.includes(pathname)) return false;
   if (detailRoute(pathname)) return true;
@@ -131,6 +138,12 @@ export function AppLayout(): ReactElement {
   const [fabMenuPath, setFabMenuPath] = useState<string | null>(null);
   const [moreOpened, setMoreOpened] = useState(false);
   const location = useLocation();
+  // Off the chat the conversation picked is forgotten, so the way back in opens the latest. A
+  // pick made on the way in (the More sheet, the sidebar) is set just before /chat is entered.
+  const resetChatNav = useChatNavStore((state) => state.reset);
+  useEffect(() => {
+    if (location.pathname !== "/chat") resetChatNav();
+  }, [location.pathname, resetChatNav]);
   // The dial belongs to the page it opened on, so a FAB navigation closes it in the same commit.
   const fabMenuOpened = fabMenuPath === location.pathname;
   const setFabMenuOpened = (opened: boolean): void => setFabMenuPath(opened ? location.pathname : null);
@@ -172,15 +185,20 @@ export function AppLayout(): ReactElement {
   const pageTitleKey =
     overrideTitleKey ?? getPageTitleKey(location.pathname) ?? (isDesktop && !subPage ? "page.home" : null);
   // Both widths are the phone's column below the breakpoint.
-  const contentWidth = isDesktop && isWideRoute(location.pathname) ? WIDE_CONTENT_MAX_WIDTH : CONTENT_MAX_WIDTH;
+  const desktopBar = isDesktop && DESKTOP_BAR_ROUTES.includes(location.pathname);
+  const contentWidth = desktopBar
+    ? "100%"
+    : isDesktop && isWideRoute(location.pathname)
+      ? WIDE_CONTENT_MAX_WIDTH
+      : CONTENT_MAX_WIDTH;
   const desktopOverview = isDesktop && !subPage;
   const desktopTallHeader =
     desktopOverview || (isDesktop && DESKTOP_TALL_HEADER_ROUTES.some((route) => route.test(location.pathname)));
+  const headerPadTop = desktopBar ? DESKTOP_BAR_PAD : DESKTOP_HEADER_PAD_TOP;
+  const headerPadBottom = desktopBar ? DESKTOP_BAR_PAD : DESKTOP_HEADER_PAD_BOTTOM;
   // A slot that wraps (Home's chips on a narrow window) takes the header down with it.
   const desktopRow = Math.max(DESKTOP_HEADER_ROW, Math.ceil(actionsHeight));
-  const headerBase = desktopTallHeader
-    ? `${String(DESKTOP_HEADER_PAD_TOP + desktopRow + DESKTOP_HEADER_PAD_BOTTOM)}px`
-    : "3rem";
+  const headerBase = desktopTallHeader ? `${String(headerPadTop + desktopRow + headerPadBottom)}px` : "3rem";
 
   // The FAB menu and the More sheet have no trigger on desktop, so crossing into it shuts them.
   if (isDesktop && (fabMenuOpened || moreOpened)) {
@@ -260,8 +278,9 @@ export function AppLayout(): ReactElement {
         <Box
           h="100%"
           style={{
-            paddingTop: `calc(${String(desktopTallHeader ? DESKTOP_HEADER_PAD_TOP : 0)}px + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)))`,
-            paddingBottom: desktopTallHeader ? DESKTOP_HEADER_PAD_BOTTOM : undefined,
+            paddingTop: `calc(${String(desktopTallHeader ? headerPadTop : 0)}px + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)))`,
+            paddingBottom: desktopTallHeader ? headerPadBottom : undefined,
+            borderBottom: desktopBar ? "1px solid var(--color-border-subtle)" : undefined,
             // Nothing sits behind the controls now, so they are given their own shade to
             // stand on - enough to read a dark arrow against a bright photo.
             backgroundImage: headerTransparent
@@ -283,7 +302,7 @@ export function AppLayout(): ReactElement {
             // Padding inside the column, like the pages', so the title lines up with their edge.
             px={desktopTallHeader ? "xl" : "var(--page-inset)"}
             // A wrapped slot grows downward; the title stays level with its first line.
-            align={desktopOverview ? "flex-start" : "center"}
+            align={desktopOverview && !desktopBar ? "flex-start" : "center"}
             style={{ pointerEvents: "auto" }}
           >
             {subPage ? (
@@ -328,7 +347,12 @@ export function AppLayout(): ReactElement {
                   <Group gap="xs" c="cards.1" h={desktopOverview ? DESKTOP_HEADER_ROW : undefined}>
                     {/* Decorative icon beside the title; on desktop the sidebar row already shows it. */}
                     {!isDesktop && headerIcon()}
-                    <Text fw={isDesktop ? 700 : 600} size="lg" fz={isDesktop ? DESKTOP_TITLE_SIZE : undefined}>
+                    <Text
+                      fw={isDesktop && !desktopBar ? 700 : 600}
+                      size="lg"
+                      fz={desktopBar ? DESKTOP_BAR_TITLE_SIZE : isDesktop ? DESKTOP_TITLE_SIZE : undefined}
+                      c={desktopBar ? "text.6" : undefined}
+                    >
                       {t(pageTitleKey)}
                     </Text>
                   </Group>

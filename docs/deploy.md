@@ -58,6 +58,28 @@ dc exec -T db-strava-service sh -c 'pg_restore -U "$POSTGRES_USER" -d strava_ser
 
 Then redeploy the older tag.
 
+## Manuals (search_manuals)
+
+The Manuals the AI chat searches live in the `manuals` schema (ADR 0050). They are built on the owner's PC from the PDFs in `D:/Projects/Bikecheck_rag_data` (outside git) and reach production as a dump. In `_backend`, with the dev stack up:
+
+```sh
+python apps/monolith/scripts/manuals-rag/manuals-rag-convert.py     # PDF → <name>.md (Docling); only new or changed PDFs
+npm run manuals:meta                                # <name>.meta.json; never overwritten, edit by hand
+npm run manuals:ingest                              # chunks + embeddings into the dev database; incremental
+npm run manuals:eval -- retrieval                   # check before pushing (docs/testing.md)
+BIKECHECK_SERVER=root@<server IP> npm run manuals:push
+```
+
+`manuals:push` dumps the schema, restores it on the server and fails when the chunk count there differs from the local one. `GET /api/health` reports `manualsChunks`, so a missing push shows without SSH.
+
+**Switching `db-monolith` to `pgvector/pgvector:pg18`** (once, dev and production): the image is Debian (glibc), the old one Alpine (musl), so text sorts differently and text indexes must be rebuilt. Take a dump first, then after the switch:
+
+```sh
+dc exec -T db-monolith sh -c 'psql -U "$POSTGRES_USER" -d monolith -c "REINDEX DATABASE monolith"'
+```
+
+Alpine recorded no collation version, so there is nothing to refresh afterwards. Done on dev 2026-12-14.
+
 ## Android release
 
 The App is a signed AAB built on your machine from the same version as the web release, against production, and uploaded to Play Console by hand. Play App Signing holds the app key; you keep only the upload key.

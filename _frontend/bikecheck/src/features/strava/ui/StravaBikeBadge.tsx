@@ -1,7 +1,7 @@
-// The bike card's Strava pill: paired or not, and the way to pair it. Strava's brand rules keep
-// their mark off it, so the word carries the brand and the icon the state.
+// Strava in the bike card's quiet line: paired or not, and the way to pair it. Strava's brand rules
+// keep their mark off it, so the word carries the brand and the icon the state.
 import { useState, type CSSProperties, type ReactElement, type SyntheticEvent } from "react";
-import { Box, Group, Text, UnstyledButton } from "@mantine/core";
+import { Box, Text, UnstyledButton } from "@mantine/core";
 import { CircleCheck, Link2Off } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useCurrentUser } from "@/features/users/users.queries";
@@ -13,16 +13,7 @@ interface StravaBikeBadgeProps {
   stravaGearId: string | null;
 }
 
-// The health badge's pill, since the two stack in one corner.
-const PILL: CSSProperties = {
-  display: "flex",
-  alignItems: "center",
-  gap: 6,
-  height: 26,
-  paddingLeft: 8,
-  paddingRight: 10,
-  borderRadius: 9999,
-};
+const LINE: CSSProperties = { display: "flex", alignItems: "center", gap: 6, color: "var(--mantine-color-text-8)" };
 
 // Events from the sheet's portal still bubble through React, so the card under it must not hear them.
 function keepFromCard(event: SyntheticEvent): void {
@@ -32,47 +23,42 @@ function keepFromCard(event: SyntheticEvent): void {
 export function StravaBikeBadge({ bikeId, stravaGearId }: StravaBikeBadgeProps): ReactElement | null {
   const { data: user } = useCurrentUser();
 
-  if (stravaGearId !== null) return <PairedPill />;
+  if (stravaGearId !== null) return <Paired />;
   if (!user?.strava_athlete_id) return null;
-  return <UnpairedPill bikeId={bikeId} />;
+  return <Unpaired bikeId={bikeId} />;
 }
 
-function PairedPill(): ReactElement {
+function Paired(): ReactElement {
   const { t } = useTranslation();
 
   return (
-    <Group
-      wrap="nowrap"
-      aria-label={t("strava.paired")}
-      style={{
-        ...PILL,
-        color: "var(--mantine-color-strava-6)",
-        backgroundColor: "color-mix(in srgb, var(--mantine-color-strava-6) 13%, var(--mantine-color-cards-6))",
-      }}
-    >
-      <CircleCheck size={12} strokeWidth={2.5} style={{ display: "block", flexShrink: 0 }} />
-      <Text fz={12} fw={600} c="inherit" style={{ whiteSpace: "nowrap" }}>
-        {t("strava.statusTitle")}
+    <Box style={LINE}>
+      <CircleCheck size={14} color="var(--mantine-color-strava-6)" style={{ display: "block", flexShrink: 0 }} aria-hidden />
+      <Text fz={12} lh="16px" c="inherit" style={{ whiteSpace: "nowrap" }}>
+        {t("strava.statusConnected")}
       </Text>
-    </Group>
+    </Box>
   );
 }
 
-function UnpairedPill({ bikeId }: { bikeId: number }): ReactElement {
+function Unpaired({ bikeId }: { bikeId: number }): ReactElement {
   const { t } = useTranslation();
   const [pairing, setPairing] = useState(false);
 
   return (
     <Box onClick={keepFromCard} onKeyDown={keepFromCard}>
+      {/* Taller than its text, so a thumb hits it and not the card; the margin gives the height back. */}
       <UnstyledButton
         onClick={() => setPairing(true)}
-        className="hover-veil"
         aria-label={`${t("strava.notPaired")} · ${t("strava.pair")}`}
-        style={{ ...PILL, color: "var(--color-text-dim)", backgroundColor: "var(--mantine-color-cards-5)" }}
+        style={{ ...LINE, minHeight: 40, marginBlock: -12 }}
       >
-        <Link2Off size={12} strokeWidth={2.5} style={{ display: "block", flexShrink: 0 }} />
-        <Text fz={12} fw={600} c="inherit" style={{ whiteSpace: "nowrap" }}>
-          {t("strava.statusTitle")}
+        <Link2Off size={14} style={{ display: "block", flexShrink: 0 }} aria-hidden />
+        <Text fz={12} lh="16px" c="inherit" style={{ whiteSpace: "nowrap" }}>
+          {t("strava.statusTitle")} ·{" "}
+          <Text span inherit fw={600} c="strava.6">
+            {t("strava.pair")}
+          </Text>
         </Text>
       </UnstyledButton>
       <GearLinkingSheet opened={pairing} onClose={() => setPairing(false)} bikeIds={[bikeId]} />

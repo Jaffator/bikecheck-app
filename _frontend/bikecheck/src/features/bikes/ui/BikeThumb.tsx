@@ -9,7 +9,7 @@ export function BikeThumb({ bike }: { bike: Bike }): ReactElement {
   return (
     <Box w={56} h={28} style={{ borderRadius: "var(--mantine-radius-sm)", overflow: "hidden" }}>
       {bike.image_url ? (
-        <Image src={bike.image_url} alt={bikeTitle(bike)} w="100%" h="100%" fit="cover" loading="lazy" bg="#FFFFFF" />
+        <Image src={bike.image_url} alt={bikeTitle(bike)} w="100%" h="100%" fit="cover" loading="lazy" bg="#FFFFFF" style={{ objectPosition: "bottom" }} />
       ) : (
         <Center h="100%" bg="cards.7">
           <Gauge size={14} color="var(--mantine-color-text-9)" />

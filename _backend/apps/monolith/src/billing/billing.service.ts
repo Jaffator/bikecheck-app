@@ -77,6 +77,13 @@ export class BillingService {
     if (!hasPro(entitlement, now) && used >= FREE_AI_QUESTIONS) throw new ForbiddenException('AI_MONTHLY_LIMIT');
   }
 
+  // ---------- Whether the account has Pro now ----------
+  // Pro-only features (the Shopper's bazaar search) ask this at the moment they would run.
+  async isPro(userId: number): Promise<boolean> {
+    const entitlement = await this.prisma.pro_entitlements.findUnique({ where: { user_id: userId } });
+    return hasPro(entitlement, new Date());
+  }
+
   // Every domain leaves these out of what counts and refuses writes on them.
   async lockedBikeIds(userId: number): Promise<number[]> {
     const [account, bikes] = await Promise.all([

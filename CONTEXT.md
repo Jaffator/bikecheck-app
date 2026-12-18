@@ -28,10 +28,33 @@ before the reading existed reads lower than it has truly climbed.
 _Avoid_: Elevation gain, ascent
 
 **Unassigned Ride**:
-A Strava ride that arrived without a Bike the app could recognise — its gear is unpaired, or it has
-none. Counts toward no odometer and wears no part until the owner gives it a Bike or dismisses it.
-Pairing a Bike gives it that gear's Unassigned Rides on its own. Survives disconnecting Strava.
+A ride from the Ride Source that arrived without a Bike the app could recognise — its gear is
+unpaired, it has none, or the source carries no gear at all (Garmin) and the owner rides more than
+one Bike. Counts toward no odometer and wears no part until the owner gives it a Bike or dismisses
+it. Pairing a Bike gives it that gear's Unassigned Rides on its own. Survives disconnecting the
+Ride Source.
 _Avoid_: Pending ride
+
+**Manual Ride**:
+A ride the owner types in (distance, moving time and, if known, how much it climbed, on a chosen
+Bike) instead of one that arrives from a connected service. Having no route, the wear it puts on
+each part is an estimate; it then counts and wears like any other ride.
+_Avoid_: Odometer reading, manual km, custom ride
+
+**Ride Source**:
+The one connected service (Strava or Garmin) an account takes its rides from. An account has at
+most one at a time, so no ride arrives twice; Manual Rides can be added alongside it.
+_Avoid_: Integration, provider, sync source
+
+**Ride Origin**:
+Where a single ride came from: Strava, Garmin, or a Manual Ride. Decides what the AI may read of
+it — never a Strava ride.
+_Avoid_: Ride source (that is the account's connection), ride type
+
+**Strava Waitlist**:
+Riders who asked to connect Strava while every athlete place Strava allows the app was taken, to be
+told when one opens. Doubles as the demand BikeCheck shows Strava when asking for more places.
+_Avoid_: Queue, Strava backlog
 
 **Archived Bike**:
 A Bike its owner has taken out of use. It leaves the garage, the dashboard and every list and
@@ -83,7 +106,7 @@ _Avoid_: Hard delete, purge, permanent archive
 
 **Deleting an Account**:
 Destroying the rider and everything that was theirs — every Bike with all of it, their Rides, their
-own Component Types and Actions, their Reports and the chat thread. Unlike Deleting a Bike it has no
+own Component Types and Actions, their Reports and Conversations. Unlike Deleting a Bike it has no
 reversible act before it: an account is never archived, because an archived account would mean the
 personal data of someone who asked to be deleted is still in the database (ADR 0028). The ceremony
 is the same one — the owner types their email back — and the sheet counts what goes before asking.
@@ -475,3 +498,45 @@ _Avoid_: Landing page (that is the first screen after login), homepage, web
 **App**:
 Where a rider signs in and works with their bikes — in the browser or as the Android app.
 _Avoid_: Web app, dashboard (that is one screen of it)
+
+**Manual**:
+A manufacturer's document about a part (owner's guide, service manual, spec sheet), which the AI
+chat searches and cites by name and page. It belongs to one brand and, when known, a range of model
+years; one with no years counts for every year.
+_Avoid_: Docs, guide, RAG data, knowledge base
+
+### AI chat
+
+**Agent**:
+One specialist of the AI chat that takes a question, or a part of one, and works it through with its
+own Tools. Always shown named, as text: Agent Mechanik (garage, the owner's bikes, parts and
+services), Agent Diagnostik (what is wrong), Agent Kompatibilita (what fits the bike), Agent Nákupčí
+(where to buy), Agent Hledač · `<source>` (one bazaar or shop, under the Nákupčí), and Agent
+Rozcestník (the router that hands the question on; admins only). No icons (ADR 0051).
+_Avoid_: Bot, assistant, worker, Garáž (now Mechanik), Hledání (now Hledač), orchestrator in the UI
+
+**Tool** (cs **Nástroj**):
+One thing an Agent can do to the app or the web — read the garage, list parts, search the web. A
+regular user sees each call as one sentence in the right tense, never its name; admins see the name,
+arguments and result.
+_Avoid_: Function, action (that is Maintenance)
+
+**Run Timeline**:
+The tree above an answer of which Agents worked and which Tools they called, each with its start
+and end (and, for admins, its result), opened by "Rozumím: …". Grows live while the answer is
+made, collapses to one line when done, and is rebuilt the same from the saved answer after a reload
+(ADR 0051).
+_Avoid_: Progress line, "How I got there", trace (that is the stored data behind it), log
+
+**Conversation** (cs **Konverzace**):
+One topic of an owner's AI chat: its questions and answers, titled by the router on the first
+question and renameable. An owner has any number; the model sees only the history of the one it
+answers in, and a pause belongs to its Conversation. At most one answer is made per owner at a time,
+whichever Conversation it is in. Deleted hard, one or all (ADR 0053).
+_Avoid_: Thread, chat (that is the whole feature), session, history (that is the list of them)
+
+**Card** (cs **Karta**):
+A small block of data under an answer: wear bars (`wear`), what was verified and what is missing
+(`checklist`), or 2-4 replies to send with one click (`choices`). The model picks the Card and what
+goes in it; the server fills every number. Each Agent offers only its own types (ADR 0054).
+_Avoid_: Widget, attachment, tile, quick reply (that is one `choices` Card)

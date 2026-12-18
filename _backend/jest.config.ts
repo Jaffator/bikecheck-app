@@ -14,6 +14,8 @@ const config: Config = {
       },
       moduleNameMapper: {
         '^shared/(.*)$': '<rootDir>/shared/$1',
+        // marked ships ESM for `import`; Jest runs CommonJS, so it gets the UMD build.
+        '^marked$': '<rootDir>/node_modules/marked/lib/marked.umd.js',
       },
     },
     {

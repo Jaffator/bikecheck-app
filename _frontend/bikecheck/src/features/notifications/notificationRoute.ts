@@ -19,6 +19,7 @@ const ROUTES: Partial<Record<NotificationType, string>> = {
   pro_payment_failed: "/settings/pro",
   pro_bikes_locked: "/bikes",
   pro_bikes_unlocked: "/bikes",
+  ai_answer_ready: "/chat",
 };
 
 // Return a route only when all placeholders are present.

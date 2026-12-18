@@ -14,7 +14,8 @@ export type NotificationType =
   | "pro_key_ending"
   | "pro_payment_failed"
   | "pro_bikes_locked"
-  | "pro_bikes_unlocked";
+  | "pro_bikes_unlocked"
+  | "ai_answer_ready";
 
 // Optional data used to open notification routes.
 export interface NotificationPayload {

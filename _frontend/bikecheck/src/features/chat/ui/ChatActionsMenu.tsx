@@ -1,11 +1,11 @@
 // The plus beside the question field: everything the chat page can do that is not asking.
-// One item for now - the thread is deleted from here, hard, so it is asked for first.
+// One item for now - every conversation is deleted from here, hard, so it is asked for first.
 import { useState, type ReactElement } from "react";
 import { ActionIcon, Menu, Text } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 import { Plus, Trash2 } from "lucide-react";
 import { ConfirmModal } from "@/components/ConfirmModal";
-import { useDeleteChatThread } from "../chat.queries";
+import { useDeleteAllConversations } from "../chat.queries";
 
 const ICON_SIZE = 18;
 const BUTTON_SIZE = 38;
@@ -17,12 +17,14 @@ interface ChatActionsMenuProps {
   // A turn is on the wire. It is saved on the server whatever happens here, so it would
   // land in a thread the user has just emptied - the act waits until the answer is in.
   disabled: boolean;
+  // Everything is gone, so the page goes to the empty state.
+  onCleared: () => void;
 }
 
-export function ChatActionsMenu({ canClear, disabled }: ChatActionsMenuProps): ReactElement {
+export function ChatActionsMenu({ canClear, disabled, onCleared }: ChatActionsMenuProps): ReactElement {
   const { t } = useTranslation();
   const [asking, setAsking] = useState(false);
-  const remove = useDeleteChatThread();
+  const remove = useDeleteAllConversations();
 
   return (
     <>
@@ -62,7 +64,12 @@ export function ChatActionsMenu({ canClear, disabled }: ChatActionsMenuProps): R
         opened={asking}
         onCancel={() => setAsking(false)}
         onConfirm={() => {
-          remove.mutate(undefined, { onSuccess: () => setAsking(false) });
+          remove.mutate(undefined, {
+            onSuccess: () => {
+              setAsking(false);
+              onCleared();
+            },
+          });
         }}
         title={t("chat.clearConfirmTitle")}
         body={t("chat.clearConfirmBody")}

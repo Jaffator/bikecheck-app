@@ -4,7 +4,7 @@ import { Button, Group, Modal, Slider, Stack, Text } from "@mantine/core";
 import Cropper, { type Area } from "react-easy-crop";
 import { useTranslation } from "react-i18next";
 import { ZoomIn } from "lucide-react";
-import { PHOTO_ASPECT, cropToFile } from "./photoCrop";
+import { CROP_ASPECT, cropToFile } from "./photoCrop";
 import { useOverlayBack } from "@/hooks/useOverlayBack";
 
 interface PhotoCropModalProps {
@@ -19,7 +19,7 @@ interface PhotoCropModalProps {
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 3;
 
-// Let users frame photos for the wide bike card slot.
+// Let users frame photos for the garage poster; the cropper's own grid marks the third left for the name.
 export function PhotoCropModal({ file, fileUrl, onCancel, onConfirm }: PhotoCropModalProps): ReactElement {
   const { t } = useTranslation();
   const [crop, setCrop] = useState({ x: 0, y: 0 });
@@ -88,7 +88,7 @@ export function PhotoCropModal({ file, fileUrl, onCancel, onConfirm }: PhotoCrop
               zoom={zoom}
               minZoom={MIN_ZOOM}
               maxZoom={MAX_ZOOM}
-              aspect={PHOTO_ASPECT}
+              aspect={CROP_ASPECT}
               // Keep the displayed crop area filled with image content.
               restrictPosition
               onCropChange={setCrop}

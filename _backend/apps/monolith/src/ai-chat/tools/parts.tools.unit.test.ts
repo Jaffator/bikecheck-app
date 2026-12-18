@@ -1,4 +1,3 @@
-import type { ToolCallOptions } from 'ai';
 import type { z } from 'zod';
 import type { PrismaService } from '../../../prisma/prisma.service';
 import { partsTools, type ListPartsInput, type PartHistoryRow, type PartsToolSet } from './parts.tools';
@@ -21,7 +20,6 @@ const MOUNTED_AT = new Date('2026-03-01T10:00:00.000Z');
 const REMOVED_AT = new Date('2026-08-20T18:30:00.000Z');
 
 // What the model would send with a call. The tool reads only its input.
-const CALL: ToolCallOptions = { toolCallId: 'test-call', messages: [] };
 
 // The bike a part hangs off, `bikename` included - so a test can watch it not come out.
 interface BikeFixture {
@@ -141,7 +139,7 @@ describe('partsTools', () => {
   ): Promise<ToolPage<PartHistoryRow>> {
     const schema = tool.inputSchema as unknown as z.ZodType<ListPartsInput>;
 
-    return await tool.execute(schema.parse(sent), CALL);
+    return await tool.execute(schema.parse(sent));
   }
 
   afterEach(() => {
@@ -151,7 +149,7 @@ describe('partsTools', () => {
   it('reads a part that came off as history, with ISO days and the bike as text', async () => {
     database([part({ id: OLD_CHAIN_ID, removed_at: REMOVED_AT, position: 'rear' })]);
 
-    const page = await tools(OWNER_ID).list_parts.execute({}, CALL);
+    const page = await tools(OWNER_ID).list_parts.execute({});
 
     expect(page.total_count).toBe(1);
     expect(page.truncated).toBeUndefined();
@@ -175,7 +173,7 @@ describe('partsTools', () => {
   it('keeps the nickname, the wear accumulators and is_active out of the row', async () => {
     database([part()]);
 
-    const page = await tools(OWNER_ID).list_parts.execute({}, CALL);
+    const page = await tools(OWNER_ID).list_parts.execute({});
 
     expect(page.rows[0].status).toBe('mounted');
     const answered = JSON.stringify(page);
@@ -189,7 +187,7 @@ describe('partsTools', () => {
   it('reads a missing text as empty and an undated part as null', async () => {
     database([part({ component_desc: null, position: null, mounted_at: null })]);
 
-    const [row] = (await tools(OWNER_ID).list_parts.execute({}, CALL)).rows;
+    const [row] = (await tools(OWNER_ID).list_parts.execute({})).rows;
 
     expect(row.component_desc).toBe('');
     expect(row.position).toBe('');
@@ -203,7 +201,7 @@ describe('partsTools', () => {
       [link(CHAIN_ID, 300), link(CHAIN_ID, 300), link(CHAIN_ID, 301), link(CHAIN_ID, 302, true)],
     );
 
-    const page = await tools(OWNER_ID).list_parts.execute({}, CALL);
+    const page = await tools(OWNER_ID).list_parts.execute({});
     const counts = new Map(page.rows.map((row) => [row.component_mounted_id, row.service_count]));
 
     expect(counts.get(CHAIN_ID)).toBe(2);
@@ -215,8 +213,8 @@ describe('partsTools', () => {
 
     const list = tools(OWNER_ID).list_parts;
 
-    expect(ids((await list.execute({ active: true }, CALL)).rows)).toEqual([CHAIN_ID]);
-    expect(ids((await list.execute({ active: false }, CALL)).rows)).toEqual([OLD_CHAIN_ID]);
+    expect(ids((await list.execute({ active: true })).rows)).toEqual([CHAIN_ID]);
+    expect(ids((await list.execute({ active: false })).rows)).toEqual([OLD_CHAIN_ID]);
   });
 
   it('narrows to one kind of part and to a position however it is written', async () => {
@@ -224,8 +222,8 @@ describe('partsTools', () => {
 
     const list = tools(OWNER_ID).list_parts;
 
-    expect(ids((await list.execute({ component_type_id: FORK_TYPE_ID }, CALL)).rows)).toEqual([FORK_ID]);
-    expect(ids((await list.execute({ position: 'Front' }, CALL)).rows)).toEqual([CHAIN_ID]);
+    expect(ids((await list.execute({ component_type_id: FORK_TYPE_ID })).rows)).toEqual([FORK_ID]);
+    expect(ids((await list.execute({ position: 'Front' })).rows)).toEqual([CHAIN_ID]);
   });
 
   // What the model sent when the chat told a user their bike had no chain: every optional argument
@@ -257,9 +255,9 @@ describe('partsTools', () => {
 
     const list = tools(OWNER_ID).list_parts;
 
-    expect(ids((await list.execute({ mounted_from: '2026-01-01' }, CALL)).rows)).toEqual([CHAIN_ID]);
-    expect(ids((await list.execute({ mounted_to: '2025-01-05' }, CALL)).rows)).toEqual([OLD_CHAIN_ID]);
-    expect(ids((await list.execute({ removed_from: '2026-08-20', removed_to: '2026-08-20' }, CALL)).rows)).toEqual([
+    expect(ids((await list.execute({ mounted_from: '2026-01-01' })).rows)).toEqual([CHAIN_ID]);
+    expect(ids((await list.execute({ mounted_to: '2025-01-05' })).rows)).toEqual([OLD_CHAIN_ID]);
+    expect(ids((await list.execute({ removed_from: '2026-08-20', removed_to: '2026-08-20' })).rows)).toEqual([
       OLD_CHAIN_ID,
     ]);
   });
@@ -271,7 +269,7 @@ describe('partsTools', () => {
       part({ id: 3, mounted_at: new Date('2026-06-01T00:00:00.000Z') }),
     ]);
 
-    const page = await tools(OWNER_ID).list_parts.execute({}, CALL);
+    const page = await tools(OWNER_ID).list_parts.execute({});
 
     expect(ids(page.rows)).toEqual([3, 1, 2]);
   });
@@ -283,14 +281,14 @@ describe('partsTools', () => {
     database(together);
 
     const list = tools(OWNER_ID).list_parts;
-    const first = await list.execute({}, CALL);
+    const first = await list.execute({});
 
     expect(first.rows).toHaveLength(50);
     expect(first.total_count).toBe(60);
     expect(first.truncated).toBe(true);
     expect(first.next_cursor).toEqual(expect.any(String));
 
-    const second = await list.execute({ cursor: first.next_cursor }, CALL);
+    const second = await list.execute({ cursor: first.next_cursor });
 
     expect(second.rows).toHaveLength(10);
     expect(second.total_count).toBe(60);
@@ -305,7 +303,7 @@ describe('partsTools', () => {
   it('reads nonsense from the model as no cursor and starts from the beginning', async () => {
     database([part(), part({ id: OLD_CHAIN_ID, removed_at: REMOVED_AT })]);
 
-    const page = await tools(OWNER_ID).list_parts.execute({ cursor: 'not-a-cursor' }, CALL);
+    const page = await tools(OWNER_ID).list_parts.execute({ cursor: 'not-a-cursor' });
 
     expect(page.total_count).toBe(2);
     expect(page.rows).toHaveLength(2);
@@ -318,7 +316,7 @@ describe('partsTools', () => {
       part({ id: FORK_ID, bike_id: ARCHIVED_BIKE_ID, bikes: bike({ is_deleted: true }) }),
     ]);
 
-    const page = await tools(OWNER_ID).list_parts.execute({}, CALL);
+    const page = await tools(OWNER_ID).list_parts.execute({});
 
     expect(ids(page.rows)).toEqual([CHAIN_ID]);
     expect(page.total_count).toBe(1);
@@ -327,7 +325,7 @@ describe('partsTools', () => {
   it('returns nothing for a stranger', async () => {
     database([part()], [link(CHAIN_ID, 300)]);
 
-    const page = await tools(STRANGER_ID).list_parts.execute({ bike_id: BIKE_ID }, CALL);
+    const page = await tools(STRANGER_ID).list_parts.execute({ bike_id: BIKE_ID });
 
     expect(page.rows).toEqual([]);
     expect(page.total_count).toBe(0);

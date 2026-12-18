@@ -53,6 +53,9 @@ export interface ListedBike extends RiddenBike {
   color_index: number;
 }
 
+export type PhotoToneReading = components["schemas"]["ResponsePhotoToneDto"];
+export type PhotoTone = PhotoToneReading["tone"];
+
 // Keep multipart photo data separate from the create DTO.
 export interface CreateBikeInput {
   bike: CreateBikePayload;

@@ -142,6 +142,7 @@ export class UserController {
       weight_kg: user.weight_kg,
       tire_pressure_unit: user.tire_pressure_unit,
       is_active: user.is_active || false,
+      is_admin: user.is_admin,
       has_password: user.password_hash !== null,
       notifications_enabled: user.notifications_enabled ?? null,
       strava_athlete_id: user.strava_athlete_id ?? null,

@@ -372,18 +372,29 @@
     "placeholder": "Ask anything…",
     "question": "Question",
     "send": "Send",
-    "thinking": "Thinking…",
-    "stepGarage": "Looking through the garage…",
-    "stepParts": "Tracing parts…",
-    "stepServices": "Reading services…",
-    "stepSetup": "Reading the bike setup…",
-    "stepReports": "Looking through reports…",
-    "stepTrackedActions": "Checking wear…",
-    "reconnecting": "I lost the connection, checking whether it finished…",
+    "bike": "Bike for the question",
+    "quota": "{{used}} / {{limit}} questions",
+    "quotaShort": "{{used}}/{{limit}}",
+    "reconnecting": "I lost the connection, reconnecting…",
+    "answerFailed": "This one could not be answered. Please ask again.",
+    "pause": {
+      "searchQuestion": "Search bazaars for {{part}}?",
+      "search": "Search bazaars",
+      "decline": "No",
+      "proOffer": "Searching bazaars for {{part}} is part of Pro."
+    },
+    "listings": {
+      "range_one": "{{count}} listing · {{range}}",
+      "range_other": "{{count}} listings · {{range}}"
+    },
+    "cards": {
+      "verified": "Verified",
+      "missing": "Missing"
+    },
     "failed": "The answer could not be fetched. Please try again.",
     "timeout": "The answer took too long. Try a simpler question.",
     "budget": "Today's question limit is spent. Try again at {{time}}.",
-    "loadFailed": "Could not load the thread",
+    "loadFailed": "Could not load the conversation",
     "menu": "More actions",
     "clear": "Delete chat",
     "clearConfirmTitle": "Delete the chat history?",
@@ -391,13 +402,40 @@
     "clearConfirmCancel": "Keep it",
     "clearConfirmAction": "Delete",
     "clearFailed": "The history could not be deleted.",
-    "emptyTitle": "Just ask",
-    "emptyBody": "Write in your own words what you want to know about your bikes, parts, services or rides.",
-    "suggestionsTitle": "Try asking",
+    "welcome": "What do you want to ask, {{name}}?",
+    "welcomeAnonymous": "What do you want to ask?",
+    "welcomeBody": "I know your bikes, parts, services and costs. I can't see individual rides yet.",
     "suggestionService": "What needs service soon?",
     "suggestionChain": "Which chain is closest to its limit?",
     "suggestionSpend": "How much did I spend on service this year?",
-    "suggestionDistance": "How far did I ride this month?",
+    "suggestionSuspension": "What are my suspension settings?",
+    "conversation": {
+      "new": "New conversation",
+      "menu": "Conversation actions",
+      "rename": "Rename",
+      "delete": "Delete",
+      "deleteTitle": "Delete this conversation?",
+      "deleteBody": "“{{title}}” is deleted for good, every question and every answer. This cannot be undone.",
+      "deleteFailed": "The conversation could not be deleted.",
+      "history": "History",
+      "historyEmpty": "No conversations yet.",
+      "recent": "Recent",
+      "today": "today",
+      "yesterday": "yesterday",
+      "lockedPrefix": "Answering in ",
+      "lockedTitle": "“{{title}}”",
+      "all": "All conversations",
+      "allShort": "All",
+      "recentNav": "Recent conversations",
+      "options": "Options",
+      "search": "Search",
+      "searchLabel": "Search conversations",
+      "searchEmpty": "Nothing found.",
+      "groupToday": "Today",
+      "groupYesterday": "Yesterday",
+      "groupWeek": "This week",
+      "groupOlder": "Older"
+    },
     "disclaimer": "Answers come from your BikeCheck data. Check important things before you act on them.",
     "limit": {
       "title": "{{month}} {{limit}} questions are used up",
@@ -415,6 +453,126 @@
       "month10": "October's",
       "month11": "November's",
       "month12": "December's"
+    },
+    "timeline": {
+      "working": "Working",
+      "seconds": "{{value}} s",
+      "steps_one": "{{count}} step",
+      "steps_other": "{{count}} steps",
+      "stopped": "stopped",
+      "stoppedNote": "Stopped, ran out of time",
+      "waiting": "waiting for you",
+      "writing": "Writing the answer…",
+      "understood": "Understood: {{text}}",
+      "agentWord": "Agent",
+      "sourceFailed": "unavailable",
+      "failed": "failed",
+      "listings_one": "{{count}} listing",
+      "listings_other": "{{count}} listings",
+      "pauseAsking": "Asking whether to search bazaars",
+      "pauseAsked": "Asked whether to search bazaars",
+      "pauseProOffer": "Offered the bazaar search with Pro",
+      "pauseYes": "Yes",
+      "pauseNo": "No",
+      "total": "Total {{tokens}} tokens · ~{{czk}} CZK",
+      "viewLabel": "Timeline view",
+      "viewDetail": "Detail",
+      "viewUser": "As user",
+      "quoted": "“{{text}}”",
+      "since": "from {{date}}",
+      "until": "until {{date}}",
+      "mounted": "mounted",
+      "removed": "removed",
+      "unknownBike": "unknown bike",
+      "agent": {
+        "orchestrator": "Router",
+        "garage": "Mechanic",
+        "diagnostic": "Diagnostician",
+        "compatibility": "Compatibility",
+        "market": "Market",
+        "shopper": "Shopper",
+        "search_worker": "Searcher",
+        "unknown": "Helper"
+      },
+      "result": {
+        "bikes_one": "{{count}} bike",
+        "bikes_other": "{{count}} bikes",
+        "items_one": "{{count}} item",
+        "items_other": "{{count}} items",
+        "results_one": "{{count}} result",
+        "results_other": "{{count}} results",
+        "pages_one": "{{count}} page",
+        "pages_other": "{{count}} pages"
+      },
+      "tool": {
+        "get_garage": {
+          "name": "Garage",
+          "running": "Loading your bikes",
+          "completed": "Loaded your bikes",
+          "failed": "Couldn't load the bikes"
+        },
+        "list_parts": {
+          "name": "Parts",
+          "running": "Going through parts",
+          "completed": "Went through parts",
+          "failed": "Couldn't load the parts"
+        },
+        "list_services": {
+          "name": "Services",
+          "running": "Going through services",
+          "completed": "Went through services",
+          "failed": "Couldn't load the services"
+        },
+        "get_setup": {
+          "name": "Setup",
+          "running": "Reading the bike setup",
+          "completed": "Read the bike setup",
+          "failed": "Couldn't load the setup"
+        },
+        "list_reports": {
+          "name": "Reports",
+          "running": "Going through reports",
+          "completed": "Went through reports",
+          "failed": "Couldn't load the reports"
+        },
+        "list_tracked_actions": {
+          "name": "Tracked actions",
+          "running": "Checking wear",
+          "completed": "Checked wear",
+          "failed": "Couldn't load the wear"
+        },
+        "web_search": {
+          "name": "Web",
+          "running": "Searching the web",
+          "completed": "Searched the web",
+          "failed": "The web search failed"
+        },
+        "search_manuals": {
+          "name": "Manuals",
+          "running": "Searching the manuals",
+          "completed": "Searched the manuals",
+          "failed": "Couldn't search the manuals"
+        },
+        "search": {
+          "name": "Search",
+          "running": "Searching listings",
+          "completed": "Searched listings",
+          "failed": "The listing search failed"
+        },
+        "extract": {
+          "name": "Open pages",
+          "running": "Opening pages",
+          "completed": "Opened pages",
+          "failed": "Couldn't open the pages"
+        },
+        "unknown": {
+          "name": "Step",
+          "running": "Working",
+          "completed": "Done",
+          "failed": "A step failed"
+        }
+      },
+      "dateFormat": "D MMM YYYY"
     }
   },
   "checkIn": {
@@ -665,7 +823,7 @@
     "sortDistance": "Distance",
     "sortLastRide": "Last ride",
     "sortName": "Name",
-    "lastRide": "Last ride {{date}}",
+    "cardService": "Service:",
     "columnType": "Type",
     "columnArchivedOn": "Archived on",
     "sharingRow": "Sharing",
@@ -781,7 +939,7 @@
     "addPhoto": "Add bike photo",
     "changePhoto": "Change photo",
     "cropTitle": "Frame your photo",
-    "cropBody": "Pinch or use the slider to zoom, then drag the bike into the frame.",
+    "cropBody": "Pinch or use the slider to zoom, then drag the bike below the top line. Its name goes above it on the card.",
     "cropConfirm": "Use photo",
     "bikeName": "Bike name",
     "bikeNamePlaceholder": "e.g. Weekend trail bike",
@@ -1230,6 +1388,7 @@
     "actionViewRide": "View ride",
     "actionView": "View",
     "actionOpenGarage": "Open garage",
+    "actionOpenChat": "Open chat",
     "waitingForBike": "Needs a bike"
   },
   "pendingRides": {

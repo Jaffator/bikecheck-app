@@ -4,12 +4,14 @@ import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { Box, Drawer, Group, Stack, Text, UnstyledButton } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-import { MessageCircleMore, Users } from "lucide-react";
+import { ChevronRight, MessageCircleMore, Users } from "lucide-react";
 import { SHEET_PAD_BOTTOM } from "@/components/ResponsiveSheet";
 import { SheetCloseButton } from "@/components/SheetCloseButton";
 import { SheetGrabber, SHEET_GRABBER_ROOM } from "@/components/SheetGrabber";
 import { SHEET_TRANSITION } from "@/components/sheetMotion";
 import { useMyProfile } from "@/features/profile/profile.queries";
+import { useChatConversations } from "@/features/chat/chat.queries";
+import { useChatNavStore } from "@/features/chat/chatNav.store";
 import { useOverlayBack } from "@/hooks/useOverlayBack";
 import { BADGE_CAP } from "./HeaderCountBadge";
 import { CONTENT_MAX_WIDTH } from "./contentWidth";
@@ -96,6 +98,60 @@ function CountPill({ count }: { count: number }): ReactElement {
   );
 }
 
+const RECENT_COUNT = 3;
+
+// The three latest conversations under the tiles, and "Všechny ›" into Historie. The sheet only
+// mounts its content while open, so the list is read only then. Nothing shows without any.
+function RecentConversations({ open }: { open: (path: string) => void }): ReactElement | null {
+  const { t } = useTranslation();
+  const { data: conversations } = useChatConversations();
+  const setSelection = useChatNavStore((state) => state.setSelection);
+  const setHistoryOpened = useChatNavStore((state) => state.setHistoryOpened);
+  if (conversations === undefined || conversations.length === 0) return null;
+
+  return (
+    <Stack gap={0} pt={4}>
+      <Group justify="space-between" wrap="nowrap" px={4} pb={4}>
+        <Text fz={11} tt="uppercase" lts="var(--tracking-label)" c="var(--color-text-dim)">
+          {t("chat.conversation.recent")}
+        </Text>
+        <UnstyledButton
+          onClick={() => {
+            setHistoryOpened(true);
+            open("/chat");
+          }}
+          h={40}
+          px={4}
+        >
+          <Group gap={2} wrap="nowrap" c="var(--color-text-dim)">
+            <Text fz={13} inherit>
+              {t("chat.conversation.allShort")}
+            </Text>
+            <ChevronRight size={14} strokeWidth={2} />
+          </Group>
+        </UnstyledButton>
+      </Group>
+      {conversations.slice(0, RECENT_COUNT).map((conversation) => (
+        <UnstyledButton
+          key={conversation.id}
+          mih={48}
+          px={12}
+          className="active:bg-white/[0.04]"
+          style={{ borderRadius: 12 }}
+          onClick={() => {
+            setSelection(conversation.id);
+            open("/chat");
+          }}
+        >
+          <Text fz={15} c="text.6" truncate="end">
+            {conversation.title ?? t("chat.conversation.new")}
+          </Text>
+        </UnstyledButton>
+      ))}
+    </Stack>
+  );
+}
+
 interface MoreDrawerProps {
   opened: boolean;
   onClose: () => void;
@@ -169,6 +225,7 @@ export function MoreDrawer({ opened, onClose }: MoreDrawerProps): ReactElement {
             onOpen={() => open("/chat")}
           />
         </Group>
+        <RecentConversations open={open} />
       </Stack>
     </Drawer>
   );

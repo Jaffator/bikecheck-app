@@ -28,5 +28,7 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src"]
+  "include": ["src"],
+  // Unit tests run under Node and are checked by tsconfig.node.json.
+  "exclude": ["src/**/*.test.ts"]
 }

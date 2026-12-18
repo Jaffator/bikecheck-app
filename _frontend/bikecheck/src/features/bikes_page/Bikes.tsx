@@ -33,7 +33,7 @@ export function Bikes(): ReactElement {
     return (
       <Stack gap="md" px="var(--page-inset)" pt="md">
         {[0, 1].map((row) => (
-          <Skeleton key={row} h={300} radius="md" />
+          <Skeleton key={row} h={400} radius="lg" />
         ))}
       </Stack>
     );

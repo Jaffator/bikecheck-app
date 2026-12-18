@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { bikes } from '@prisma/client';
+import { PHOTO_TONES, type PhotoTone } from '../photo-tone';
 
 class BikeModels {
   @ApiProperty({ example: 'Nomad' })
@@ -178,4 +179,13 @@ export class ResponseListedBikeDto extends ResponseRiddenBikeDto {
     description: "Rank by id among all the owner's bikes, archived included, so a colour never shifts",
   })
   color_index!: number;
+}
+
+// What each garage photo stands on, so the card knows which ink its name takes.
+export class ResponsePhotoToneDto {
+  @ApiProperty({ example: 15 })
+  bike_id!: number;
+
+  @ApiProperty({ enum: PHOTO_TONES })
+  tone!: PhotoTone;
 }

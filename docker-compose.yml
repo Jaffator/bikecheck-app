@@ -1,6 +1,6 @@
 services:
   db-monolith:
-    image: postgres:18.1-alpine
+    image: pgvector/pgvector:pg18 # Postgres 18 with pgvector, for the Manuals (ADR 0050)
     environment:
       POSTGRES_USER: jaroslav_user
       POSTGRES_PASSWORD: Tanvald222

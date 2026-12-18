@@ -1,8 +1,12 @@
 // Cutting a picked photo down to the frame the app shows it in.
 import type { Area } from "react-easy-crop";
 
-// Match the crop ratio to the bike photo slot.
+// The wide slot a bike's photo has on its own page and in lists.
 export const PHOTO_ASPECT = 2;
+
+// What a picked photo is cut to: the garage poster. Its lower two thirds are exactly the wide slot,
+// so the bike framed there is whole in both, and the top third is room for the name.
+export const CROP_ASPECT = 4 / 3;
 
 // Cap output width to balance quality and upload size.
 const OUTPUT_WIDTH = 1600;
@@ -34,7 +38,7 @@ export async function cropToFile(file: File, area: Area): Promise<File> {
   // Avoid enlarging crops beyond their source detail.
   const width = Math.min(OUTPUT_WIDTH, Math.round(area.width));
   canvas.width = width;
-  canvas.height = Math.round(width / PHOTO_ASPECT);
+  canvas.height = Math.round(width / CROP_ASPECT);
 
   const context = canvas.getContext("2d");
   if (!context) throw new Error("The photo could not be processed");

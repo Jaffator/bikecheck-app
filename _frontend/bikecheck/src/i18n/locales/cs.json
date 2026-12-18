@@ -390,18 +390,30 @@
     "placeholder": "Zeptej se na cokoliv…",
     "question": "Otázka",
     "send": "Odeslat",
-    "thinking": "Přemýšlím…",
-    "stepGarage": "Prohlížím garáž…",
-    "stepParts": "Dohledávám díly…",
-    "stepServices": "Čtu servisy…",
-    "stepSetup": "Čtu nastavení kola…",
-    "stepReports": "Prohlížím reporty…",
-    "stepTrackedActions": "Kontroluju opotřebení…",
-    "reconnecting": "Ztratil jsem spojení, kouknu, jestli to doběhlo…",
+    "bike": "Kolo dotazu",
+    "quota": "{{used}} / {{limit}} dotazů",
+    "quotaShort": "{{used}}/{{limit}}",
+    "reconnecting": "Ztratil jsem spojení, připojuji se zpátky…",
+    "answerFailed": "Na tohle se odpověď nepovedla. Zeptej se prosím znovu.",
+    "pause": {
+      "searchQuestion": "Mám {{part}} hledat v bazarech?",
+      "search": "Spustit hledání v bazarech",
+      "decline": "Ne",
+      "proOffer": "Hledání {{part}} v bazarech je součást Pro."
+    },
+    "listings": {
+      "range_one": "{{count}} inzerát · {{range}}",
+      "range_few": "{{count}} inzeráty · {{range}}",
+      "range_other": "{{count}} inzerátů · {{range}}"
+    },
+    "cards": {
+      "verified": "Ověřeno",
+      "missing": "Chybí"
+    },
     "failed": "Odpověď se nepodařilo získat. Zkus to prosím znovu.",
     "timeout": "Odpověď trvala moc dlouho. Zkus otázku zjednodušit.",
     "budget": "Dnešní limit pro dotazy je vyčerpaný. Zkus to znovu v {{time}}.",
-    "loadFailed": "Vlákno se nepodařilo načíst",
+    "loadFailed": "Konverzaci se nepodařilo načíst",
     "menu": "Další akce",
     "clear": "Smazat chat",
     "clearConfirmTitle": "Smazat historii chatu?",
@@ -409,13 +421,40 @@
     "clearConfirmCancel": "Ponechat",
     "clearConfirmAction": "Smazat",
     "clearFailed": "Historii se nepodařilo smazat.",
-    "emptyTitle": "Prostě se zeptej",
-    "emptyBody": "Napiš vlastními slovy, co chceš vědět o svých kolech, dílech, servisech nebo jízdách.",
-    "suggestionsTitle": "Zkus se zeptat",
+    "welcome": "Na co se chceš zeptat, {{name}}?",
+    "welcomeAnonymous": "Na co se chceš zeptat?",
+    "welcomeBody": "Znám tvoje kola, díly, servisy a náklady. Jednotlivé jízdy zatím nevidím.",
     "suggestionService": "Co bude brzy potřebovat servis?",
     "suggestionChain": "Který řetěz je nejblíž limitu?",
     "suggestionSpend": "Kolik jsem letos utratil za servis?",
-    "suggestionDistance": "Kolik jsem najel tento měsíc?",
+    "suggestionSuspension": "Jaké mám nastavení tlumičů?",
+    "conversation": {
+      "new": "Nová konverzace",
+      "menu": "Akce konverzace",
+      "rename": "Přejmenovat",
+      "delete": "Smazat",
+      "deleteTitle": "Smazat konverzaci?",
+      "deleteBody": "„{{title}}“ se smaže natrvalo, včetně všech otázek i odpovědí. Nejde to vrátit.",
+      "deleteFailed": "Konverzaci se nepodařilo smazat.",
+      "history": "Historie",
+      "historyEmpty": "Zatím žádné konverzace.",
+      "recent": "Nedávné",
+      "today": "dnes",
+      "yesterday": "včera",
+      "lockedPrefix": "Odpovídám v konverzaci ",
+      "lockedTitle": "‚{{title}}‘",
+      "all": "Všechny konverzace",
+      "allShort": "Všechny",
+      "recentNav": "Poslední konverzace",
+      "options": "Možnosti",
+      "search": "Hledat",
+      "searchLabel": "Hledat v konverzacích",
+      "searchEmpty": "Nic jsme nenašli.",
+      "groupToday": "Dnes",
+      "groupYesterday": "Včera",
+      "groupWeek": "Tento týden",
+      "groupOlder": "Starší"
+    },
     "disclaimer": "Odpovědi vychází z tvých dat v BikeChecku. Důležité věci si před akcí ověř.",
     "limit": {
       "title": "{{month}} {{limit}} dotazů je pryč",
@@ -433,6 +472,132 @@
       "month10": "Říjnových",
       "month11": "Listopadových",
       "month12": "Prosincových"
+    },
+    "timeline": {
+      "working": "Pracuju",
+      "seconds": "{{value}} s",
+      "steps_one": "{{count}} krok",
+      "steps_few": "{{count}} kroky",
+      "steps_other": "{{count}} kroků",
+      "stopped": "zastaveno",
+      "stoppedNote": "Zastaveno, došel čas",
+      "waiting": "čeká na tebe",
+      "writing": "Píšu odpověď…",
+      "understood": "Rozumím: {{text}}",
+      "agentWord": "Agent",
+      "sourceFailed": "nedostupný",
+      "failed": "nepodařilo se",
+      "listings_one": "{{count}} inzerát",
+      "listings_few": "{{count}} inzeráty",
+      "listings_other": "{{count}} inzerátů",
+      "pauseAsking": "Ptám se, jestli hledat v bazarech",
+      "pauseAsked": "Zeptal jsem se, jestli hledat v bazarech",
+      "pauseProOffer": "Nabídl jsem hledání v bazarech s Pro",
+      "pauseYes": "Ano",
+      "pauseNo": "Ne",
+      "total": "Celkem {{tokens}} tokenů · ~{{czk}} Kč",
+      "viewLabel": "Pohled na postup",
+      "viewDetail": "Detail",
+      "viewUser": "Jako uživatel",
+      "quoted": "„{{text}}“",
+      "since": "od {{date}}",
+      "until": "do {{date}}",
+      "mounted": "namontováno",
+      "removed": "sundáno",
+      "unknownBike": "neznámé kolo",
+      "agent": {
+        "orchestrator": "Rozcestník",
+        "garage": "Mechanik",
+        "diagnostic": "Diagnostik",
+        "compatibility": "Kompatibilita",
+        "market": "Trh",
+        "shopper": "Nákupčí",
+        "search_worker": "Hledač",
+        "unknown": "Pomocník"
+      },
+      "result": {
+        "bikes_one": "{{count}} kolo",
+        "bikes_few": "{{count}} kola",
+        "bikes_other": "{{count}} kol",
+        "items_one": "{{count}} položka",
+        "items_few": "{{count}} položky",
+        "items_other": "{{count}} položek",
+        "results_one": "{{count}} výsledek",
+        "results_few": "{{count}} výsledky",
+        "results_other": "{{count}} výsledků",
+        "pages_one": "{{count}} stránka",
+        "pages_few": "{{count}} stránky",
+        "pages_other": "{{count}} stránek"
+      },
+      "tool": {
+        "get_garage": {
+          "name": "Garáž",
+          "running": "Načítám tvoje kola",
+          "completed": "Načetl jsem tvoje kola",
+          "failed": "Kola se nepodařilo načíst"
+        },
+        "list_parts": {
+          "name": "Díly",
+          "running": "Procházím díly",
+          "completed": "Prošel jsem díly",
+          "failed": "Díly se nepodařilo načíst"
+        },
+        "list_services": {
+          "name": "Servisy",
+          "running": "Procházím servisy",
+          "completed": "Prošel jsem servisy",
+          "failed": "Servisy se nepodařilo načíst"
+        },
+        "get_setup": {
+          "name": "Nastavení",
+          "running": "Čtu nastavení kola",
+          "completed": "Přečetl jsem nastavení kola",
+          "failed": "Nastavení se nepodařilo načíst"
+        },
+        "list_reports": {
+          "name": "Reporty",
+          "running": "Procházím reporty",
+          "completed": "Prošel jsem reporty",
+          "failed": "Reporty se nepodařilo načíst"
+        },
+        "list_tracked_actions": {
+          "name": "Sledované úkony",
+          "running": "Kontroluju opotřebení",
+          "completed": "Zkontroloval jsem opotřebení",
+          "failed": "Opotřebení se nepodařilo načíst"
+        },
+        "web_search": {
+          "name": "Web",
+          "running": "Hledám na webu",
+          "completed": "Hledal jsem na webu",
+          "failed": "Hledání na webu se nepovedlo"
+        },
+        "search_manuals": {
+          "name": "Manuály",
+          "running": "Hledám v manuálech",
+          "completed": "Prohledal jsem manuály",
+          "failed": "Manuály se nepodařilo prohledat"
+        },
+        "search": {
+          "name": "Hledání",
+          "running": "Hledám inzeráty",
+          "completed": "Hledal jsem inzeráty",
+          "failed": "Hledání inzerátů se nepovedlo"
+        },
+        "extract": {
+          "name": "Otevření stránek",
+          "running": "Otevírám stránky",
+          "completed": "Otevřel jsem stránky",
+          "failed": "Stránky se nepodařilo otevřít"
+        },
+        "unknown": {
+          "name": "Krok",
+          "running": "Pracuju",
+          "completed": "Hotovo",
+          "failed": "Krok se nepovedl"
+        }
+      },
+      "dateFormat": "D. M. YYYY"
     }
   },
   "checkIn": {
@@ -706,7 +871,7 @@
     "sortDistance": "Vzdálenost",
     "sortLastRide": "Poslední jízda",
     "sortName": "Název",
-    "lastRide": "Poslední jízda {{date}}",
+    "cardService": "Servis:",
     "columnType": "Typ",
     "columnArchivedOn": "Archivováno",
     "sharingRow": "Sdílení",
@@ -826,7 +991,7 @@
     "addPhoto": "Přidat fotku kola",
     "changePhoto": "Změnit fotku",
     "cropTitle": "Nastav výřez",
-    "cropBody": "Přibliž prsty nebo posuvníkem a přetáhni kolo do rámečku.",
+    "cropBody": "Přibliž prsty nebo posuvníkem a přetáhni kolo pod horní linku. Nad ní bude na kartě jeho název.",
     "cropConfirm": "Použít fotku",
     "bikeName": "Název kola",
     "bikeNamePlaceholder": "např. Trailové na víkend",
@@ -1293,6 +1458,7 @@
     "actionViewRide": "Zobrazit jízdu",
     "actionView": "Zobrazit",
     "actionOpenGarage": "Otevřít garáž",
+    "actionOpenChat": "Otevřít chat",
     "waitingForBike": "Čeká na kolo"
   },
   "pendingRides": {

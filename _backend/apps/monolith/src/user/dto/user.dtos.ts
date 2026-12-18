@@ -154,6 +154,9 @@ export class UserResponseDto {
   tire_pressure_unit!: tire_pressure_unit;
   @ApiProperty({ example: true })
   is_active!: boolean;
+  // Admins see what each AI answer cost; the guard on those routes reads the flag fresh.
+  @ApiProperty({ example: false })
+  is_admin!: boolean;
   // Whether a local password exists at all — the hash itself never leaves the server.
   // False for a Google account, which has nothing to change.
   @ApiProperty({ example: true })

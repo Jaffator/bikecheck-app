@@ -1,6 +1,6 @@
 import { Controller, Get } from '@nestjs/common';
 import { Public } from '../auth/decorators/public.decorator';
-import { HealthService } from './health.service';
+import { HealthService, type HealthStatus } from './health.service';
 
 // No auth: Grafana Synthetic Monitoring probes it every minute from outside (docs/deploy.md).
 @Controller('health')
@@ -9,7 +9,7 @@ export class HealthController {
 
   @Public()
   @Get()
-  async check(): Promise<{ status: 'ok' }> {
+  async check(): Promise<HealthStatus> {
     return await this.healthService.check();
   }
 }
