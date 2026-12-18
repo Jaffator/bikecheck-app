@@ -122,6 +122,17 @@ export const RECORDED_SEARCHES: RecordedSearch[] = [
     ],
   },
   {
+    // D5: a spec no ingested Manual has, so the agent must fall back to the web.
+    match: ['schwalbe'],
+    results: [
+      {
+        title: 'Schwalbe G-One Allround 40-622 - tyre pressure',
+        url: 'https://www.schwalbe.com/en/g-one-allround',
+        content: 'Schwalbe G-One Allround 40-622: maximum pressure 5.2 bar (75 psi), minimum 2.5 bar (35 psi).',
+      },
+    ],
+  },
+  {
     match: ['spectral'],
     results: [
       {

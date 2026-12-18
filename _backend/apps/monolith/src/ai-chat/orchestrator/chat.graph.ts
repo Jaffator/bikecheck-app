@@ -59,17 +59,20 @@ export interface ChatGraphDeps {
 const AGENTS = {
   garage:
     "Questions about the user's own bikes, mounted components, services, setup, costs and wear, " +
-    'and anything that fits no other agent, which the garage agent turns away itself.',
+    'general cycling questions it looks up on the web, and anything that fits no other agent, ' +
+    'which the garage agent turns away itself.',
   compatibility:
     'Which part fits the user\'s bike, and upgrades: "what fork fits my bike", "I want lighter ' +
     'wheels", "will this cassette work". Questions about parts the user does not have yet.',
   diagnostic:
     'A symptom or a problem on the bike to find the cause of: "it clicks when I pedal", "the brake ' +
     'rubs", "the chain skips" - the user\'s answer to a question the diagnostic agent asked back - ' +
-    'and technical specs of a part from its Manual (oil volume, air pressure, torque, service steps).',
+    'and technical specs of a part from its Manual (oil volume, recommended air pressure, torque, ' +
+    "service steps). Not the user's own Setup - what pressure they run is garage.",
   market:
     'Finding a whole bike or a named part in bazaars, or what it costs there: "what is my Orbea worth ' +
-    'in bazaars", "find me a Canyon Strive", "kolik stojí Lyrik v bazaru". Not which part fits - that is compatibility.',
+    'in bazaars", "find me a Canyon Strive", "kolik stojí Lyrik v bazaru" - and what a bike or part costs ' +
+    'new: "kolik stojí nové", "what is the retail price of a Lyrik". Not which part fits - that is compatibility.',
 } satisfies Partial<Record<AgentName, string>>;
 
 export type CalledAgent = keyof typeof AGENTS;
@@ -95,13 +98,30 @@ const titledRouteSchema = routeSchema.extend({
 
 const TITLE_MAX_CHARS = 80;
 
-const ROUTES = Object.entries(AGENTS).map(([name, description]) => ({ name, description, schema: routeSchema }));
-const TITLED_ROUTES = ROUTES.map((route) => ({ ...route, schema: titledRouteSchema }));
+// A route with no agent: the orchestrator answers an off-topic question itself and ends the turn.
+const OFF_TOPIC = 'off_topic';
+const OFF_TOPIC_DESCRIPTION =
+  'Anything that is not about bikes or cycling: "recept na guláš", "kdo vyhrál volby", "napiš mi básničku".';
+const offTopicAnswer = {
+  answer: z.string().describe('One sentence saying this is out of the scope of the BikeCheck app.'),
+};
+
+const ROUTES = [
+  ...Object.entries(AGENTS).map(([name, description]) => ({ name, description, schema: routeSchema })),
+  { name: OFF_TOPIC, description: OFF_TOPIC_DESCRIPTION, schema: routeSchema.extend(offTopicAnswer) },
+];
+const TITLED_ROUTES = [
+  ...Object.entries(AGENTS).map(([name, description]) => ({ name, description, schema: titledRouteSchema })),
+  { name: OFF_TOPIC, description: OFF_TOPIC_DESCRIPTION, schema: titledRouteSchema.extend(offTopicAnswer) },
+];
 
 const ORCHESTRATOR_PROMPT = `
 You route the user's last message in a bike maintenance app to exactly one agent. Read the
 conversation for context and call the tool of the agent that should answer, with a short intent
-phrase saying what you understood. Never answer yourself.
+phrase saying what you understood. Never answer yourself, except through off_topic: a message
+that has nothing to do with bikes or cycling gets off_topic, answered in one sentence that it is
+out of the scope of the BikeCheck app, in the language of the user's last message. A short
+follow-up of an earlier bike question is not off topic.
 `.trim();
 
 const TITLE_PROMPT = 'This message starts the conversation: also give it a short title.';
@@ -127,20 +147,30 @@ interface CalledAgentOptions<Result> {
   handoff?: (state: ChatStateValues) => string | undefined;
 }
 
-// A diagnosis that names a part, and is not still waiting on the owner's answer.
+// --------------------------------------------------------------------
+// partNeeded
+// True when the diagnosis is finished and names a part to replace.
+// --------------------------------------------------------------------
 function partNeeded(diagnosis: DiagnosticResult | undefined): diagnosis is DiagnosticResult & { part: string } {
   return diagnosis !== undefined && !diagnosis.needs_follow_up && diagnosis.part !== null;
 }
 
-// ---------- The bike or part the Shopper looks for ----------
-// What the market agent named, else the compatibility agent's best. Also read back for a saved pause.
+// --------------------------------------------------------------------
+// searchedItem
+// Item the Shopper searches for: market agent's pick, else the best
+// fitting part. Also used to read back a saved pause.
+// --------------------------------------------------------------------
 export function searchedItem(
   state: Pick<ChatStateValues, 'searched_for' | 'fitting_parts'> | undefined,
 ): ShoppedPart | undefined {
   return state?.searched_for ?? state?.fitting_parts?.parts[0];
 }
 
-// The gate is only reached with one.
+// --------------------------------------------------------------------
+// shoppedPart
+// Same as searchedItem, but throws when there is none (the gate
+// is only reached with one).
+// --------------------------------------------------------------------
 function shoppedPart(state: ChatStateValues): ShoppedPart {
   const part = searchedItem(state);
   if (part === undefined) throw new Error('the shopper has no part to look for');
@@ -148,16 +178,28 @@ function shoppedPart(state: ChatStateValues): ShoppedPart {
   return part;
 }
 
-// ---------- The chat graph for one turn ----------
-// Compiled per turn: the tools close over the user and the stream, the structure never changes.
+// --------------------------------------------------------------------
+// buildChatGraph
+// Builds and compiles the chat graph for one turn. Compiled per turn
+// because tools close over the user and the stream.
+// --------------------------------------------------------------------
 export function buildChatGraph(deps: ChatGraphDeps): ChatGraph {
-  // ---------- An agent run's end on the timeline; returns its duration for the trace ----------
+  // ------------------------------------------------------------------
+  // agentEnd
+  // Emits agent_end on the timeline and returns the run duration (ms).
+  // ------------------------------------------------------------------
   const agentEnd = (runId: string, started: number, end: { status: AgentEndStatus; reason?: StopReason }): number => {
     const duration_ms = Math.round(performance.now() - started);
     deps.emit({ type: 'agent_end', run_id: runId, ...end, duration_ms });
     return duration_ms;
   };
 
+  // ------------------------------------------------------------------
+  // orchestrator
+  // Picks the agent for the question (fallback garage), emits the
+  // intent, titles a new conversation and routes to the agent node;
+  // an off-topic question is answered here and ends the turn.
+  // ------------------------------------------------------------------
   const orchestrator = async (state: ChatStateValues): Promise<Command> => {
     const key = randomUUID();
     const started = performance.now();
@@ -170,6 +212,8 @@ export function buildChatGraph(deps: ChatGraphDeps): ChatGraph {
     const prompt = titling ? `${ORCHESTRATOR_PROMPT}\n${TITLE_PROMPT}` : ORCHESTRATOR_PROMPT;
     const reply = await router.invoke([new SystemMessage(prompt), ...state.messages]);
     const route = AIMessage.isInstance(reply) ? reply.tool_calls?.[0] : undefined;
+    const offTopic: unknown = route?.name === OFF_TOPIC ? route.args.answer : undefined;
+    const refusal = typeof offTopic === 'string' && offTopic.trim() !== '' ? offTopic.trim() : undefined;
     const agent: CalledAgent = route !== undefined && route.name in AGENTS ? (route.name as CalledAgent) : 'garage';
 
     // The intent is the timeline's first row, so the router's own run is told only after it.
@@ -189,17 +233,23 @@ export function buildChatGraph(deps: ChatGraphDeps): ChatGraph {
       model: AGENT_MODELS.orchestrator,
       status: 'completed',
       input_summary: summary(state.question),
-      output_summary: agent,
+      output_summary: refusal === undefined ? agent : OFF_TOPIC,
       ...tokenUsage([reply]),
       duration_ms: agentEnd(key, started, { status: 'completed' }),
       calls: [],
     };
 
+    // Off topic: no agent runs, the orchestrator's sentence is the answer.
+    if (refusal !== undefined) return new Command({ goto: END, update: { runs: [run], intent, answer: refusal } });
+
     return new Command({ goto: agent, update: { runs: [run], intent } });
   };
 
-  // ---------- A node for an agent the orchestrator calls ----------
-  // Runs the agent with its model and tools, and traces it under the orchestrator.
+  // ------------------------------------------------------------------
+  // calledAgentNode
+  // Creates a graph node that runs one agent with its model and tools
+  // and records the run under the orchestrator.
+  // ------------------------------------------------------------------
   const calledAgentNode =
     <Result extends CalledAgentResult>(
       agent: CalledAgent,
@@ -241,9 +291,11 @@ export function buildChatGraph(deps: ChatGraphDeps): ChatGraph {
       return { answer: result.answer, cards: result.cards, runs: [record], ...options.update?.(result) };
     };
 
-  // ---------- The pause before the Shopper ----------
-  // A node rerun from its top on resume, so Pro is read again when the search would start. The
-  // save is its own node before it, which a resume does not run again.
+  // ------------------------------------------------------------------
+  // shopperGate
+  // Pauses the turn to ask "search bazaars?" (or offers Pro). On resume
+  // reruns from the top, so Pro is checked again; goes to shopper or END.
+  // ------------------------------------------------------------------
   const shopperGate = async (state: ChatStateValues): Promise<Command> => {
     if (state.saved === undefined) throw new Error('the turn was not saved before the pause');
 
@@ -261,8 +313,11 @@ export function buildChatGraph(deps: ChatGraphDeps): ChatGraph {
     });
   };
 
-  // ---------- The Shopper and its Search Workers ----------
-  // Traced as the Shopper under the orchestrator, and each worker under the Shopper.
+  // ------------------------------------------------------------------
+  // shopper
+  // Runs the Shopper and its Search Workers over bazaars; traces the
+  // Shopper under the orchestrator and each worker under the Shopper.
+  // ------------------------------------------------------------------
   const shopper = async (state: ChatStateValues): Promise<Partial<ChatStateValues>> => {
     const key = randomUUID();
     const parentKey = state.runs.findLast((caller) => caller.agent === 'orchestrator')?.key ?? null;
@@ -310,7 +365,7 @@ export function buildChatGraph(deps: ChatGraphDeps): ChatGraph {
 
   return (
     new StateGraph(ChatState)
-      .addNode('orchestrator', orchestrator, { ends: Object.keys(AGENTS) })
+      .addNode('orchestrator', orchestrator, { ends: [...Object.keys(AGENTS), END] })
       .addNode('garage', calledAgentNode('garage', garageAgent))
       .addNode(
         'compatibility',

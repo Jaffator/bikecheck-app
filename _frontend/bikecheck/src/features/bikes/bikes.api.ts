@@ -7,6 +7,7 @@ import type {
   CreateBikeInput,
   ExternalBikeComponent,
   ListedBike,
+  PhotoToneReading,
   RiddenBike,
   UpdateBikeInput,
 } from "./bikes.types";
@@ -14,6 +15,11 @@ import type {
 // GET /bike — the garage, or the archive behind the Settings row. Same shape either way.
 export async function getBikes(archived = false): Promise<ListedBike[]> {
   return apiFetch<ListedBike[]>(archived ? "/bike?archived=true" : "/bike");
+}
+
+// GET /bike/photo-tones — what each garage photo stands on; a bike without a readable photo is left out.
+export async function getPhotoTones(): Promise<PhotoToneReading[]> {
+  return apiFetch<PhotoToneReading[]>("/bike/photo-tones");
 }
 
 // GET /bike/:id — one bike by id.

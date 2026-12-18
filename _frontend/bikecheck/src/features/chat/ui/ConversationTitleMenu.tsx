@@ -68,12 +68,26 @@ export function ConversationTitleMenu({ conversation, size, running, onDeleted }
     <>
       <Menu position="bottom-start" radius="md" withinPortal>
         <Menu.Target>
-          <UnstyledButton aria-label={t("chat.conversation.menu")} style={{ minWidth: 0 }}>
-            <Group gap={4} wrap="nowrap" c={size === "sm" ? "var(--color-text-dim)" : "text.7"}>
+          <UnstyledButton
+            aria-label={t("chat.conversation.menu")}
+            className={size === "md" ? "hover:bg-white/5" : undefined}
+            style={
+              size === "md"
+                ? {
+                    minWidth: 0,
+                    height: 32,
+                    padding: "0 10px",
+                    borderRadius: 8,
+                    transition: "background-color 150ms",
+                  }
+                : { minWidth: 0 }
+            }
+          >
+            <Group gap={6} wrap="nowrap" c="var(--color-text-dim)" h="100%">
               <Text fz={fontSize} inherit truncate="end">
                 {title}
               </Text>
-              <ChevronDown size={14} style={{ flexShrink: 0 }} />
+              <ChevronDown size={14} strokeWidth={2} style={{ flexShrink: 0 }} />
             </Group>
           </UnstyledButton>
         </Menu.Target>

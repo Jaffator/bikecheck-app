@@ -195,11 +195,11 @@ describe('AiChatService - market route', () => {
         },
       },
     ]);
-    // The market agent reads the garage and nothing else of the owner's.
+    // The market agent reads the garage and the web, nothing else of the owner's.
     const offered = (models.market?.calls[0].tools ?? []).map(
       (tool) => (tool as { name?: string }).name ?? (tool as { function?: { name: string } }).function?.name,
     );
-    expect(offered).toEqual(['get_garage', 'market_result']);
+    expect(offered).toEqual(['get_garage', 'web_search', 'market_result']);
     expect(models.market?.calls[1].messages.some((message) => message.text.includes('"bike_size":"L"'))).toBe(true);
 
     await service.resume(OWNER_ID, pausedThread(), 'search', emit);

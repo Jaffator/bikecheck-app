@@ -1,6 +1,15 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { conversationDay, currentConversationId, lastQuestionBike, lockingRun, upsertConversation } from "./conversations.ts";
+import {
+  conversationDay,
+  conversationGroup,
+  currentConversationId,
+  groupConversations,
+  lastQuestionBike,
+  lockingRun,
+  matchesSearch,
+  upsertConversation,
+} from "./conversations.ts";
 import type { ChatMessage } from "./chat.types.ts";
 
 const LIST = [
@@ -91,5 +100,46 @@ describe("lastQuestionBike", () => {
   });
   it("is undefined with no question", () => {
     assert.equal(lastQuestionBike([]), undefined);
+  });
+});
+
+describe("conversationGroup", () => {
+  const now = new Date(2026, 11, 15, 9, 0);
+  it("puts the rest of the last seven days under this week", () => {
+    assert.equal(conversationGroup(new Date(2026, 11, 15, 8, 0).toISOString(), now), "today");
+    assert.equal(conversationGroup(new Date(2026, 11, 14, 8, 0).toISOString(), now), "yesterday");
+    assert.equal(conversationGroup(new Date(2026, 11, 9, 0, 0).toISOString(), now), "week");
+    assert.equal(conversationGroup(new Date(2026, 11, 8, 23, 59).toISOString(), now), "older");
+  });
+});
+
+describe("groupConversations", () => {
+  it("keeps the list's order and leaves out empty groups", () => {
+    const now = new Date(2026, 11, 15, 9, 0);
+    const row = (id: number, date: Date): { id: number; title: null; updated_at: string } => ({
+      id,
+      title: null,
+      updated_at: date.toISOString(),
+    });
+    const groups = groupConversations(
+      [row(1, new Date(2026, 11, 15, 8)), row(2, new Date(2026, 11, 15, 7)), row(3, new Date(2026, 10, 1))],
+      now,
+    );
+    assert.deepEqual(
+      groups.map((group) => [group.group, group.conversations.map((c) => c.id)]),
+      [
+        ["today", [1, 2]],
+        ["older", [3]],
+      ],
+    );
+  });
+});
+
+describe("matchesSearch", () => {
+  it("finds every word, ignoring case and accents", () => {
+    assert.equal(matchesSearch("Opotřebení řetězů", "retez"), true);
+    assert.equal(matchesSearch("Tlak v tlumiči na Megatower", "mega TLAK"), true);
+    assert.equal(matchesSearch("Tlak v tlumiči", "vidlice"), false);
+    assert.equal(matchesSearch("Cokoli", "  "), true);
   });
 });

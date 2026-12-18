@@ -1,5 +1,7 @@
-// The chat's header: "AI asistent / <conversation> ▾", Historie and Nová konverzace. Hung into the
-// app header through its slots - desktop after the page title, the phone as a two-line title.
+// The chat's header. Desktop, as the redesign draws it: "AI asistent / <conversation> ▾" and one
+// Nová konverzace on the right; Historie lives in the sidebar, under the AI asistent row. The
+// phone: a two-line title with Historie and new as icons. Hung into the app header through its
+// slots.
 import { useEffect, type ReactElement } from "react";
 import { ActionIcon, Button, Group, Stack, Text } from "@mantine/core";
 import { useTranslation } from "react-i18next";
@@ -37,34 +39,33 @@ export function useChatHeader(page: ChatPage, openHistory: () => void): void {
     if (isDesktop) {
       setActionSlot(
         <Group justify="space-between" wrap="nowrap" gap="md" style={{ flex: 1, minWidth: 0 }}>
-          <Group gap={8} wrap="nowrap" style={{ minWidth: 0 }}>
+          <Group gap={6} wrap="nowrap" style={{ minWidth: 0 }}>
             {conversation !== null && (
-              <Text fz={20} c="text.8" aria-hidden>
+              <Text fz={18} c="text.8" aria-hidden>
                 /
               </Text>
             )}
             {menu("md")}
           </Group>
-          <Group gap="sm" wrap="nowrap">
+          {conversation !== null && (
             <Button
-              variant="outline"
-              radius="md"
-              leftSection={<History size={16} color="var(--mantine-color-primary-5)" />}
-              onClick={openHistory}
+              h={36}
+              px={14}
+              radius={10}
+              fz={13}
+              fw={500}
+              c="text.6"
+              bg="cards.6"
+              leftSection={<Plus size={14} strokeWidth={2} />}
+              onClick={newConversation}
+              style={{
+                border: "1px solid rgba(255, 255, 255, 0.12)",
+                flexShrink: 0,
+              }}
             >
-              {t("chat.conversation.history")}
+              {t("chat.conversation.new")}
             </Button>
-            {conversation !== null && (
-              <Button
-                variant="outline"
-                radius="md"
-                leftSection={<Plus size={16} color="var(--mantine-color-primary-5)" />}
-                onClick={newConversation}
-              >
-                {t("chat.conversation.new")}
-              </Button>
-            )}
-          </Group>
+          )}
         </Group>,
       );
     } else {

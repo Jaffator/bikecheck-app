@@ -3,7 +3,7 @@
 import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { ActionIcon, Anchor, Box, Group, Stack, Text, Textarea, type BoxProps } from "@mantine/core";
 import { useTranslation } from "react-i18next";
-import { Send } from "lucide-react";
+import { ArrowUp } from "lucide-react";
 import { useKeyboardOffset } from "@/hooks/useKeyboardOffset";
 import { PINNED_BAR_LEFT, PINNED_BAR_WIDTH } from "@/layout/contentWidth";
 import { QUESTION_MAX_LENGTH } from "../chat.api";
@@ -12,7 +12,8 @@ import type { ChatFailure } from "../useChatTurn";
 // Clears the safe area alone, the gap the pinned action bar keeps.
 const BOTTOM_CLEARANCE = "calc(0.75rem + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 10px)))";
 
-const SEND_BUTTON_SIZE = 34;
+const SEND_BUTTON_SIZE = 36;
+const SEND_BUTTON_SIZE_PHONE = 40;
 
 // From this share of Free's questions used, the counter takes the accent (90 of 100).
 const QUOTA_WARN_SHARE = 0.9;
@@ -173,23 +174,22 @@ function ComposerBar({
             {t(desktop ? "chat.quota" : "chat.quotaShort", { used: quota.used, limit: quota.limit })}
           </Text>
         )}
+        {/* A yellow square with an arrow up, as the redesign draws it; empty, it rests in the
+            card's own grey (the theme's disabled colours) rather than fading out. */}
         <ActionIcon
-          size={SEND_BUTTON_SIZE}
-          radius="xl"
-          color={disabled ? "gray.7" : "blue.6"}
-          c={disabled ? "gray.5" : "textDark.6"}
+          size={desktop ? SEND_BUTTON_SIZE : SEND_BUTTON_SIZE_PHONE}
+          radius={desktop ? 10 : 12}
+          color={disabled ? "cards.5" : "primary.6"}
+          c={disabled ? "text.8" : "textDark.6"}
           aria-label={t("chat.send")}
           disabled={disabled}
           onClick={onSend}
           style={{
             flexShrink: 0,
-            opacity: disabled ? 0.2 : 1,
-            transition: "opacity 120ms ease, background-color 120ms ease",
+            transition: "background-color 120ms ease, color 120ms ease",
           }}
         >
-          <div className="mr-0.5 mt-0.5">
-            <Send size={18} />
-          </div>
+          <ArrowUp size={desktop ? 16 : 18} strokeWidth={2.2} />
         </ActionIcon>
       </Group>
     </Stack>

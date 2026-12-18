@@ -28,6 +28,7 @@ import {
   ResponseBikeDto,
   NewBikeFormDataDto,
   ResponseListedBikeDto,
+  ResponsePhotoToneDto,
   ResponseRiddenBikeDto,
 } from './dto/response-bike.dto';
 import { AssembleBikeComponentsDto } from '../component/dto/response-components';
@@ -86,6 +87,13 @@ export class BikeController {
   ): Promise<ResponseBikeDto> {
     const dto = await this.parseDto(CreateBikeWithComponentsDto, data, 'bike create');
     return await this.bikeService.createBikeWithComponents(Number(userId), dto, image);
+  }
+
+  // ---------- GET What each garage photo stands on ----------
+  @Get('/photo-tones')
+  @ApiResponse({ status: 200, type: ResponsePhotoToneDto, isArray: true })
+  async getPhotoTones(@CurrentUser('userId') userId: string): Promise<ResponsePhotoToneDto[]> {
+    return await this.bikeService.photoTones(Number(userId));
   }
 
   // ---------- GET External Bike List ----------

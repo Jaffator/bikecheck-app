@@ -85,7 +85,7 @@ Langfuse from the items in code; each eval is three dataset runs, an item passin
 
 `search_manuals` has its own eval over the ingested Manuals (`scripts/manuals-rag/eval/manuals-rag-items.ts`).
 `retrieval` runs full-text, vector and hybrid search on the same questions and prints hit@6 and
-MRR@10 for each; `answer` runs the garage agent with only `search_manuals` and has an LLM judge
+MRR@10 for each; `answer` runs the diagnostic agent with only `search_manuals` and has an LLM judge
 check the figure and the Manual and page cited. Needs the dev database with Manuals ingested
 (docs/deploy.md), `OPENAI_API_KEY` and the `LANGFUSE_*` keys.
 

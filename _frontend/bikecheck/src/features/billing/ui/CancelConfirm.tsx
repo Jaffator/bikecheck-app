@@ -55,7 +55,7 @@ function BikeFate({ bike, stays }: { bike: ListedBike; stays: boolean }): ReactE
         style={{ borderRadius: 10, overflow: "hidden", filter: stays ? undefined : "grayscale(1) brightness(.5)" }}
       >
         {bike.image_url ? (
-          <Image src={bike.image_url} alt={bikeTitle(bike)} w="100%" h="100%" fit="cover" loading="lazy" bg="#FFFFFF" />
+          <Image src={bike.image_url} alt={bikeTitle(bike)} w="100%" h="100%" fit="cover" loading="lazy" bg="#FFFFFF" style={{ objectPosition: "bottom" }} />
         ) : (
           <Center h="100%" bg="cards.7" aria-label={bikeTitle(bike)} role="img">
             <Gauge size={18} color="var(--mantine-color-text-9)" />

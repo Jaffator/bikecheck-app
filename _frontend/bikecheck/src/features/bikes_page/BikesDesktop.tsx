@@ -154,7 +154,7 @@ function ActiveBikes({ sort, archivedCount }: { sort: BikeSort; archivedCount: n
     return (
       <SimpleGrid cols={{ base: 1, sm: 2, xl: 3 }} spacing="md">
         {[0, 1, 2].map((slot) => (
-          <Skeleton key={slot} h={300} radius="lg" />
+          <Skeleton key={slot} h={420} radius="lg" />
         ))}
       </SimpleGrid>
     );

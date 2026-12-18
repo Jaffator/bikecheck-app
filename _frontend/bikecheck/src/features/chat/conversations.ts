@@ -50,3 +50,50 @@ export function conversationDay(iso: string, now: Date): "today" | "yesterday" |
 export function lastQuestionBike(messages: ChatMessage[]): number | null | undefined {
   return messages.findLast((message) => message.role === "user")?.bike_id;
 }
+
+// ---------- Historie's day groups: today, yesterday, the rest of the week, older ----------
+export type ConversationGroup = "today" | "yesterday" | "week" | "older";
+
+// The last seven calendar days count as this week, so a Monday still sees Saturday under it.
+const WEEK_DAYS = 7;
+
+export function conversationGroup(iso: string, now: Date): ConversationGroup {
+  const day = conversationDay(iso, now);
+  if (day !== "date") return day;
+  const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (WEEK_DAYS - 1)).getTime();
+  return new Date(iso).getTime() >= weekStart ? "week" : "older";
+}
+
+// The list cut into its groups, in the list's own order (newest first); empty groups are left out.
+export function groupConversations(
+  conversations: ChatConversation[],
+  now: Date,
+): { group: ConversationGroup; conversations: ChatConversation[] }[] {
+  const groups: {
+    group: ConversationGroup;
+    conversations: ChatConversation[];
+  }[] = [];
+  for (const conversation of conversations) {
+    const group = conversationGroup(conversation.updated_at, now);
+    const last = groups.at(-1);
+    if (last?.group === group) last.conversations.push(conversation);
+    else groups.push({ group, conversations: [conversation] });
+  }
+  return groups;
+}
+
+// ---------- Historie's search: every word somewhere in the title, case and accents aside ----------
+function fold(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase();
+}
+
+export function matchesSearch(title: string, query: string): boolean {
+  const haystack = fold(title);
+  return fold(query)
+    .split(/\s+/)
+    .filter((word) => word.length > 0)
+    .every((word) => haystack.includes(word));
+}

@@ -14,6 +14,8 @@ import { useUnreadNotifications } from "@/features/notifications/notifications.q
 import { usePendingRides } from "@/features/strava/strava.queries";
 import { useMyProfile } from "@/features/profile/profile.queries";
 import { Eyebrow } from "@/components/Eyebrow";
+import { useChatNavStore } from "@/features/chat/chatNav.store";
+import { SidebarConversations } from "@/features/chat/ui/SidebarConversations";
 import { BADGE_CAP } from "./HeaderCountBadge";
 import { ADD_BIKE, ADD_SERVICE, NAV_ITEMS, TAB_STROKE, TAB_STROKE_ACTIVE, isActivePath } from "./navItems";
 
@@ -31,19 +33,28 @@ interface SidebarRowProps {
   label: ReactNode;
   // A dot or a count at the row's end.
   trailing?: ReactNode;
+  // Active with a sub-row carrying the highlight (a conversation open under AI asistent): the
+  // row keeps only its yellow words.
+  quiet?: boolean;
+  onClick?: () => void;
 }
 
 // A plain link, not a Mantine button: Mantine's unlayered CSS would beat the hover class.
-function SidebarRow({ to, active, icon, label, trailing }: SidebarRowProps): ReactElement {
-  const tone = active ? "bg-primary-600/15 text-primary-500" : "text-text-700 hover:bg-cards-600";
+function SidebarRow({ to, active, icon, label, trailing, quiet = false, onClick }: SidebarRowProps): ReactElement {
+  const tone = active
+    ? quiet
+      ? "text-primary-500 hover:bg-cards-600"
+      : "bg-primary-600/15 text-primary-500"
+    : "text-text-700 hover:bg-cards-600";
   return (
     <Link
       to={to}
-      aria-current={active ? "page" : undefined}
+      onClick={onClick}
+      aria-current={active && !quiet ? "page" : undefined}
       className={`relative flex h-10 items-center gap-3 rounded-lg px-3 transition-colors duration-150 ${tone}`}
     >
       {/* Sits on the column's edge, outside the row's padding (px="sm"). */}
-      {active && <span className="absolute -left-3 top-2 bottom-2 w-0.75 rounded-r-full bg-primary-500" />}
+      {active && !quiet && <span className="absolute -left-3 top-2 bottom-2 w-0.75 rounded-r-full bg-primary-500" />}
       {icon}
       <Text fz={14} fw={active ? 600 : 500} lineClamp={1} style={{ flex: 1, minWidth: 0 }}>
         {label}
@@ -225,6 +236,10 @@ export function Sidebar(): ReactElement {
   const { data: profile } = useMyProfile();
   const pendingRequests = profile?.stats.pending_requests ?? 0;
   const [newMenuOpened, setNewMenuOpened] = useState(false);
+  const chatActive = isActivePath("/chat", pathname);
+  const setChatSelection = useChatNavStore((state) => state.setSelection);
+  // Without a conversation open (a new one) the AI asistent row itself carries the highlight.
+  const chatConversationOpen = useChatNavStore((state) => state.openId !== null);
 
   // Rides waiting for a bike; the rides row still opens the Assigned tab.
   const navCounts: Record<string, number> = { "/rides": pendingRideCount };
@@ -305,10 +320,14 @@ export function Sidebar(): ReactElement {
           />
           <SidebarRow
             to="/chat"
-            active={isActivePath("/chat", pathname)}
+            active={chatActive}
+            quiet={chatActive && chatConversationOpen}
+            // Opens the latest conversation, also from inside the chat.
+            onClick={() => setChatSelection(null)}
             icon={<MessageCircleMore size={ICON_SIZE} strokeWidth={TAB_STROKE} />}
             label={t("page.chat")}
           />
+          {chatActive && <SidebarConversations />}
         </Stack>
       </AppShell.Section>
 

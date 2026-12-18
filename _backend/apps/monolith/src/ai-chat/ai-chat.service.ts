@@ -644,8 +644,13 @@ export class AiChatService implements OnModuleInit {
         ];
       }
 
-      // A bike to look for is read from the garage; nothing else of the owner's is needed.
-      if (agent === 'market') return [langChainTool('get_garage', garage.get_garage, logged)];
+      // A bike to look for is read from the garage; a new-price question is answered from the web.
+      if (agent === 'market') {
+        return [
+          langChainTool('get_garage', garage.get_garage, logged),
+          langChainTool('web_search', web.web_search, logged),
+        ];
+      }
 
       // A symptom is read against the build, its wear and its history; the Manuals and the web
       // know the usual causes.
@@ -667,6 +672,8 @@ export class AiChatService implements OnModuleInit {
         langChainTool('get_setup', setup.get_setup, logged),
         langChainTool('list_reports', reports.list_reports, logged),
         langChainTool('list_tracked_actions', tracked.list_tracked_actions, logged),
+        // General cycling questions the user's data cannot answer.
+        langChainTool('web_search', web.web_search, logged),
       ];
     };
   }

@@ -12,6 +12,7 @@ import { BILLING_ME_QUERY_KEY } from "@/features/billing/billing.queries";
 import {
   getBikes,
   getBike,
+  getPhotoTones,
   getBikeFormOptions,
   searchBikeExternal,
   getExternalFamilyBikes,
@@ -29,6 +30,7 @@ import type {
   CreateBikeInput,
   ExternalBikeComponent,
   ListedBike,
+  PhotoTone,
   RiddenBike,
   UpdateBikeInput,
 } from "./bikes.types";
@@ -43,6 +45,13 @@ export function useBikes(): UseQueryResult<ListedBike[]> {
     queryKey: ["bikes"],
     queryFn: () => getBikes(),
   });
+}
+
+// Null until it is known. Under the garage's own key, so a new photo is read with the list it arrives in.
+export function usePhotoTone(bikeId: number): PhotoTone | null {
+  const { data: tones, isPending } = useQuery({ queryKey: ["bikes", "photo-tones"], queryFn: getPhotoTones });
+  if (isPending) return null;
+  return tones?.find((reading) => reading.bike_id === bikeId)?.tone ?? "scene";
 }
 
 // The archive behind the Settings row. Its own key, so putting a bike aside never has to

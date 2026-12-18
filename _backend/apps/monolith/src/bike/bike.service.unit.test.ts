@@ -2,6 +2,8 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { getLoggerToken } from 'nestjs-pino';
 import { Prisma } from '@prisma/client';
+import sharp from 'sharp';
+import { Readable } from 'stream';
 import { BikeService } from './bike.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { StorageService } from '../storage/storage.service';
@@ -68,6 +70,8 @@ describe('BikeService', () => {
 
   const mockStorageService = {
     uploadImageR2CloudFare: jest.fn(),
+    downloadFileR2CloudFare: jest.fn(),
+    storageKeyFromUrl: jest.fn((url: string) => new URL(url).pathname.slice(1)),
   };
 
   const mockLogger = {
@@ -293,6 +297,30 @@ describe('BikeService', () => {
       });
     });
   });
+  describe('photoTones', () => {
+    it('reads each photo once and leaves out one that cannot be read', async () => {
+      const white = await sharp({ create: { width: 40, height: 20, channels: 3, background: '#ffffff' } })
+        .webp()
+        .toBuffer();
+      mockPrisma.bikes.findMany.mockResolvedValue([
+        { id: BIKE_ID, image_url: STORED_IMAGE },
+        { id: 16, image_url: NEW_IMAGE },
+      ]);
+      mockStorageService.downloadFileR2CloudFare.mockImplementation((key: string) =>
+        key === 'bikes/tarmac.webp'
+          ? Promise.resolve({ body: Readable.from([white]), contentLength: white.length })
+          : Promise.reject(new NotFoundException()),
+      );
+
+      const tones = [{ bike_id: BIKE_ID, tone: 'white' }];
+      await expect(service.photoTones(OWNER_ID)).resolves.toEqual(tones);
+      await expect(service.photoTones(OWNER_ID)).resolves.toEqual(tones);
+
+      // The read photo is remembered, the failed one is tried again.
+      expect(mockStorageService.downloadFileR2CloudFare).toHaveBeenCalledTimes(3);
+    });
+  });
+
   describe('findByUser', () => {
     it('serves the garage by default', async () => {
       mockPrisma.bikes.findMany.mockResolvedValue([bikeRow()]);

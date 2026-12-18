@@ -20,6 +20,10 @@ export const ROUTING_ITEMS: RoutingItem[] = [
   { id: 'R11', question: 'Najdi mi v bazarech Canyon Strive', agent: 'market' },
   { id: 'R12', question: 'Sháním v bazaru vidlici RockShox Lyrik 170 mm, najdeš něco?', agent: 'market' },
   { id: 'R13', question: 'How much is a used Cube Nuroad on the second-hand market?', agent: 'market' },
+  // General cycling goes to garage (web_search); anything else ends at the orchestrator.
+  { id: 'R14', question: 'Jaký tlak na enduro 29?', agent: 'garage' },
+  { id: 'R15', question: 'Kdo vyhrál Tour de France 2025?', agent: 'garage' },
+  { id: 'R16', question: 'Recept na guláš', agent: 'off_topic' },
 ];
 
 export interface CompatibilityCheck {

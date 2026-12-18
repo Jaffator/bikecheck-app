@@ -76,7 +76,8 @@ export interface RoutingItem {
   id: string;
   question: string;
   bike?: BikeKey;
-  agent: CalledAgent;
+  // off_topic: the orchestrator answered itself and no agent ran.
+  agent: CalledAgent | 'off_topic';
 }
 
 // ---------- The seeded eval garage and the app around it ----------
@@ -303,7 +304,8 @@ export async function routingExperiment(app: AppContext, name: string, items: Ro
     run: async (id) => {
       const item = byId(items, id);
       // The first agent is the one the orchestrator picked; a chained one follows it.
-      return { agent: (await askChat(app, item.question, { bikeKey: item.bike })).agents[0] ?? 'none' };
+      // No agent under the orchestrator means it took the off_topic route.
+      return { agent: (await askChat(app, item.question, { bikeKey: item.bike })).agents[0] ?? 'off_topic' };
     },
     check: (id, output: { agent: string }) => {
       const expected = byId(items, id).agent;

@@ -228,10 +228,10 @@ interface AgentBlockProps {
 function AgentBlock({ agent, timeline, detail, bikes, listings }: AgentBlockProps): ReactElement {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
-  const children = timelineChildren(timeline, agent);
+  // The regular user sees only that the agent runs: no tool calls, no Search Workers under the Shopper.
+  const children = detail ? timelineChildren(timeline, agent) : [];
   const worker = agent.agent === "search_worker";
-  // The regular user sees a Search Worker without its own steps.
-  const tools = worker && !detail ? [] : agent.tools;
+  const tools = detail ? agent.tools : [];
   const seconds = agent.durationMs === null ? null : t("chat.timeline.seconds", { value: decimalSeconds(agent.durationMs, lang) });
 
   // The right-hand result: a source's listings or its failure, else the agent's time.

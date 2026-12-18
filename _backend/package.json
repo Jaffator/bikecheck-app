@@ -20,6 +20,7 @@
     "chat:eval:compatibility": "ts-node apps/monolith/scripts/chatEval/compatibility_eval.ts",
     "chat:eval:diagnostic": "ts-node apps/monolith/scripts/chatEval/diagnostic_eval.ts",
     "chat:eval:shopper": "ts-node apps/monolith/scripts/chatEval/shopper_eval.ts",
+    "chat:eval:rag": "ts-node apps/monolith/scripts/chatEval/rag_eval.ts",
     "manuals:meta": "ts-node apps/monolith/scripts/manuals-rag/manuals-rag-meta.ts",
     "manuals:ingest": "ts-node apps/monolith/scripts/manuals-rag/manuals-rag-ingest.ts",
     "manuals:eval": "ts-node apps/monolith/scripts/manuals-rag/eval/manuals-rag-eval.ts",

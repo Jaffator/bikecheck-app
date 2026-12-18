@@ -1,9 +1,10 @@
-// A new conversation: a greeting, the composer (desktop), four questions to send at once and the
-// three latest conversations. The first question creates the conversation.
+// A new conversation: a greeting, the composer (desktop), four questions to send at once and, on
+// the phone, the three latest conversations. The first question creates the conversation. Each question wears one
+// bare line icon in the dim text colour - no tinted tile, the words carry it.
 import type { ReactElement, ReactNode } from "react";
 import { Box, Group, SimpleGrid, Stack, Text, Title, UnstyledButton } from "@mantine/core";
 import { useTranslation } from "react-i18next";
-import { BarChart3, CircleDollarSign, SlidersHorizontal, Wrench, type LucideIcon } from "lucide-react";
+import { Link, Receipt, SlidersHorizontal, Wrench, type LucideIcon } from "lucide-react";
 import Bikecheck from "@/assets/icons/bikecheck/bikecheck.svg?react";
 import { Eyebrow } from "@/components/Eyebrow";
 import type { ChatConversation } from "@/features/chat/chat.types";
@@ -12,14 +13,13 @@ import { useCurrentUser } from "@/features/users/users.queries";
 
 const SUGGESTIONS: { key: string; icon: LucideIcon }[] = [
   { key: "chat.suggestionService", icon: Wrench },
-  { key: "chat.suggestionChain", icon: BarChart3 },
-  { key: "chat.suggestionSpend", icon: CircleDollarSign },
+  { key: "chat.suggestionChain", icon: Link },
+  { key: "chat.suggestionSpend", icon: Receipt },
   { key: "chat.suggestionSuspension", icon: SlidersHorizontal },
 ];
 
 const RECENT_COUNT = 3;
 const MARK_SIZE = 44;
-const ICON_BOX = 32;
 
 interface EmptyChatProps {
   conversations: ChatConversation[];
@@ -35,7 +35,9 @@ export function EmptyChat({ conversations, onOpen, onAsk, disabled, composer }: 
   const { t } = useTranslation();
   const { data: user } = useCurrentUser();
   const firstName = user?.name.split(" ")[0] ?? "";
-  const recent = conversations.slice(0, RECENT_COUNT);
+  // Desktop (the one that brings its composer) lists the latest conversations in the sidebar,
+  // so only the phone repeats them here.
+  const recent = composer === undefined ? conversations.slice(0, RECENT_COUNT) : [];
 
   return (
     <Stack gap={28} w="100%" maw={720} mx="auto" py="lg">
@@ -68,22 +70,16 @@ export function EmptyChat({ conversations, onOpen, onAsk, disabled, composer }: 
             mih={60}
             px={14}
             py={12}
+            className="hover:bg-white/[0.03]"
             style={{
-              borderRadius: 14,
+              borderRadius: 12,
               border: "1px solid var(--color-border-subtle)",
               opacity: disabled ? 0.5 : 1,
+              transition: "background-color 150ms",
             }}
           >
             <Group gap={12} wrap="nowrap">
-              <Box
-                w={ICON_BOX}
-                h={ICON_BOX}
-                bg="cards.6"
-                c="primary.6"
-                style={{ flexShrink: 0, borderRadius: 9, display: "flex", alignItems: "center", justifyContent: "center" }}
-              >
-                <Icon size={16} />
-              </Box>
+              <Icon size={16} strokeWidth={1.5} color="var(--color-text-dim)" aria-hidden style={{ flexShrink: 0 }} />
               <Text fz={14} c="text.6">
                 {t(key)}
               </Text>

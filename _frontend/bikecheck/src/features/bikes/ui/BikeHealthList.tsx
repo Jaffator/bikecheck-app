@@ -52,7 +52,7 @@ function BikeRow({ bike, divided, onOpen }: BikeRowProps): ReactElement {
           style={{ borderRadius: "var(--mantine-radius-md)", overflow: "hidden", flexShrink: 0 }}
         >
           {bike.image_url ? (
-            <Image src={bike.image_url} alt={title} w="100%" h="100%" fit="cover" loading="lazy" bg="#FFFFFF" />
+            <Image src={bike.image_url} alt={title} w="100%" h="100%" fit="cover" loading="lazy" bg="#FFFFFF" style={{ objectPosition: "bottom" }} />
           ) : (
             // The same stand-in the bike's card uses, so a bike with no photo keeps the row's shape.
             <Box h="100%" bg="cards.7" style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>

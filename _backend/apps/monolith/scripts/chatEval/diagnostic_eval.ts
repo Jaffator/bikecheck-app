@@ -1,5 +1,6 @@
 // The diagnostic eval on Langfuse, over the seeded eval garage with the web replayed
-// from recorded_searches.ts (no Tavily credits). Three experiments:
+// from recorded_searches.ts (no Tavily credits) and the Manuals ingested in the dev database.
+// Three experiments:
 //   routing  - the whole chat is asked a symptom; which agent took it is read from agent_runs
 //   agent    - the diagnostic agent alone, through its common entry, on its configured model
 //   scenario - a symptom through the whole chat, on to the compatibility agent and a part that fits
@@ -11,6 +12,7 @@
 // `diagnostic-<model>` experiments in Langfuse. Needs OPENAI_API_KEY and the LANGFUSE_* keys.
 import { HumanMessage } from '@langchain/core/messages';
 import { AGENT_MODELS } from '../../src/ai-core/ai.config';
+import { PgManualSearch } from '../../src/ai-core/manual-search';
 import { diagnosticAgent, type DiagnosticResult } from '../../src/ai-chat/agents/diagnostic/diagnostic.agent';
 import { langChainTool } from '../../src/ai-chat/tools/langchain-tool';
 import { garageTools } from '../../src/ai-chat/tools/garage.tools';
@@ -18,6 +20,7 @@ import { partsTools } from '../../src/ai-chat/tools/parts.tools';
 import { servicesTools } from '../../src/ai-chat/tools/services.tools';
 import { trackedActionTools } from '../../src/ai-chat/tools/tracked-actions.tools';
 import { webSearchTools } from '../../src/ai-chat/tools/web-search.tools';
+import { manualsTools } from '../../src/ai-chat/tools/manuals.tools';
 import {
   askChat,
   byId,
@@ -40,6 +43,9 @@ import {
   type DiagnosticItem,
   type ScenarioItem,
 } from './diagnostic_items';
+
+// The Manuals ingested in the dev database, as in production.
+const manualSearch = new PgManualSearch();
 
 interface AgentOutput {
   result: DiagnosticResult | null;
@@ -67,6 +73,7 @@ async function runAgent(app: AppContext, item: DiagnosticItem): Promise<AgentOut
         trackedActionTools(app.tracking, app.prisma, userId).list_tracked_actions,
         calls.trace,
       ),
+      langChainTool('search_manuals', manualsTools(manualSearch).search_manuals, calls.trace),
       langChainTool('web_search', webSearchTools(evalWebSearch).web_search, calls.trace),
     ],
   });
@@ -102,6 +109,7 @@ function checkAgent(item: DiagnosticItem, output: AgentOutput): string[] {
   for (const needle of check.part ?? [])
     if (!found(result.part ?? '', needle)) reasons.push(`part lacks ${String(needle)}`);
   for (const tool of check.tools ?? []) if (!output.tools.includes(tool)) reasons.push(`did not call ${tool}`);
+  console.log('TMPDEBUG', item.id, reasons, output.tools, String(result.part), result.answer.slice(0, 200));
 
   return reasons;
 }
@@ -163,6 +171,7 @@ async function main(): Promise<void> {
     }
   } finally {
     await app.close();
+    await manualSearch.onModuleDestroy();
   }
 
   process.exitCode = passed ? 0 : 1;

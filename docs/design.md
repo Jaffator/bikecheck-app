@@ -209,6 +209,7 @@ default is `0`:
 | —                    | 0       | body text, and an uppercase title of 14–19px                 |
 | `--tracking-title`   | -0.01em | 20–27px                                                      |
 | `--tracking-display` | -0.02em | ≥ 28px                                                       |
+| `--tracking-poster`  | -0.045em | the model on the garage poster (`BikePoster`) only           |
 
 ```tsx
 <Text fz={11} tt="uppercase" lts="var(--tracking-label)">…</Text>

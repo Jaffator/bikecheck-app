@@ -16,6 +16,7 @@ import {
   type ConversationSelection,
 } from "@/features/chat/conversations";
 import { useChatTurn, type ChatFailure, type LiveRun, type PendingTurn } from "@/features/chat/useChatTurn";
+import { useChatNavStore } from "@/features/chat/chatNav.store";
 
 export interface ChatPage {
   garage: Bike[];
@@ -65,7 +66,11 @@ export function useChatPage(): ChatPage {
   const { data: bikes } = useCountedBikes();
   const conversationsQuery = useChatConversations();
   const conversations = conversationsQuery.data;
-  const [selection, setSelection] = useState<ConversationSelection>(null);
+  // Shared with the sidebar and the More sheet, which open conversations too.
+  const selection: ConversationSelection = useChatNavStore((state) => state.selection);
+  const setSelection = useChatNavStore((state) => state.setSelection);
+  const setRunningId = useChatNavStore((state) => state.setRunningId);
+  const setOpenId = useChatNavStore((state) => state.setOpenId);
   const currentId = currentConversationId(selection, conversations);
   const messagesQuery = useConversationMessages(currentId);
   const messages = currentId === null ? [] : messagesQuery.data;
@@ -79,20 +84,33 @@ export function useChatPage(): ChatPage {
 
   // Opening shows the last conversation, pinned so a run moving another one up does not swap it.
   const newest = conversations?.[0]?.id ?? null;
-  if (selection === null && newest !== null) setSelection(newest);
+  useEffect(() => {
+    if (selection === null && newest !== null) setSelection(newest);
+  }, [selection, newest, setSelection]);
 
   // A question from the empty state follows its new conversation once the server names it -
   // once, so "Nová konverzace" during that run is not pulled back.
   const createdId = pending?.conversationId === null ? (runConversation?.id ?? null) : null;
-  const [followed, setFollowed] = useState<number | null>(null);
-  if (createdId !== null && createdId !== followed) {
-    setFollowed(createdId);
-    if (selection === "new" || selection === null) setSelection(createdId);
-  }
+  useEffect(() => {
+    if (createdId === null) return;
+    const current = useChatNavStore.getState().selection;
+    if (current === "new" || current === null) setSelection(createdId);
+  }, [createdId, setSelection]);
+
+  // The sidebar highlights the conversation on screen.
+  useEffect(() => {
+    setOpenId(currentId);
+  }, [currentId, setOpenId]);
+
+  // The sidebar's rows do not offer to delete the conversation a run is answering in.
+  const runningId = pending !== null || live !== null ? (runConversation?.id ?? null) : null;
+  useEffect(() => {
+    setRunningId(runningId);
+  }, [runningId, setRunningId]);
 
   // Stable, so the header hung from an effect is not rebuilt on every render.
-  const openConversation = useCallback((id: number): void => setSelection(id), []);
-  const newConversation = useCallback((): void => setSelection("new"), []);
+  const openConversation = useCallback((id: number): void => setSelection(id), [setSelection]);
+  const newConversation = useCallback((): void => setSelection("new"), [setSelection]);
 
   const lockedBy = lockingRun(runConversation, currentId);
   // The run's question and timeline belong to its own conversation only.

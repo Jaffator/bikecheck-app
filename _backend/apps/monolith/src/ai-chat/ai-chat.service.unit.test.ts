@@ -460,6 +460,29 @@ describe('AiChatService', () => {
     expect(toolStart?.type === 'tool_start' && toolStart.run_id).toBe(garage.run_id);
   });
 
+  it('answers an off-topic question from the router itself and runs no agent', async () => {
+    const garage = stub([]);
+    models.orchestrator = new FakeChatModel(() =>
+      callsTool('off_topic', 'route-1', {
+        intent: 'recept na guláš',
+        answer: 'Tohle je mimo rozsah aplikace BikeCheck.',
+      }),
+    );
+
+    await service.ask(OWNER_ID, { question: 'Recept na guláš' }, emit);
+
+    expect(garage.calls).toHaveLength(0);
+    expect(timelineLines(events).filter((line) => line.startsWith('agent_start'))).toEqual([
+      'agent_start orchestrator',
+    ]);
+    expect(updated().at(-1)?.data).toEqual(
+      expect.objectContaining({ content: 'Tohle je mimo rozsah aplikace BikeCheck.', intent: 'recept na guláš' }),
+    );
+    expect(runsWritten()).toEqual([
+      expect.objectContaining({ data: expect.objectContaining({ agent: 'orchestrator', output_summary: 'off_topic' }) }),
+    ]);
+  });
+
   it('gives two tool calls in one round a start and an end each, with only the shown arguments', async () => {
     const bothAtOnce = new AIMessage({
       content: '',
@@ -689,6 +712,7 @@ describe('AiChatService', () => {
       'compatibility',
       'diagnostic',
       'market',
+      'off_topic',
     ]);
     expect(models.garage?.calls).toHaveLength(0);
     expect(toolNames(model.calls[0])).toEqual(['get_garage', 'list_parts', 'web_search', 'compatibility_result']);
@@ -785,6 +809,7 @@ describe('AiChatService', () => {
       'compatibility',
       'diagnostic',
       'market',
+      'off_topic',
     ]);
     // Bike data, wear, the Manuals and the web - and nothing that reads rides (ADR 0047).
     expect(toolNames(model.calls[0])).toEqual([

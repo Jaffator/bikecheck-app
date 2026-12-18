@@ -12,6 +12,9 @@ export const DIAGNOSTIC_ROUTING_ITEMS: RoutingItem[] = [
   { id: 'DR4', question: 'My fork creaks when I brake hard.', agent: 'diagnostic' },
   { id: 'DR5', question: 'Kdy jsem naposledy měnil řetěz?', bike: 'B1', agent: 'garage' },
   { id: 'DR6', question: 'Jaká vidlice mi sedí na Spectral?', agent: 'compatibility' },
+  // A spec from the Manual goes to diagnostic; the owner's own Setup stays with garage.
+  { id: 'DR7', question: 'Kolik oleje patří do spodních nohou vidlice Fox 36?', bike: 'B2', agent: 'diagnostic' },
+  { id: 'DR8', question: 'Jaký tlak mám nastavený ve vidlici?', bike: 'B2', agent: 'garage' },
 ];
 
 export interface DiagnosticCheck {
@@ -77,6 +80,17 @@ export const DIAGNOSTIC_ITEMS: DiagnosticItem[] = [
       ],
       followUp: false,
       partNeeded: false,
+    },
+  },
+  {
+    id: 'D5',
+    question: 'Jaký maximální tlak snesou pláště na Nuroadu?',
+    bike: 'B1',
+    // No Schwalbe Manual is ingested: the Manuals find nothing, the recorded web page gives 75 psi.
+    check: {
+      must: [['75', '5.2', '5,2']],
+      partNeeded: false,
+      tools: ['search_manuals', 'web_search'],
     },
   },
 ];

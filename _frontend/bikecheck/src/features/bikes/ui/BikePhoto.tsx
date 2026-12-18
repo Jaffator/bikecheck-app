@@ -52,6 +52,8 @@ export function BikePhoto({
             position: "absolute",
             inset: 0,
             display: "block",
+            // A photo cut for the garage poster has the bike in its lower part.
+            objectPosition: "bottom",
             filter: dimmed ? DIMMED_FILTER : undefined,
           }}
         />
